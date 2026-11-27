@@ -29,11 +29,11 @@ from orc_queue import (
 from orc import model as m
 
 if TYPE_CHECKING:
-    from orc.dal.interfaces import OnExpired, OnQueueEvent, OnRun
+    from orc.dal.interfaces import OnQueueEvent, OnRun
 
 
 class Scheduler:
-    def __init__(self, jobs_db: str, tz: tzinfo, *, on_run: "OnRun", on_expired: "OnExpired") -> None:
+    def __init__(self, jobs_db: str, tz: tzinfo, *, on_run: "OnRun") -> None:
         self._tz = tz
         self._jobs_db = jobs_db
         self._lock = threading.RLock()
@@ -43,7 +43,6 @@ class Scheduler:
         self._lane_queues: dict[m.Lane, list[JobQueue[Any]]] = {lane: [] for lane in m.Lane}
         self._services: list[Service] = []
         self.on_run = on_run
-        self._on_expired = on_expired
         self._listeners: list[tuple[oq.Event, "OnQueueEvent"]] = []
         self._thread = threading.Thread(target=self._run, name="orc-queue", daemon=True)
         self.queue(m.Queue.ADHOC, lane=m.Lane.DEVICES)
@@ -62,7 +61,6 @@ class Scheduler:
         self._lane_queues[lane].append(self._queues[name])
 
     def start(self, ctx: m.AppContext) -> None:
-        oq.on(self.events, oq.Event.EXPIRED, functools.partial(self._on_expired, ctx=ctx))
         for event, fn in self._listeners:
             oq.on(self.events, event, functools.partial(fn, ctx=ctx))
         lanes = [ThreadLane(*queues) for queues in self._lane_queues.values()]

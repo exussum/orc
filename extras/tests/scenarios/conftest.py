@@ -10,7 +10,7 @@ from uuid import NAMESPACE_OID, uuid5
 import pytest
 import time_machine
 from flask import Flask
-from orc_queue import ManualCoordinator
+from orc_queue import Event, ManualCoordinator
 
 import orc
 from orc import api, config, security
@@ -146,7 +146,8 @@ def house(request, monkeypatch, tmp_path):
         net.presence._tz = config.settings.tz
         net.presence.start(config.tags, config.settings.tz, inbound.on_heard)
 
-        scheduler = ManualScheduler(config.settings.jobs_db, config.settings.tz, on_run=inbound.on_run, on_expired=inbound.on_expired)
+        scheduler = ManualScheduler(config.settings.jobs_db, config.settings.tz, on_run=inbound.on_run)
+        scheduler.add_listener(Event.EXPIRED, inbound.on_expired)
         ctx = m.AppContext(scheduler=scheduler, engine=api.runtime())
         scheduler.start(ctx)
         api.set_ctx(ctx)

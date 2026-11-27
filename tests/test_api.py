@@ -678,7 +678,7 @@ class TestGetSchedule:
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
 def test_a_routine_listed_twice_in_a_day_gets_two_jobs(ctx, tmp_path):
-    ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz, on_run=inbound.on_run, on_expired=inbound.on_expired)
+    ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz, on_run=inbound.on_run)
     rule = _routine("r", time(8, 0))
     when = [datetime(2026, 1, 5, hour, tzinfo=config.settings.tz) for hour in (8, 18)]
     with patch.object(api, "get_schedule", return_value=[(at, m.ThemeEntry(at.time(), rule, "r")) for at in when]):
@@ -695,7 +695,7 @@ def _pause(scheduler, queue, name):
 
 
 def _rebuild_ctx(ctx, tmp_path, rules):
-    ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz, on_run=inbound.on_run, on_expired=inbound.on_expired)
+    ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz, on_run=inbound.on_run)
     entries = [
         (datetime(2026, 1, 5, 8 + i, tzinfo=config.settings.tz), m.ThemeEntry(time(8 + i, 0), _routine(n, time(8, 0)), n))
         for i, n in enumerate(rules)
@@ -1036,7 +1036,7 @@ class TestCancelledListener:
         assert ctx.log.rows() == []
 
     def test_scheduler_fires_cancel_listener(self, ctx, tmp_path):
-        ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz, on_run=inbound.on_run, on_expired=inbound.on_expired)
+        ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz, on_run=inbound.on_run)
         seen = []
         ctx.scheduler.add_listener(oq.Event.CANCELED, lambda *, queue, job, ctx: seen.append(job.id))
         ctx.scheduler.once(inbound.refresh_stats_cron, datetime(2030, 1, 1, tzinfo=config.settings.tz), id="movie", name="Nice Name")

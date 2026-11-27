@@ -122,6 +122,7 @@ def setup_scheduler(ctx: m.AppContext, trigger: m.Trigger) -> None:
         ctx.scheduler.cron(func, crontab, id=job_id, name=name, queue=queue)
     ctx.scheduler.now(inbound.refresh_stats_cron, name="Stats Boot Check", queue=m.Queue.FETCH)
     ctx.scheduler.add_listener(oq.Event.CANCELED, inbound.on_cancelled)
+    ctx.scheduler.add_listener(oq.Event.EXPIRED, inbound.on_expired)
 
 
 def _start_services(ctx: m.AppContext, boot: Boot) -> None:
@@ -161,7 +162,7 @@ def _build_app(boot: Boot) -> OrcFlask:
         api.load_durations()
 
     settings = config.settings
-    scheduler = Scheduler(settings.jobs_db, settings.tz, on_run=inbound.on_run, on_expired=inbound.on_expired)
+    scheduler = Scheduler(settings.jobs_db, settings.tz, on_run=inbound.on_run)
     ctx = m.AppContext(scheduler, api.runtime(), log=boot.log)
     api.set_ctx(ctx)
     return _build_flask(ctx)

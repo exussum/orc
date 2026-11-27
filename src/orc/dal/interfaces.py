@@ -66,10 +66,6 @@ class OnRun(Protocol):
     def __call__(self, payload: IotJob, *, ctx: AppContext) -> None: ...
 
 
-class OnExpired(Protocol):
-    def __call__(self, *, queue: Any, job: Any, ctx: AppContext) -> None: ...
-
-
 class OnQueueEvent(Protocol):
     def __call__(self, *, queue: Any, job: Any, ctx: AppContext) -> None: ...
 
