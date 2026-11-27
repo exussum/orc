@@ -124,10 +124,10 @@ def _react(
         ctx.scheduler.once(_recheck, state.disabled[name], (ctx, sources, status, trigger, watch), id=f"{JOB_ID}-recheck-{name}", name=name)
 
     if fired:
-        react = _log(ctx, fired[0], device, trigger)
+        trigger = _log(ctx, fired[0], device, trigger)
         for watch in fired[1:]:
-            ctx.log.write(_line(ctx, watch, device), react)
-        ctx.api.dispatch(ctx.api.squish(map(_command, fired), react), trigger=react)
+            ctx.log.write(_line(ctx, watch, device), trigger)
+        ctx.api.dispatch(ctx.api.squish(map(_command, fired), trigger), trigger=trigger)
 
 
 def _recheck(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status, trigger: m.Trigger, watch: em.Watch[m.Devices]) -> None:
