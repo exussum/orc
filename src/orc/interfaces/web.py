@@ -21,6 +21,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.wrappers import Response as BaseResponse
 from yarl import URL
 
+import orc
 from orc import alerts, api, config
 from orc import model as m
 from orc.collections import Box, ConcaveCorner, boxes, concave_corners, pack, where
@@ -32,7 +33,8 @@ _GRID_WIDTH = 5
 _CODESPAN_RE = re.compile(r"`([^`]+)`")
 
 
-_MANIFEST = json.loads((Path(__file__).parent.parent / "static" / "manifest.json").read_text())
+_STATIC = Path(orc.__file__).parent / "static"
+_MANIFEST = json.loads((_STATIC / "manifest.json").read_text())
 
 
 _LINK_HOSTS = ("meet.google.com", "zoom.us", "teams.microsoft.com")
@@ -537,9 +539,8 @@ def _app_name() -> str:
 
 @cache
 def _hooks_bundle(scripts: tuple[tuple[str, Path], ...]) -> str:
-    static = Path(__file__).parent.parent / "static"
-    gate = static / "hooks" / "are-you-sure.js"
-    core = [gate, *(p for p in (static / "hooks").glob("*.js") if p != gate)]
+    gate = _STATIC / "hooks" / "are-you-sure.js"
+    core = [gate, *(p for p in (_STATIC / "hooks").glob("*.js") if p != gate)]
     files = [(p.name, p) for p in core] + list(scripts)
     return "\n".join(['import * as orc from "/static/orc.js";', *(f"// --- {name}\n{{\n{path.read_text()}}}" for name, path in files)])
 
