@@ -1,6 +1,3 @@
-"""What the dal and the scheduler call into: device events, IOT runs, expiries and the crons. Any trigger these
-cause is built here."""
-
 from datetime import datetime
 from typing import Any, assert_never
 
