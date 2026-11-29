@@ -7,13 +7,13 @@ from orc.kernel.declarations import Declarations
 from tests.conftest import plugin_config
 
 
-def test_example_declares_its_configured_keys():
+def test_example_declares_cfg_keys():
     builder = Declarations(plugin_configs=plugin_config(example, "example"))
     example.declare(builder)
     assert builder.secrets == {"FOO_KEY": cast.nonblank, "BAR_KEY": cast.nonblank}
 
 
-def test_example_config_loads(ctx):
+def test_example_cfg_loads(ctx):
     ctx.plugin_state = {}
     ctx.config.plugin_configs = plugin_config(example, "example")
     example.setup(ctx)

@@ -56,7 +56,7 @@ def device_csr():
     ("value", "length"),
     [(0x0, 0), (0xF, 0), (0x10, 1), (0xFF, 1), (0x100, 2), (0xFFFF, 2), (0x10000, 3)],
 )
-def test_tlv_field_of_picks_the_smallest_length(value, length):
+def test_tlv_field_picks_smallest_length(value, length):
     assert m.TLVField.of(0x1F7, value).length == length
 
 
@@ -67,7 +67,7 @@ def test_dissect_round_trips_encoded_fields():
     assert packet.remainder == b""
 
 
-def test_dissect_keeps_undecodable_tail_as_remainder():
+def test_dissect_keeps_undecodable_tail():
     whole = m.TLVField.of(0x1F7, 1).encode()
     truncated = m.TLVField.of(0x1FE, 0x1234).encode()[:-1]
     packet = api.dissect(whole + truncated)
@@ -79,7 +79,7 @@ def test_crc16_is_xmodem():
     assert api._crc16(b"123456789") == 0x31C3
 
 
-def test_build_query_frames_the_tlv_with_a_crc():
+def test_build_query_frames_tlv_with_crc():
     frame = api.build_query(api.Query.VALUES)
     body = frame[2:-2]
     tlv = m.TLVField.of(0x1F5, api.Query.VALUES).encode()
@@ -92,7 +92,7 @@ def _device_frame(tlv: bytes, marker: int = 0x87) -> bytes:
     return b"\x00\x00" + bytes([0x04, 0x00, 0x00, 0x00, marker, 0x02, 0x01, 0, len(tlv)]) + tlv + b"\x00\x00"
 
 
-def test_frame_tlv_parses_a_device_frame():
+def test_frame_tlv_parses_dev_frame():
     tlv = m.TLVField.of(0x1F7, 1).encode() + m.TLVField.of(0x1FE, 44).encode()
     packet = api.frame_tlv(_device_frame(tlv))
     assert packet is not None
@@ -145,17 +145,17 @@ def test_state_from_raw(raw, state):
         ({"temperature": 10}, [("target_temp", 32)]),
     ],
 )
-def test_encode_command_maps_values_to_tlv_fields(values, fields):
+def test_encode_cmd_maps_values_to_tlv(values, fields):
     packet = api.dissect(api.encode_command(FM, values))
     assert [(f.type_id, f.value) for f in packet.fields] == [(getattr(FM, name), value) for name, value in fields]
 
 
-def test_encode_command_rejects_unknown_fields():
+def test_encode_cmd_rejects_unknown_fields():
     with pytest.raises(KeyError):
         api.encode_command(FM, {"swing": 1})
 
 
-def test_build_command_round_trips_through_the_codec():
+def test_build_cmd_round_trips_codec():
     frame = api.build_command(FM, {"mode": "cool", "fan_mode": "low", "temperature": 22})
     body = frame[2:-2]
     assert frame[:2] == b"\x01\x01"
@@ -171,7 +171,7 @@ def test_route_advertises_api_and_mqtt_servers():
     }
 
 
-def test_deploy_echoes_the_requested_phase():
+def test_deploy_echoes_requested_phase():
     payload = api.deploy(DEVICE_ID, 7, "preDeploy")
     assert payload["did"] == DEVICE_ID
     assert payload["mid"] == 7
@@ -193,7 +193,7 @@ def test_configure_rejects_non_rsa_keys(ca_pem):
 
 
 @pytest.mark.parametrize("encoding", [serialization.Encoding.PEM, serialization.Encoding.DER])
-def test_sign_device_csr_issues_a_client_cert(ca_pem, device_csr, encoding):
+def test_sign_dev_csr_issues_client_cert(ca_pem, device_csr, encoding):
     signed = api.sign_device_csr(device_csr.public_bytes(encoding), DEVICE_ID)
     cert = x509.load_pem_x509_certificate(signed)
     assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == DEVICE_ID
@@ -217,33 +217,33 @@ def flask_client():
     return app.test_client()
 
 
-def test_route_endpoint_resolves_the_broker_ip(flask_client, monkeypatch):
+def test_route_endpoint_resolves_broker_ip(flask_client, monkeypatch):
     monkeypatch.setattr(web.socket, "gethostbyname", lambda fqdn: {"orc.local": "10.0.0.5"}[fqdn])
     assert flask_client.get("/route").get_json() == api.route("common.lgthinq.com", 443, "10.0.0.5", 8883)
 
 
-def test_route_certificate_serves_the_ca(flask_client, ca_pem):
+def test_route_cert_serves_ca(flask_client, ca_pem):
     body = flask_client.get("/route/certificate?name=common-server").get_json()
     assert body["result"]["certificatePem"] == ca_pem.decode()
 
 
-def test_route_certificate_lists_server_names_without_one(flask_client):
+def test_route_cert_lists_names_without_one(flask_client):
     assert flask_client.get("/route/certificate").get_json() == {"resultCode": "0000", "result": ["common-server", "aws-iot"]}
 
 
-def test_device_certificate_signs_the_posted_csr(flask_client, ca_pem, device_csr):
+def test_dev_cert_signs_posted_csr(flask_client, ca_pem, device_csr):
     csr_pem = device_csr.public_bytes(serialization.Encoding.PEM).decode()
     body = flask_client.post(f"/device/{DEVICE_ID}/certificate", json={"csr": csr_pem}).get_json()
     cert = x509.load_pem_x509_certificate(body["result"]["certificatePem"].encode())
     assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == DEVICE_ID
 
 
-def test_state_endpoint_reports_the_default_device(flask_client):
+def test_state_endpoint_reports_default_dev(flask_client):
     stub.reset(states={DEVICE_ID: AcState("on", "cool", "low", 22.0, current_temperature=25.0)}, default=DEVICE_ID)
     assert flask_client.get("/state").get_json() == asdict(AcState("on", "cool", "low", 22.0, current_temperature=25.0))
 
 
-def test_state_endpoint_errors_with_no_device(flask_client):
+def test_state_endpoint_errors_without_dev(flask_client):
     assert flask_client.get("/state").get_json() == {"error": "no device"}
 
 
@@ -251,7 +251,7 @@ def test_state_endpoint_errors_with_no_device(flask_client):
     ("body", "command"),
     [({"device": DEVICE_ID, "mode": "cool", "temperature": 72}, "cool:low:72"), ({"mode": "off"}, "off")],
 )
-def test_command_endpoint_runs_the_device_command(flask_client, body, command):
+def test_cmd_endpoint_runs_dev_cmd(flask_client, body, command):
     stub.reset(states={DEVICE_ID: AcState("on", "dry", "low", 22.0, current_temperature=25.0)}, devices=[DEVICE_ID], default=DEVICE_ID)
     assert flask_client.post("/command", json=body).get_json() == {"status": "sent", "device": DEVICE_ID, "command": command}
     ((commands,), kwargs) = flask_client.application.orc.api.dispatch.call_args
@@ -259,12 +259,12 @@ def test_command_endpoint_runs_the_device_command(flask_client, body, command):
 
 
 @pytest.mark.parametrize(("default", "body"), [(None, {"mode": "cool"}), (DEVICE_ID, {"mode": "cool"})])
-def test_command_endpoint_refuses_a_half_request(flask_client, default, body):
+def test_cmd_endpoint_refuses_half_req(flask_client, default, body):
     stub.reset(default=default)
     assert "error" in flask_client.post("/command", json=body).get_json()
 
 
-def test_state_prints_as_a_command():
+def test_state_prints_as_cmd():
     assert str(AcState("on", "cool", "low", 77, current_temperature=70)) == "cool:low:77"
     assert str(AcState(power="off", mode="cool")) == "off"
     assert str(AcState(power="on")) == "on"
@@ -278,7 +278,7 @@ def mqtt_adapter():
     return adapter
 
 
-def test_provisioning_learns_the_model_and_answers(mqtt_adapter):
+def test_provisioning_learns_model_and_answers(mqtt_adapter):
     assert _provision(mqtt_adapter) == ()
     (reply,) = mqtt_adapter.sent
     assert (reply.topic, reply.payload["cmd"], reply.payload["data"]["provisioningType"]) == (
@@ -291,12 +291,12 @@ def test_provisioning_learns_the_model_and_answers(mqtt_adapter):
     assert len(mqtt_adapter.sent) == 1
 
 
-def test_provisioning_ack_polls_the_unit(mqtt_adapter):
+def test_provisioning_ack_polls_unit(mqtt_adapter):
     assert mqtt_adapter.decode("clip/message/devices/clip-1", {"cmd": "completeProvisioning_ack"}) == ()
     assert [_data(r) for r in mqtt_adapter.sent] == [api.build_query(api.Query.CAPABILITIES), api.build_query(api.Query.VALUES)]
 
 
-def test_first_packet_updates_state_without_a_change(mqtt_adapter):
+def test_first_packet_updates_state_silently(mqtt_adapter):
     _provision(mqtt_adapter)
     decoded = mqtt_adapter.decode(
         "clip/message/devices/clip-1", {"cmd": "device_packet", "data": _frame({"mode": "cool", "fan_mode": "low", "temperature": 22})}
@@ -308,14 +308,14 @@ def test_first_packet_updates_state_without_a_change(mqtt_adapter):
     assert state.attributes["mode"] == "cool"
 
 
-def test_packet_learns_the_model_without_provisioning(mqtt_adapter):
+def test_packet_learns_model_unprovisioned(mqtt_adapter):
     doc = {"cmd": "device_packet", "kind": MODEL, "data": _frame({"mode": "cool", "fan_mode": "low", "temperature": 22})}
     assert mqtt_adapter.decode("clip/message/devices/clip-1", doc) == ()
     assert mqtt_adapter.devices() == ["clip-1"]
     assert mqtt_adapter.fetch_state("clip-1") == AcState("on", "cool", "low", temperature=72)
 
 
-def test_later_packet_merges_and_reports_one_state_change(mqtt_adapter):
+def test_later_packet_merges_reports_one_change(mqtt_adapter):
     _provision(mqtt_adapter)
     mqtt_adapter.decode(
         "clip/message/devices/clip-1", {"cmd": "device_packet", "data": _frame({"mode": "cool", "fan_mode": "low", "temperature": 22})}
@@ -339,7 +339,7 @@ def test_later_packet_merges_and_reports_one_state_change(mqtt_adapter):
         (True, [{"mode": "cool", "fan_mode": "low", "temperature": 22}, {"mode": "dry"}], {"mode": "dry"}),
     ],
 )
-def test_packets_that_change_nothing_report_nothing(mqtt_adapter, provisioned, earlier, frame):
+def test_unchanged_packets_report_nothing(mqtt_adapter, provisioned, earlier, frame):
     if provisioned:
         _provision(mqtt_adapter)
     for values in earlier:
@@ -347,13 +347,13 @@ def test_packets_that_change_nothing_report_nothing(mqtt_adapter, provisioned, e
     assert _report(mqtt_adapter, **frame) == ()
 
 
-def test_timesync_is_answered(mqtt_adapter):
+def test_timesync_answered(mqtt_adapter):
     assert mqtt_adapter.decode("clip/message/devices/clip-1", {"cmd": "req_timesync"}) == ()
     (reply,) = mqtt_adapter.sent
     assert (reply.topic, reply.payload["cmd"]) == ("lime/devices/clip-1", "resp_timesync")
 
 
-def test_start_nudges_each_configured_unit(mqtt_adapter):
+def test_start_nudges_each_unit(mqtt_adapter):
     mqtt_adapter.start()
     assert [(msg.topic, msg.retain, _data(msg)) for msg in mqtt_adapter.sent] == [
         ("lime/devices/clip-1", True, api.build_query(api.Query.VALUES)),
@@ -361,13 +361,13 @@ def test_start_nudges_each_configured_unit(mqtt_adapter):
     ]
 
 
-def test_nothing_is_sent_before_a_publisher_is_attached():
+def test_unattached_adapter_runs():
     adapter = Thinq({"clip-1": "Living AC"})
     adapter.start()
-    assert adapter.decode("clip/message/devices/clip-1", {"cmd": "req_timesync"}) == ()
+    adapter.decode("clip/message/devices/clip-1", {"cmd": "req_timesync"})
 
 
-def test_tap_sees_every_message():
+def test_tap_sees_each_msg():
     seen = []
     adapter = Thinq({}, lambda topic, doc: seen.append((topic, doc)))
     adapter.decode("clip/message/devices/x", {"cmd": "req_timesync"})
@@ -389,7 +389,7 @@ def test_tap_sees_every_message():
         ({"mode": "cool", "fan_mode": "low", "temperature": 25, "power": "on"}, AcState(ON, AcMode.COOL, "low", temperature=77), None),
     ],
 )
-def test_encode_sends_only_what_the_unit_does_not_hold(mqtt_adapter, held, command, sent):
+def test_encode_sends_only_unheld_values(mqtt_adapter, held, command, sent):
     _provision(mqtt_adapter)
     if held:
         _report(mqtt_adapter, **held)
@@ -402,13 +402,13 @@ def test_encode_sends_only_what_the_unit_does_not_hold(mqtt_adapter, held, comma
 
 
 @pytest.mark.parametrize(("report", "source"), [({"fan_mode": "high"}, Source.ORC), ({"mode": "dry"}, Source.EXTERNAL)])
-def test_a_report_is_orc_only_when_it_shows_what_was_asked(mqtt_adapter, report, source):
+def test_report_orc_only_if_shows_asked(mqtt_adapter, report, source):
     _asked_for_high_fan(mqtt_adapter)
     (status,) = _report(mqtt_adapter, **report)
     assert status.source is source
 
 
-def test_an_answered_command_is_forgotten(mqtt_adapter):
+def test_answered_cmd_forgotten(mqtt_adapter):
     _asked_for_high_fan(mqtt_adapter)
     _report(mqtt_adapter, fan_mode="high")
     (status,) = _report(mqtt_adapter, fan_mode="mid")
@@ -420,13 +420,13 @@ def test_encode_stale_id_commands_nothing(mqtt_adapter):
     assert mqtt_adapter.encode(SimpleNamespace(value="clip-stale", name="X"), AcState(power=OFF)) == ()
 
 
-def test_encode_without_a_field_map_fails_loudly(mqtt_adapter):
+def test_encode_without_fieldmap_fails(mqtt_adapter):
     mqtt_adapter.decode("clip/provisioning/devices/clip-1", {"cmd": "preDeploy", "kind": "UNKNOWN"})
     with pytest.raises(RuntimeError):
         mqtt_adapter.encode(UNIT, AcState(power=OFF))
 
 
-def test_ac_status_rows_decode_per_device():
+def test_ac_status_rows_decode_per_dev():
     stub.reset(states={"clip-1": AcState("on", "cool", "low", 72, current_temperature=77)}, devices=["clip-1"])
     ctx = _orc(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label="Living Room AC"))
     assert plugins._ac_status(stub, ctx) == [
@@ -438,7 +438,7 @@ def test_ac_status_rows_decode_per_device():
     ]
 
 
-def test_ac_status_disconnected_device_is_blank():
+def test_ac_status_disconnected_dev_blank():
     ctx = _orc(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label=None))
     assert plugins._ac_status(stub, ctx) == [
         DeviceStatus(

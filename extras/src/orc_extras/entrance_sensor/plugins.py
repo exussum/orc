@@ -1,4 +1,3 @@
-from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any, NamedTuple
@@ -7,6 +6,7 @@ from orc_engine import model as em
 
 import orc_extras.entrance_sensor
 from orc import model as m
+from orc.log import ActiveTrigger
 
 SNAPSHOT_NAME = "entrance_sensor"
 CLEANUP_JOB_ID = "trigger-sensor"
@@ -22,7 +22,7 @@ class Log(m.LogSourceEnum):
     ENTRANCE = "entrance"
 
 
-def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status, trigger: m.Trigger) -> None:
+def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> None:
     device, attribute, old, new = status.device, status.attribute, status.old, status.new
     if _entrance_motion_changed(sensor, device, attribute, old, new):
         # The listener runs on the mqtt network thread, where a publish is only
@@ -33,14 +33,16 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status, trig
         previous = ctx.plugin_state[orc_extras.entrance_sensor]
         if previous:
             log_entry = previous.entry
-            ctx.log.attach(log_entry, trigger)
+            ctx.log.attach(log_entry)
         else:
-            log_entry = ctx.log.write(TRIGGER_MSG, replace(trigger, log_source=Log.ENTRANCE))
-            ctx.log.open_row(log_entry)
+            ActiveTrigger.update(log_source=Log.ENTRANCE)
+            log_entry = ctx.log.write(TRIGGER_MSG)
+            ctx.log.hold(log_entry)
         ctx.plugin_state[orc_extras.entrance_sensor] = Visit(
             log_entry, previous.present_before if previous else set(ctx.api.present_names())
         )
-        ctx.scheduler.now(_run_motion, (sensor, new, log_entry.trigger), name="Entrance Motion")
+        ActiveTrigger.set(log_entry.trigger)
+        ctx.scheduler.now(_run_motion, (sensor, new), name="Entrance Motion")
 
 
 def _entrance_motion_changed(sensor: SimpleNamespace, device: m.Device, attribute: str, old: Any, new: Any) -> bool:
@@ -52,52 +54,51 @@ def _entrance_motion_changed(sensor: SimpleNamespace, device: m.Device, attribut
     )
 
 
-def _run_motion(payload: tuple[SimpleNamespace, Any, m.Trigger], *, ctx: m.AppContext) -> None:
-    sensor, new, trigger = payload
+def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> None:
+    sensor, new = payload
     if new == sensor.setting.active_event:
         ctx.scheduler.pause_queue(m.Queue.IOT)
         ctx.api.pause_presence()
-        ctx.api.delete_all_presence(trigger)
+        ctx.api.delete_all_presence()
         restore = _restorable(ctx, sensor, ctx.engine.pop_snapshot(SNAPSHOT_NAME))
         timed_name, timed_commands = _timed_commands(ctx, sensor)
-        ctx.log.write(f"Applying `{timed_name}` rules", trigger)
-        ctx.api.dispatch((*restore, *timed_commands), force=True, trigger=trigger)
+        ctx.log.write(f"Applying `{timed_name}` rules")
+        ctx.api.dispatch((*restore, *timed_commands), force=True)
     else:
-        ctx.api.run_action(sensor.rules.inside, trigger)
+        ctx.api.run_action(sensor.rules.inside)
     ctx.scheduler.once(
         _run_trigger_sensor_off,
         ctx.api.local_now() + timedelta(minutes=sensor.setting.cleanup_delay_minutes),
-        (sensor, trigger),
+        sensor,
         id=CLEANUP_JOB_ID,
         name="Entrance Cleanup",
     )
 
 
-def _run_trigger_sensor_off(payload: tuple[SimpleNamespace, m.Trigger], *, ctx: m.AppContext) -> None:
-    sensor, trigger = payload
+def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> None:
     visit = ctx.plugin_state[orc_extras.entrance_sensor]
     ctx.plugin_state[orc_extras.entrance_sensor] = None
-    present = ctx.api.check_presence(trigger, probe=True)
-    ctx.api.resume_presence(trigger)
+    present = ctx.api.check_presence(probe=True)
+    ctx.api.resume_presence()
     ctx.scheduler.release_queue(m.Queue.IOT)
-    people = present - {sensor.setting.listener}
-    door_open = not people and _door_open(ctx, sensor)
+    people = present - {payload.setting.listener}
+    door_open = not people and _door_open(ctx, payload)
 
     if people or door_open:
-        ctx.api.run_action(sensor.rules.present, trigger)
-        ctx.log.write(sensor.message.log_door_open if door_open else sensor.message.log_present, trigger)
-    elif sensor.setting.listener in present:
+        ctx.api.run_action(payload.rules.present)
+        ctx.log.write(payload.message.log_door_open if door_open else payload.message.log_present)
+    elif payload.setting.listener in present:
         # Visitor left, the listener stayed: restore the pre-visit state
-        ctx.api.restore_scene(SNAPSHOT_NAME, (), trigger)
-        ctx.api.run_action(sensor.rules.absent, trigger)
-        ctx.log.write(sensor.message.log_absent, trigger)
+        ctx.api.restore_scene(SNAPSHOT_NAME, ())
+        ctx.api.run_action(payload.rules.absent)
+        ctx.log.write(payload.message.log_absent)
     else:
-        end = ctx.api.local_now() + timedelta(minutes=sensor.setting.snapshot)
-        ctx.api.override_scene(SNAPSHOT_NAME, ctx.config.ad_hoc_routines[sensor.rules.shutdown].commands, end, SNAPSHOT_NAME, trigger)
-        ctx.log.write(sensor.message.log_shutdown, trigger)
+        end = ctx.api.local_now() + timedelta(minutes=payload.setting.snapshot)
+        ctx.api.override_scene(SNAPSHOT_NAME, ctx.config.ad_hoc_routines[payload.rules.shutdown].commands, end, SNAPSHOT_NAME)
+        ctx.log.write(payload.message.log_shutdown)
         if not visit.present_before and not present:
-            ctx.log.write(sensor.message.log_nobody, trigger, notification=m.Notification(("entrance",), "/presence/"))
-    ctx.log.close_row(visit.entry)
+            ctx.log.write(payload.message.log_nobody, notification=m.Notification(("entrance",), "/presence/"))
+    ctx.log.release(visit.entry)
 
 
 def _door_open(ctx: m.AppContext, sensor: SimpleNamespace) -> bool:

@@ -6,6 +6,7 @@ from orc_engine import cast
 
 import orc_extras.travel
 from orc import model as m
+from orc.log import ActiveTrigger
 from orc.model import Alarm, AppContext
 from orc_extras.travel.model import Arrival, Extra, Log, Runtime, Schedule, TravelJob
 
@@ -92,7 +93,8 @@ def run_job(payload: TravelJob, *, ctx: AppContext) -> None:
         if arrival:
             payload.arrive = arrival.when
     except ValueError as exc:
-        ctx.log.write(str(exc), m.Integration(payload.summary, log_source=Log.TRAVEL))
+        ActiveTrigger.set(m.Integration(payload.summary, log_source=Log.TRAVEL))
+        ctx.log.write(str(exc))
         _reschedule(ctx, payload, now + _REFRESH_INTERVAL)
         return
     payload.leave_at, payload.late, payload.eta = sched.leave_at, sched.late, sched.eta
@@ -104,9 +106,9 @@ def run_job(payload: TravelJob, *, ctx: AppContext) -> None:
 
 def _alert(ctx: AppContext, job: TravelJob, arrival: Arrival, sched: Schedule, tz: Any) -> None:
     message = _leave_message(job, arrival, sched, tz)
-    trigger = m.Integration(job.summary, log_source=Log.TRAVEL)
-    ctx.log.write(message, trigger)
-    ctx.api.alert(Alarm.WARNING, text=message, trigger=trigger)
+    ActiveTrigger.set(m.Integration(job.summary, log_source=Log.TRAVEL))
+    ctx.log.write(message)
+    ctx.api.alert(Alarm.WARNING, text=message)
 
 
 def _leave_message(job: TravelJob, arrival: Arrival, sched: Schedule, tz: Any) -> str:

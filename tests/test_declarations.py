@@ -7,7 +7,7 @@ import orc
 from orc.kernel import declarations
 
 
-def test_plugin_holding_runtime_globals_fails_config_load():
+def test_plugin_with_runtime_globals_fails():
     mod = ModuleType("bad_plugin")
     mod.config = orc.config
     mod.declare = lambda d: None
@@ -15,7 +15,7 @@ def test_plugin_holding_runtime_globals_fails_config_load():
         declarations.collect_declarations([mod], {})
 
 
-def test_plugin_holding_orc_package_fails_config_load():
+def test_plugin_with_orc_package_fails():
     mod = ModuleType("bad_plugin_pkg")
     mod.anything = orc
     mod.declare = lambda d: None
@@ -37,17 +37,17 @@ def fake_plugin():
     return mod
 
 
-def test_collect_declarations_invokes_declare_hook(fake_plugin):
+def test_collect_calls_declare_hook(fake_plugin):
     builder = declarations.collect_declarations([fake_plugin], {})
     assert builder.build({}).button_labels["Fake"] == "Run {device}"
 
 
-def test_collect_declarations_dedupes_module(fake_plugin):
+def test_collect_dedupes_module(fake_plugin):
     declarations.collect_declarations([fake_plugin, fake_plugin], {})
     assert fake_plugin.calls == [1]
 
 
-def test_collect_declarations_skips_core_modules():
+def test_collect_skips_core_modules():
     from orc import plugins as core_plugins
 
     builder = declarations.collect_declarations([core_plugins], {})

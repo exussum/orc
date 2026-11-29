@@ -7,6 +7,7 @@ from orc import api, config
 from orc import model as m
 from orc.dal import broker
 from orc.dal.mqtt import hubitat
+from orc.log import ActiveTrigger
 from orc.plugins import battery, buttons
 
 
@@ -32,25 +33,26 @@ class TestButtons:
     def _held(device_id, button=1):
         return m.Status(_remote(device_id), "held", None, button, hubitat.HubitatSource.HUBITAT)
 
-    def test_mapped_event_is_queued_not_run_on_caller_thread(self, ctx, action_run):
+    def test_mapped_event_queued_not_run_inline(self, ctx, action_run):
         on_button = self._wire(ctx, (m.Remote(orc.Light.a, 1, "held", "TV Lights"),))
         with patch.object(ctx.scheduler, "now") as now:
-            on_button(self._held(orc.Light.a.value), TRIGGER)
+            ActiveTrigger.set(TRIGGER)
+            on_button(self._held(orc.Light.a.value))
         action_run.assert_not_called()
         func, payload = now.call_args[0]
         assert payload == ("TV Lights", m.Button(str(orc.Light.a.value), id=TRIGGER.id, log_source=m.LogSource.EXTERNAL))
         assert now.call_args[1]["queue"] == m.Queue.ADHOC
         action_run.return_value = True
         func(payload, ctx=ctx)
-        action_run.assert_called_once_with("TV Lights", m.Button(str(orc.Light.a.value), id=TRIGGER.id, log_source=m.LogSource.EXTERNAL))
+        action_run.assert_called_once_with("TV Lights")
 
-    def test_unmapped_event_is_ignored(self, ctx, action_run):
+    def test_unmapped_event_ignored(self, ctx, action_run):
         on_button = self._wire(ctx, (m.Remote(orc.Light.a, 1, "held", "TV Lights"),))
         with patch.object(ctx.scheduler, "now") as now:
-            on_button(self._held("99"), TRIGGER)
-            on_button(self._held(orc.Light.a.value, 2), TRIGGER)
-            on_button(m.Status(_remote(orc.Light.a.value), "pushed", None, 1, hubitat.HubitatSource.HUBITAT), TRIGGER)
-            on_button(m.Status(_remote(orc.Light.a.value), "switch", "off", "on", hubitat.HubitatSource.HUBITAT), TRIGGER)
+            on_button(self._held("99"))
+            on_button(self._held(orc.Light.a.value, 2))
+            on_button(m.Status(_remote(orc.Light.a.value), "pushed", None, 1, hubitat.HubitatSource.HUBITAT))
+            on_button(m.Status(_remote(orc.Light.a.value), "switch", "off", "on", hubitat.HubitatSource.HUBITAT))
         now.assert_not_called()
         action_run.assert_not_called()
 
@@ -67,23 +69,22 @@ class TestBattery:
         "old, new, expected",
         [("20", "5", True), ("5", "5", False), ("5", "80", False), (None, "5", True)],
     )
-    def test_notifies_on_crossing_into_critical(self, ctx, log_call, old, new, expected):
+    def test_notifies_on_entering_critical(self, ctx, log_call, old, new, expected):
         on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
         device = m.Device("16", "front door", "hubitat")
-        on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT), TRIGGER)
+        on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
         if expected:
             log_call.assert_called_once_with(
                 "Low battery on `front door` (CRITICAL)",
-                TRIGGER,
                 notification=m.Notification(("battery", "front door"), "/device/"),
             )
         else:
             log_call.assert_not_called()
 
-    def test_ignores_other_attributes(self, ctx, log_call):
+    def test_ignores_other_attrs(self, ctx, log_call):
         on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
         device = m.Device("16", "front door", "hubitat")
-        on_event(m.Status(device, "motion", "inactive", "active", hubitat.HubitatSource.HUBITAT), TRIGGER)
+        on_event(m.Status(device, "motion", "inactive", "active", hubitat.HubitatSource.HUBITAT))
         log_call.assert_not_called()
 
 

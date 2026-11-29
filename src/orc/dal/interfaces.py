@@ -16,7 +16,6 @@ from orc.model import (
     Capability,
     DeviceEnum,
     DeviceState,
-    IotJob,
     MediaUrl,
     Message,
     Notification,
@@ -60,10 +59,6 @@ class Adapter(Backend, Protocol):
 
 type OnMessage = Callable[[str, bytes], None]
 type OnHeard = Callable[[str, datetime], None]
-
-
-class OnRun(Protocol):
-    def __call__(self, payload: IotJob, *, ctx: AppContext) -> None: ...
 
 
 class OnQueueEvent(Protocol):

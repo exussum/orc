@@ -9,6 +9,7 @@ from orc_extras.lg_tv import plugins
 import orc
 from orc import api
 from orc import model as m
+from orc.log import ActiveTrigger
 
 
 @pytest.fixture
@@ -56,7 +57,7 @@ class TestDispatchLGTV:
         self.lg_tv = LGTV.living_room
         self.webos = WebOS.living_room
         self.bl = BroadLink.living_room
-        self.trigger = m.Manual("test", log_source=m.LogSource.MANUAL)
+        ActiveTrigger.set(m.Manual("test", log_source=m.LogSource.MANUAL))
 
     @pytest.fixture
     def webos_off(self):
@@ -64,15 +65,15 @@ class TestDispatchLGTV:
             yield off
 
     def test_off_powers_webos_off(self, webos_off):
-        api.dispatch((em.Command(m.Devices(self.lg_tv), m.OFF),), trigger=self.trigger)
+        api.dispatch((em.Command(m.Devices(self.lg_tv), m.OFF),))
         webos_off.assert_called_once_with(self.ctx, self.webos)
 
-    def test_on_toggles_broadlink_when_tv_is_off(self):
+    def test_on_toggles_broadlink_if_tv_off(self):
         with patch.object(plugins, "is_off", return_value=True):
-            api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),), trigger=self.trigger)
+            api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),))
         self.ctx.api.tv_toggle.assert_called_once_with(self.bl)
 
-    def test_on_skips_toggle_when_tv_already_on(self):
+    def test_on_skips_toggle_if_tv_on(self):
         with patch.object(plugins, "is_off", return_value=False):
-            api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),), trigger=self.trigger)
+            api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),))
         self.ctx.api.tv_toggle.assert_not_called()

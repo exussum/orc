@@ -10,6 +10,7 @@ from yarl import URL
 
 from orc import model as m
 from orc.kernel.loader import load_plugin_config
+from orc.log import ActiveTrigger
 from orc_extras.calendar.api import MEETING_LINK, EventDestination, RecentEvent, glyph, record
 from orc_extras.calendar.dal.interfaces import FeedService
 
@@ -146,14 +147,14 @@ def _schedule(backend: FeedService, settings: Settings, feeds: list[Feed], *, ct
 
 def _run_event(payload: CalendarJob, *, ctx: m.AppContext) -> None:
     summary = payload.destination.summary
-    trigger = m.Integration(summary, log_source=Log.CALENDAR)
-    if payload.theme and payload.theme != ctx.api.calculate_theme(ctx.api.local_now().date(), trigger):
+    ActiveTrigger.set(m.Integration(summary, log_source=Log.CALENDAR))
+    if payload.theme and payload.theme != ctx.api.calculate_theme(ctx.api.local_now().date()):
         return
     if payload.event_type == WARNING:
-        ctx.api.alert(m.Alarm.ATTENTION, path=ctx.api.DEFAULT_ALERT_PATH, trigger=trigger)
+        ctx.api.alert(m.Alarm.ATTENTION, path=ctx.api.DEFAULT_ALERT_PATH)
     else:
         destination = payload.destination
         record(RecentEvent(*destination, ctx.api.local_now().timestamp()))
         link = str(CHOOSER_URL.with_query(title=summary, url=destination.url, address=destination.address))
-        ctx.log.write(summary, trigger, notification=m.Notification(("calendar",), link), link=link)
-        ctx.api.alert(m.Alarm.ATTENTION, text=summary, trigger=trigger)
+        ctx.log.write(summary, notification=m.Notification(("calendar",), link), link=link)
+        ctx.api.alert(m.Alarm.ATTENTION, text=summary)

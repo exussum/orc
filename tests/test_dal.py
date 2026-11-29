@@ -24,9 +24,10 @@ from orc.dal.chromecast.pychromecast import _strip_googlevideo_params
 from orc.dal.findhub import nova
 from orc.dal.holiday import polygon
 from orc.dal.push import webpush
-from orc.dal.scheduler import Scheduler
+from orc.dal.scheduler import Carried, Scheduler
 from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
+from orc.log import ActiveTrigger
 from orc.model import BleKey, Query
 
 TRIGGER = Query("test", log_source=m.LogSource.SYSTEM)
@@ -42,7 +43,7 @@ _HOLIDAYS = [
 ]
 
 
-def test_unresolvable_chromecast_host_reads_as_silent():
+def test_unresolvable_cast_host_reads_silent():
     import socket
 
     from orc.dal.chromecast import pychromecast
@@ -81,17 +82,17 @@ class TestWebPush:
         with patch.object(config, "secrets", m.Secrets(vapid_private_key=VAPID_PRIVATE_KEY)):
             yield
 
-    def test_the_public_key_is_the_secrets_vapid_point(self):
+    def test_public_key_from_vapid_secret(self):
         assert webpush.public_key() == VAPID_PUBLIC_KEY
 
     @pytest.mark.parametrize("status", [401, 403, 404, 410])
-    def test_a_gone_response_raises_gone(self, status):
+    def test_gone_response_raises_gone(self, status):
         response = SimpleNamespace(status_code=status)
         with patch("orc.dal.push.webpush.webpush", side_effect=WebPushException("gone", response=response)):
             with pytest.raises(push.Gone):
                 webpush.send(SUBSCRIPTION, "[Plugin 01/05]", "hi", m.Notification(("leak",)))
 
-    def test_the_payload_carries_the_link_as_given(self):
+    def test_payload_carries_link_as_given(self):
         with patch("orc.dal.push.webpush.webpush") as send:
             webpush.send(SUBSCRIPTION, "[Calendar 01/05]", "standup", m.Notification(("calendar",), "https://meet.google.com/abc?x=1"))
         assert json.loads(send.call_args.kwargs["data"])["url"] == "https://meet.google.com/abc?x=1"
@@ -104,16 +105,16 @@ class TestMarketHoliday:
             get.return_value.json.return_value = _HOLIDAYS
             return polygon.market_holiday(day)
 
-    def test_nyse_closed_day_is_holiday(self):
+    def test_nyse_closed_day_holiday(self):
         assert self._market_holiday(date(2026, 11, 26)) is True
 
-    def test_early_close_day_is_work_day(self):
+    def test_early_close_day_work_day(self):
         assert self._market_holiday(date(2026, 11, 27)) is False
 
-    def test_other_exchange_closure_is_work_day(self):
+    def test_other_exchange_closure_work_day(self):
         assert self._market_holiday(date(2026, 12, 25)) is False
 
-    def test_ordinary_day_is_work_day(self):
+    def test_ordinary_day_work_day(self):
         assert self._market_holiday(date(2026, 11, 30)) is False
 
 
@@ -125,21 +126,21 @@ class TestFindHub:
     def _devices_list(self, *devices):
         return b"".join(_field(2, _device(*d)) for d in devices)
 
-    def test_reads_a_cbc_wrapped_key(self):
+    def test_reads_cbc_wrapped_key(self):
         iv = bytes(16)
         encryptor = Cipher(algorithms.AES(self.OWNER_KEY), modes.CBC(iv)).encryptor()
         encrypted = iv + encryptor.update(self.EIK) + encryptor.finalize()
         reply = self._devices_list(("Galaxy S22", b"x" * 48, 1, ""), ("Chipolo POP", encrypted, self.PAIR_DATE, ""))
         assert nova.registration("Chipolo POP", reply, self.OWNER_KEY) == m.BleKey(self.EIK, self.PAIR_DATE)
 
-    def test_reads_a_gcm_wrapped_key_and_flips_an_mcu_tracker(self):
+    def test_reads_gcm_key_flips_mcu_tracker(self):
         nonce = bytes(12)
         encrypted = nonce + AESGCM(self.OWNER_KEY).encrypt(nonce, self.EIK, None)
         flipped = bytes(b ^ 0xFF for b in encrypted)
         reply = self._devices_list(("ESP32", flipped, self.PAIR_DATE, "003200"))
         assert nova.registration("ESP32", reply, self.OWNER_KEY) == m.BleKey(self.EIK, self.PAIR_DATE)
 
-    def test_unknown_device_is_a_lookup_error(self):
+    def test_unknown_dev_lookup_error(self):
         with pytest.raises(LookupError, match="no Find Hub device named 'Chipolo POP'; the account has: Galaxy S22"):
             nova.registration("Chipolo POP", self._devices_list(("Galaxy S22", b"x" * 48, 1, "")), self.OWNER_KEY)
 
@@ -155,7 +156,7 @@ class TestFindHub:
         assert oauth.call_args.args[:3] == ("u", "t", "a")
         assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer bearer"
 
-    def test_refused_token_is_a_permission_error(self):
+    def test_refused_token_permission_error(self):
         with patch.object(nova.gpsoauth, "perform_oauth", return_value={"Error": "BadAuthentication"}):
             with pytest.raises(PermissionError, match="BadAuthentication"):
                 nova.identity_key("Chipolo POP")
@@ -186,7 +187,7 @@ def _device(name, encrypted_key, pair_date, model_id):
     return _field(5, name.encode()) + _field(4, _field(1, registration))
 
 
-def test_durations_reach_the_table_one_batch_at_a_time():
+def test_durations_reach_table_per_batch():
     sqlite._durations.clear()
     sqlite._pending.clear()
     for _ in range(sqlite._DURATION_BATCH - 1):
@@ -204,7 +205,7 @@ def test_durations_reach_the_table_one_batch_at_a_time():
     "offsets, expected",
     [([100], 100), ([100, 400], 100), ([100, 700], 700), ([100, 700, 300], 700), ([100, 700, 100], 100)],
 )
-def test_tag_clock_moves_only_by_more_than_half_a_window(offsets, expected):
+def test_tag_clock_moves_past_half_window(offsets, expected):
     sqlite.upsert_tag_key("Alice", m.BleKey(bytes(32), 5))
     for offset in offsets:
         sqlite.update_tag_clock("Alice", m.TagClock(offset, 0))
@@ -221,7 +222,7 @@ def _job(id, run_at, *, disable=False):
 
 @pytest.fixture
 def scheduler(tmp_path):
-    return Scheduler(str(tmp_path / "jobs.sqlite"), timezone.utc, on_run=lambda payload, *, ctx: None)
+    return Scheduler(str(tmp_path / "jobs.sqlite"), timezone.utc)
 
 
 def _queue(scheduler, *jobs):
@@ -230,14 +231,14 @@ def _queue(scheduler, *jobs):
             scheduler.queues()[m.Queue.IOT].add(job)
 
 
-def test_sync_adds_missing_jobs_and_leaves_a_queued_one_paused(scheduler):
+def test_sync_adds_missing_keeps_paused(scheduler):
     later = utcnow() + timedelta(hours=1)
     _queue(scheduler, _job("a", later, disable=True))
     scheduler.sync([_job("a", later), _job("b", later)], m.Queue.IOT)
     assert {job.id: job.disable for job in scheduler.jobs(m.Queue.IOT)} == {"a": True, "b": False}
 
 
-def test_sync_removes_unwanted_jobs_but_leaves_past_due_ones(scheduler):
+def test_sync_removes_unwanted_keeps_past_due(scheduler):
     now = utcnow()
     _queue(scheduler, _job("past", now - timedelta(minutes=1)), _job("gone", now + timedelta(hours=1)))
     scheduler.sync([], m.Queue.IOT)
@@ -275,12 +276,12 @@ def test_sync_keeps_unset_fields(scheduler):
     assert (job.payload, job.runs) == ("new", 3)
 
 
-def test_tag_clock_needs_a_key_row():
+def test_tag_clock_needs_key_row():
     sqlite.update_tag_clock("Bob", m.TagClock(100, 0))
     assert sqlite.fetch_tags() == []
 
 
-def test_a_new_key_clears_the_clock_row():
+def test_new_key_clears_clock_row():
     sqlite.upsert_tag_key("Alice", m.BleKey(bytes(32), 5))
     sqlite.update_tag_clock("Alice", m.TagClock(100, 0))
     sqlite.upsert_tag_key("Alice", m.BleKey(bytes([1] * 32), 5))
@@ -320,13 +321,13 @@ class TestPresence:
         presence = self._heard()
         assert self._present(presence) == {"Alice"}
 
-    def test_neighbour_window_still_matches(self):
+    def test_neighbour_window_matches(self):
         # a slightly-off pair date lands the true window one rotation from expected
         frame = bytes([0x40]) + security.fmdn_eids(self.EIK, 5000 + security.FMDN_ROTATION_SECONDS)[0]
         presence = self._hear([frame], {"Alice": self.KEY})
         assert self._present(presence) == {"Alice"}
 
-    def test_far_window_matches_and_narrows_the_index(self):
+    def test_far_window_matches_narrows_index(self):
         far = 5000 + 6 * security.FMDN_ROTATION_SECONDS
         frame = bytes([0x40]) + security.fmdn_eids(self.EIK, far)[1]
         tags = {"Alice": self.KEY}
@@ -336,24 +337,24 @@ class TestPresence:
         assert len(narrowed) == 9
         assert set(security.fmdn_eids(self.EIK, far)) <= narrowed.keys()
 
-    def test_stale_clock_widens_the_index_again(self):
+    def test_stale_clock_widens_index(self):
         tags = {"Alice": self.KEY}
         clocks = {"Alice": m.TagClock(0, int(self.NOW.timestamp()) - net._BLE_CLOCK_TRUST_SECONDS)}
         assert len(net._eid_index(tags, clocks, self.NOW)) == 3 * (2 * net._BLE_SEARCH_WINDOWS + 1)
 
-    def test_a_rotation_reports_the_exact_clock(self):
+    def test_rotation_reports_exact_clock(self):
         second = bytes([0x40]) + security.fmdn_eids(self.EIK, 5000 + security.FMDN_ROTATION_SECONDS)[1]
         presence = self._heard()
         with patch.object(sqlite, "update_tag_clock") as update:
             presence._seen(SimpleNamespace(address=self.ADDRESS), SimpleNamespace(service_data={net.FMDN_SERVICE_UUID: second}))
         update.assert_called_once_with("Alice", m.TagClock(5120 - 5000, int(self.NOW.timestamp()), second[1:]))
 
-    def test_a_seeded_clock_starts_narrow(self):
+    def test_seeded_clock_starts_narrow(self):
         tags = {"Alice": self.KEY}
         clocks = {"Alice": m.TagClock(0, int(self.NOW.timestamp()))}
         assert len(net._eid_index(tags, clocks, self.NOW)) == 9
 
-    def test_a_new_key_forgets_the_clock(self):
+    def test_new_key_forgets_clock(self):
         presence = self._heard()
         presence.set_key("Alice", BleKey(bytes(32), self.ANCHOR))
         assert presence._clocks.get("Alice") is None
@@ -367,16 +368,16 @@ class TestPresence:
         presence = self._hear([frame], {"Alice": BleKey(bytes(32), self.ANCHOR)})
         assert self._present(presence) == set()
 
-    def test_forget_clears_the_hearing(self):
+    def test_forget_clears_hearing(self):
         presence = self._heard()
         presence.forget(["Alice"])
         assert self._present(presence) == set()
 
-    def test_hearing_outside_the_window_expires(self):
+    def test_hearing_outside_window_expires(self):
         presence = self._heard()
         assert presence.present(self.NOW + timedelta(seconds=1)) == set()
 
-    def test_pause_hides_prior_hearing_until_resume(self):
+    def test_pause_hides_hearing_until_resume(self):
         presence = self._heard()
         presence.pause(self.NOW)
         assert self._present(presence) == set()
@@ -393,7 +394,7 @@ class TestPresence:
         frame = bytes([0x40]) + security.fmdn_eids(self.EIK, 5000)[1]
         presence._seen(SimpleNamespace(address=self.ADDRESS), SimpleNamespace(service_data={net.FMDN_SERVICE_UUID: frame}))
 
-    def test_probe_marks_tag_heard_while_waiting(self):
+    def test_probe_marks_heard_tag(self):
         presence = self._forgotten()
         threading.Timer(0.05, self._advertise, [presence]).start()
         with patch.object(net, "_PROBE_SECONDS", 5):
@@ -401,7 +402,7 @@ class TestPresence:
         assert self._present(presence) == {"Alice"}
 
     @pytest.mark.parametrize("heard_before", [True, False], ids=["forgotten", "never_heard"])
-    def test_probe_marks_nothing_when_silent(self, heard_before):
+    def test_probe_marks_nothing_if_silent(self, heard_before):
         presence = self._forgotten() if heard_before else self._hear([], {"Alice": self.KEY})
         with patch.object(net, "_PROBE_SECONDS", 0):
             presence.probe(["Alice"])
@@ -409,7 +410,7 @@ class TestPresence:
 
 
 @pytest.mark.parametrize("scheme", ["file", "data"])
-def test_the_bws_token_url_may_be_a_file_or_data_url(scheme, tmp_path):
+def test_bws_token_url_file_or_data(scheme, tmp_path):
     token_file = tmp_path / "token"
     token_file.write_text("0.abc.def:AAAA\n")
     url = f"file://{token_file}" if scheme == "file" else "data:,0.abc.def%3AAAAA%0A"
@@ -455,17 +456,17 @@ class TestKeepass:
         with patch.object(config, "config_dir", keepass_db):
             yield
 
-    def test_the_typed_password_opens_the_database(self, keepass_db):
+    def test_typed_password_opens_db(self, keepass_db):
         with patch("orc.dal.secrets.keepass.getpass", return_value="open sesame"):
             assert keepass.fetch_secrets() == m.Secrets(market_holidays_url="https://m", other={"FEED_URL": "https://x"})
 
-    def test_a_wrong_password_is_a_config_error(self, keepass_db):
+    def test_wrong_password_cfg_error(self, keepass_db):
         with patch("orc.dal.secrets.keepass.getpass", return_value="nope"):
             with pytest.raises(ConfigError):
                 keepass.fetch_secrets()
 
 
-def test_forecast_is_refetched_each_real_hour_but_once_within_it():
+def test_forecast_refetched_once_per_hour():
     open_meteo._forecast.cache_clear()
     asked = datetime(2026, 11, 26, 15, 30, tzinfo=timezone.utc)
     payload = {"hourly": {"weather_code": [0] * 24, "temperature_2m": [50.0 + h for h in range(24)]}}
@@ -482,3 +483,17 @@ def test_forecast_is_refetched_each_real_hour_but_once_within_it():
             open_meteo.fetch_temperature(asked, 1.0, 2.0)
             assert get.call_count == 2
     open_meteo._forecast.cache_clear()
+
+
+def test_carried_clears_trigger_on_raise():
+    trigger = m.Cron("x", log_source=m.LogSource.SYSTEM)
+    seen = []
+
+    def job():
+        seen.append(ActiveTrigger.get())
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError):
+        Carried(job, trigger)()
+    assert seen == [trigger]
+    assert ActiveTrigger.get() is ActiveTrigger.DEFAULT

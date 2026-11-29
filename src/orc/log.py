@@ -4,11 +4,41 @@ import contextlib
 import threading
 from collections import deque
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta
+from typing import Any
 
 from orc import model as m
 
-type Notify = Callable[[str, m.Trigger, m.Notification], None]
+type Notify = Callable[[str, m.Notification], None]
+
+
+class _ActiveState(threading.local):
+    trigger: m.Trigger = m.System("unset", log_source=m.LogSource.SYSTEM)
+
+
+class ActiveTrigger:
+    """Per thread. Nothing clears it between jobs; a set trigger persists until clear()."""
+
+    DEFAULT: m.Trigger = _ActiveState.trigger
+    _state = _ActiveState()
+
+    @classmethod
+    def set[T: m.Trigger](cls, trigger: T) -> T:
+        cls._state.trigger = trigger
+        return trigger
+
+    @classmethod
+    def get(cls) -> m.Trigger:
+        return cls._state.trigger
+
+    @classmethod
+    def clear(cls) -> None:
+        cls._state.trigger = cls.DEFAULT
+
+    @classmethod
+    def update(cls, **changes: Any) -> m.Trigger:
+        return cls.set(replace(cls.get(), **changes))
 
 
 class Message:
@@ -73,28 +103,27 @@ class Log:
         self._notify = notify
         self._lock = threading.Lock()
         self._rows: deque[m.LogEntry] = deque(maxlen=self.SIZE)
-        self._open_rows: list[m.LogEntry] = []
         self.last_action: str | None = None
 
     def write(
         self,
         action: str,
-        trigger: m.Trigger,
         *,
         notification: m.Notification | None = None,
         link: str | None = None,
     ) -> m.LogEntry:
+        trigger = ActiveTrigger.get()
         now = self._now()
         with self._lock:
             line = m.LogSubEntry(now, trigger.log_source, action, notified=bool(notification), link=link)
-            row = self._row_for(trigger, now)
+            row = self._row_for(now)
             if row:
                 row.children.append(line)
             else:
                 row = m.LogEntry(trigger, line)
                 self._rows.appendleft(row)
         if notification:
-            self._notify(action, trigger, notification)
+            self._notify(action, notification)
         return row
 
     def add(self, row: m.LogEntry, source: m.LogSourceEnum, action: str) -> m.LogSubEntry:
@@ -107,15 +136,16 @@ class Log:
         with self._lock:
             return list(self._rows)
 
-    def open_row(self, row: m.LogEntry) -> None:
+    def hold(self, row: m.LogEntry) -> None:
         with self._lock:
-            self._open_rows.append(row)
+            row.held = True
 
-    def close_row(self, row: m.LogEntry) -> None:
+    def release(self, row: m.LogEntry) -> None:
         with self._lock:
-            self._open_rows.remove(row)
+            row.held = False
 
-    def attach(self, row: m.LogEntry, trigger: m.Trigger) -> None:
+    def attach(self, row: m.LogEntry) -> None:
+        trigger = ActiveTrigger.get()
         with self._lock:
             row.trigger_ids.add(trigger.id)
 
@@ -126,17 +156,21 @@ class Log:
 
     @contextlib.contextmanager
     def opened(self, row: m.LogEntry) -> Iterator[None]:
-        self.open_row(row)
+        was_held = row.held
+        self.hold(row)
         try:
             yield
         finally:
-            self.close_row(row)
+            with self._lock:
+                row.held = was_held
 
     def clear(self) -> None:
         with self._lock:
             self._rows.clear()
-            self._open_rows.clear()
 
-    def _row_for(self, trigger: m.Trigger, now: datetime) -> m.LogEntry | None:
-        fresh = (row for row in self._rows if now - row.touched < self.ROLLUP_WINDOW)
-        return next((row for row in (*self._open_rows, *fresh) if trigger.id in row.trigger_ids), None)
+    def _row_for(self, now: datetime) -> m.LogEntry | None:
+        trigger = ActiveTrigger.get()
+        return next(
+            (row for row in self._rows if trigger.id in row.trigger_ids and (row.held or now - row.touched < self.ROLLUP_WINDOW)),
+            None,
+        )

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from orc.log import Log
 
 
-type Listener = Callable[[Status, Trigger], None]
+type Listener = Callable[[Status], None]
 type DeviceCommand = em.Command[Any, Devices]
 type Commands = tuple[DeviceCommand, ...]
 
@@ -349,6 +349,7 @@ class LogEntry:
     head: LogSubEntry
     children: list[LogSubEntry] = field(default_factory=list)
     trigger_ids: set[UUID] = field(init=False)
+    held: bool = field(default=False, compare=False)
 
     def __post_init__(self) -> None:
         self.trigger_ids = {self.trigger.id}
@@ -567,9 +568,6 @@ class Secrets:
 
 
 class Scheduler(Protocol):
-    @property
-    def on_run(self) -> Callable[..., None]: ...
-
     def service(self, fn: Callable[[threading.Event], None], *, name: str) -> None: ...
     def queue(self, name: QueueName, *, lane: Lane, persist: bool = False) -> None: ...
     def start(self, ctx: "AppContext") -> None: ...

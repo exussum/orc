@@ -20,6 +20,7 @@ from orc.dal.mqtt import hubitat
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
 from orc.interfaces.web import bp
+from orc.log import ActiveTrigger
 from orc.plugins import battery, buttons
 
 MONDAY_AFTERNOON = datetime(2026, 1, 5, 15, tzinfo=config.settings.tz)
@@ -107,9 +108,11 @@ class House:
     def report(self, device, attribute, new):
         old = self.reported.get((device, attribute))
         state = m.DeviceState(m.Device(device.value, device.label, "hubitat"), {attribute: new}, None)
-        trigger = m.Broker(str(device.value), origin="hubitat", id=uuid5(NAMESPACE_OID, str(device.value)), log_source=m.LogSource.EXTERNAL)
+        ActiveTrigger.set(
+            m.Broker(str(device.value), origin="hubitat", id=uuid5(NAMESPACE_OID, str(device.value)), log_source=m.LogSource.EXTERNAL)
+        )
         for listener in self.listeners:
-            listener(m.Status(state.device, attribute, old, new, hubitat.HubitatSource.HUBITAT), trigger)
+            listener(m.Status(state.device, attribute, old, new, hubitat.HubitatSource.HUBITAT))
         self.reported[(device, attribute)] = new
         self.ctx.scheduler.run_until(api.local_now(), self.frozen.move_to)
 
@@ -146,7 +149,7 @@ def house(request, monkeypatch, tmp_path):
         net.presence._tz = config.settings.tz
         net.presence.start(config.tags, config.settings.tz, inbound.on_heard)
 
-        scheduler = ManualScheduler(config.settings.jobs_db, config.settings.tz, on_run=inbound.on_run)
+        scheduler = ManualScheduler(config.settings.jobs_db, config.settings.tz)
         scheduler.add_listener(Event.EXPIRED, inbound.on_expired)
         ctx = m.AppContext(scheduler=scheduler, engine=api.runtime())
         scheduler.start(ctx)
@@ -157,9 +160,8 @@ def house(request, monkeypatch, tmp_path):
         app.orc = ctx
 
         listeners, dispatched, lan, pushed = [], [], {"Alice"}, []
-        api.subscribe_push(
-            m.PushSubscription("https://push.example/house", "public-key", "auth-secret"), m.Manual("notify", log_source=m.LogSource.SYSTEM)
-        )
+        ActiveTrigger.set(m.Manual("notify", log_source=m.LogSource.SYSTEM))
+        api.subscribe_push(m.PushSubscription("https://push.example/house", "public-key", "auth-secret"))
         push = SimpleNamespace(public_key=lambda: "", send=lambda subscription, title, body, tag: pushed.append(body))
         dispatch = api.dispatch
         probed, reachable = [], set()

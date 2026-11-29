@@ -34,13 +34,13 @@ def travel_db():
     travel_sqlite.init_db()
 
 
-def test_travel_declares_its_configured_keys():
+def test_travel_declares_cfg_keys():
     builder = Declarations(plugin_configs=plugin_config(travel, "travel"))
     travel.declare(builder)
     assert builder.secrets == {"TOMTOM_KEY": cast.nonblank, "AERODATABOX_KEY": cast.nonblank}
 
 
-def test_travel_config_loads(ctx):
+def test_travel_cfg_loads(ctx):
     ctx.plugin_state = {}
     ctx.config.plugin_configs = plugin_config(travel, "travel")
     travel.setup(ctx)
@@ -71,7 +71,7 @@ def test_backends_resolve(path, func):
 
 
 @pytest.mark.parametrize(("status", "kept"), [(400, False), (429, True), (503, True)])
-def test_drive_minutes_evicts_the_geocode_only_on_a_bad_request(monkeypatch, travel_db, status, kept):
+def test_drive_evicts_geocode_only_on_bad_req(monkeypatch, travel_db, status, kept):
     travel_sqlite.insert_geocode("Dest", 1.0, 2.0)
     response = requests.Response()
     response.status_code = status
@@ -83,7 +83,7 @@ def test_drive_minutes_evicts_the_geocode_only_on_a_bad_request(monkeypatch, tra
     assert (travel_sqlite.fetch_geocode("Dest") is not None) == kept
 
 
-def test_lookup_geocodes_again_after_an_eviction(monkeypatch, travel_db):
+def test_lookup_regeocodes_after_eviction(monkeypatch, travel_db):
     travel_sqlite.insert_geocode("Dest", 0.0, 0.0)
     travel_sqlite.delete_geocode("Dest")
     get = MagicMock(return_value=MagicMock(**{"json.return_value": {"results": [{"position": {"lat": 40.7, "lon": -74.0}}]}}))
@@ -122,7 +122,7 @@ def test_from_submission_requires_arrive():
         m.TravelJob.from_submission(m.Submission(destination="Home", arrive=None, flight=None, extras=[]))
 
 
-def test_from_submission_requires_destination_or_flight():
+def test_from_submission_needs_dest_or_flight():
     with pytest.raises(ValueError, match="destination is required"):
         m.TravelJob.from_submission(m.Submission(destination=None, arrive=ARRIVE, flight=None, extras=[]))
 
@@ -131,13 +131,13 @@ def test_arrival_flight_uses_backend(flight_travel_job):
     assert plugins._arrival(_runtime([]), flight_travel_job, timezone.utc) == m.Arrival(ARRIVE, "JFK", "1")
 
 
-def test_evaluate_destination_schedules(ctx, home_travel_job):
+def test_evaluate_dest_scheds(ctx, home_travel_job):
     arrival, sched = plugins.evaluate(_with_runtime(ctx, _runtime([])), home_travel_job, timezone.utc, ARRIVE - timedelta(hours=1))
     assert arrival == m.Arrival(ARRIVE, "Home", None)
     assert sched.leave_at == ARRIVE - timedelta(minutes=30)
 
 
-def test_evaluate_destination_failure_bubbles_reason(ctx):
+def test_evaluate_dest_failure_bubbles_reason(ctx):
     _with_runtime(ctx, _runtime([])._replace(drive=SimpleNamespace(drive_minutes=_boom("route unavailable"))))
     job = m.TravelJob("Nowhere", "Nowhere", ARRIVE, set())
     with pytest.raises(ValueError, match="route unavailable"):
@@ -157,47 +157,47 @@ def test_evaluate_flight_future_date_skips_check(ctx, flight_travel_job):
     assert sched.leave_at is None
 
 
-def test_next_run_signals_leave_now_within_ten_minutes(home_travel_job):
+def test_next_run_signals_leave_now_within_10min(home_travel_job):
     now = ARRIVE - timedelta(minutes=35)
     sched = plugins.next_run(_runtime([]), home_travel_job, now, m.Arrival(ARRIVE, "Home", None))
     assert sched == m.Schedule(ARRIVE - timedelta(minutes=30), None)
 
 
-def test_next_run_marks_late_and_computes_eta_if_leaving_now(home_travel_job):
+def test_next_run_marks_late_with_eta(home_travel_job):
     sched = plugins.next_run(_runtime([]), home_travel_job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
     assert sched.late is True
     assert sched.leave_at == ARRIVE - timedelta(minutes=30)
     assert sched.eta == ARRIVE + timedelta(minutes=30)
 
 
-def test_next_run_leave_time_includes_selected_extras():
+def test_next_run_leave_includes_extras():
     job = m.TravelJob("Home", "Home", ARRIVE, {"Coffee"})
     sched = plugins.next_run(_runtime([m.Extra("Coffee", 10), m.Extra("Parking", 20)]), job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
     assert sched.leave_at == ARRIVE - timedelta(minutes=40)
 
 
-def test_next_run_leave_time_includes_buffer(home_travel_job):
+def test_next_run_leave_includes_buffer(home_travel_job):
     sched = plugins.next_run(_runtime([], buffer=10), home_travel_job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
     assert sched.leave_at == ARRIVE - timedelta(minutes=40)
 
 
-def test_next_run_waits_for_midnight_when_no_arrival(home_travel_job):
+def test_next_run_waits_midnight_if_no_arrival(home_travel_job):
     sched = plugins.next_run(_runtime([]), home_travel_job, ARRIVE - timedelta(days=1), None)
     assert sched == m.Schedule(None, datetime(2026, 1, 1, tzinfo=timezone.utc))
 
 
-def test_next_run_steps_to_two_hours_before_leave(home_travel_job):
+def test_next_run_steps_to_2h_before_leave(home_travel_job):
     sched = plugins.next_run(_runtime([]), home_travel_job, ARRIVE - timedelta(hours=3), m.Arrival(ARRIVE, "Home", None))
     assert sched.next_fire == ARRIVE - timedelta(minutes=30) - timedelta(hours=2)
 
 
-def test_next_run_rechecks_every_ten_minutes_within_two_hours(home_travel_job):
+def test_next_run_rechecks_10min_within_2h(home_travel_job):
     now = ARRIVE - timedelta(hours=1)
     sched = plugins.next_run(_runtime([]), home_travel_job, now, m.Arrival(ARRIVE, "Home", None))
     assert sched.next_fire == now + timedelta(minutes=10)
 
 
-def test_flight_lookup_asks_for_the_local_date():
+def test_flight_lookup_asks_local_date():
     from zoneinfo import ZoneInfo
 
     asked = []
@@ -209,7 +209,7 @@ def test_flight_lookup_asks_for_the_local_date():
     assert asked[0].date().isoformat() == "2026-01-01"
 
 
-def test_run_job_keeps_the_trip_through_a_lookup_failure(ctx, flight_travel_job):
+def test_run_job_keeps_trip_on_lookup_failure(ctx, flight_travel_job):
     def failing(*a, **k):
         raise requests.ConnectionError("tomtom down")
 
@@ -224,7 +224,7 @@ def test_run_job_keeps_the_trip_through_a_lookup_failure(ctx, flight_travel_job)
     assert ctx.scheduler.once.call_args.args[1] == now + timedelta(minutes=10)
 
 
-def test_run_job_syncs_arrive_to_live_verified_time(ctx, monkeypatch, flight_travel_job):
+def test_run_job_syncs_arrive_to_verified_time(ctx, monkeypatch, flight_travel_job):
     verified = ARRIVE + timedelta(hours=10)
     rt = _runtime([])._replace(flight=SimpleNamespace(arrival=lambda *a, **k: (verified, "JFK", None)))
     monkeypatch.setattr(plugins, "_reschedule", lambda *a, **k: None)
