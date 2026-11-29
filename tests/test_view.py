@@ -51,7 +51,7 @@ def flask_client(ctx):
     [("orc.internal.example", "Orc"), ("orc.internal.example:8000", "Orc"), ("orc.example", "Orc Remote")],
     ids=["internal", "internal-port", "remote"],
 )
-def test_manifest_titles_the_remote_host(flask_client, host, title):
+def test_manifest_titles_remote_host(flask_client, host, title):
     manifest = flask_client.get("/manifest.json", headers={"Host": host}).json
     assert (manifest["name"], manifest["short_name"]) == (title, title)
 
@@ -67,7 +67,7 @@ def test_console_plugin(flask_client, ctx):
     exec_plugin.assert_called_once_with(ctx, plugin, None)
 
 
-def test_console_schedule_routine(flask_client, command_dispatch):
+def test_console_sched_routine(flask_client, command_dispatch):
     rule = _routine("r", "", em.Command(m.Devices(orc.Light.a), m.OFF, tag=em.Always()))
     with patch.object(config, "schedule_routines", {"r": rule}):
         flask_client.get("/api/run/r")
@@ -89,7 +89,7 @@ def test_console_ad_hoc_no_reset(flask_client, config_ad_hoc, command_dispatch):
     command_dispatch.assert_called_once_with(api.squish(action.commands), force=True)
 
 
-def test_delayed_ad_hoc_nests_its_run_under_the_queued_entry(flask_client, ctx, config_ad_hoc, command_dispatch):
+def test_delayed_ad_hoc_nests_under_queued_entry(flask_client, ctx, config_ad_hoc, command_dispatch):
     action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
     with config_ad_hoc({"r": action}), time_machine.travel(api.local_now(), tick=False) as frozen:
         flask_client.get("/api/run/r")
@@ -100,7 +100,7 @@ def test_delayed_ad_hoc_nests_its_run_under_the_queued_entry(flask_client, ctx, 
     command_dispatch.assert_called_once_with(action.commands, force=True)
 
 
-def test_console_ad_hoc_snapshot_skipped_for_web_callers(flask_client, ctx, config_ad_hoc, command_dispatch, light_capture):
+def test_console_ad_hoc_snap_skipped_for_web(flask_client, ctx, config_ad_hoc, command_dispatch, light_capture):
     action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), snapshot=timedelta(hours=3))
     reset = _routine("reset", "", em.Command(m.Devices(orc.Light.a), m.OFF))
     with config_ad_hoc({"r": action}, reset_config=reset):
@@ -199,14 +199,14 @@ def test_durations_returns_stats(flask_client, duration_lookup):
     }
 
 
-def test_durations_lists_a_delayed_action_that_never_ran(flask_client, config_ad_hoc, duration_lookup):
+def test_durations_list_unrun_delayed_action(flask_client, config_ad_hoc, duration_lookup):
     dog = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="Dog", delay=timedelta(minutes=6))
     with config_ad_hoc({"AD_HOC_DOG": dog}):
         response = flask_client.get("/api/durations")
     assert response.get_json() == {"AD_HOC_DOG": {"avg": 0.0, "samples": 0, "delay": "0:06:00"}}
 
 
-def test_actions_lists_what_arrow_can_call(flask_client, config_ad_hoc, config_rooms, duration_lookup):
+def test_actions_lists_arrow_callables(flask_client, config_ad_hoc, config_rooms, duration_lookup):
     dog = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="Dog", delay=timedelta(minutes=6))
     config_rooms({"Living Room": _room(em.Command(m.Devices(orc.Light.a), m.ON))})
     duration_lookup.return_value = {"Living Room": (4, 3.0)}
@@ -220,7 +220,7 @@ def test_actions_lists_what_arrow_can_call(flask_client, config_ad_hoc, config_r
 
 
 @pytest.mark.parametrize(("disable", "marked"), [(False, True), (True, False)], ids=["queued", "skipped"])
-def test_the_scene_page_marks_the_queued_run(flask_client, ctx, disable, marked):
+def test_scene_page_marks_queued_run(flask_client, ctx, disable, marked):
     run_at = datetime(2026, 1, 5, 16, 12, tzinfo=config.settings.tz)
     queued = Job(run_at, None, print, id="AD_HOC_DOG", disable=disable)
     ctx.scheduler.jobs.side_effect = lambda queue: [queued] if queue == m.Queue.ADHOC else []
@@ -229,7 +229,7 @@ def test_the_scene_page_marks_the_queued_run(flask_client, ctx, disable, marked)
 
 
 @pytest.mark.parametrize("paused", [True, False])
-def test_pause_sets_the_absolute_state(flask_client, ctx, paused):
+def test_pause_sets_absolute_state(flask_client, ctx, paused):
     ctx.scheduler.pause_job.return_value = True
     flask_client.get(f"/api/schedule/iot/iot-x/pause?paused={int(paused)}")
     ctx.scheduler.pause_job.assert_called_once_with("iot-x", paused, "iot")
@@ -241,7 +241,7 @@ def test_pause_unknown_job_returns_404(flask_client, ctx):
     assert response.status_code == 404
 
 
-def test_device_missing_state_returns_400(flask_client):
+def test_dev_missing_state_returns_400(flask_client):
     response = flask_client.get("/api/device/Light/nope")
     assert (response.status_code, response.get_json()) == (400, {"error": "Missing state"})
 
@@ -251,12 +251,12 @@ def test_checkin_unknown_person_returns_404(flask_client):
     assert (response.status_code, response.get_json()) == (404, {"error": "Unknown person: nobody"})
 
 
-def test_device_unknown_returns_404(flask_client):
+def test_dev_unknown_returns_404(flask_client):
     response = flask_client.get("/api/device/Light/nope?state=on")
     assert response.status_code == 404
 
 
-def test_device_kind_picks_the_handler(flask_client):
+def test_dev_kind_picks_handler(flask_client):
     from orc.dal.chromecast import stub as chromecast_stub
 
     with patch.object(config.providers.broker, "command") as command:
@@ -266,7 +266,7 @@ def test_device_kind_picks_the_handler(flask_client):
     command.assert_not_called()
 
 
-def test_dry_from_the_device_page_leaves_the_fan_unsaid(flask_client, command_dispatch):
+def test_dev_page_dry_leaves_fan_unsaid(flask_client, command_dispatch):
     flask_client.get("/api/device/AC/unit?state=ac:dry::75")
     (commands,), _ = command_dispatch.call_args
     (command,) = commands
@@ -286,7 +286,7 @@ def test_dry_from_the_device_page_leaves_the_fan_unsaid(flask_client, command_di
     ],
     ids=["system", "me_absent", "me_present", "anyone_present", "anyone_absent", "weather", "skip_replay"],
 )
-def test_schedule_badges(flask_client, kwargs, present, present_badges, absent_badges):
+def test_sched_badges(flask_client, kwargs, present, present_badges, absent_badges):
     response = _get_schedule(flask_client, [_fake_iot_job(**kwargs)], present_names=present)
     for badge in present_badges:
         assert badge in response.data
@@ -294,7 +294,7 @@ def test_schedule_badges(flask_client, kwargs, present, present_badges, absent_b
         assert badge not in response.data
 
 
-def test_log_page_bells_a_notifying_line_and_its_parent(flask_client):
+def test_log_page_bells_line_and_parent(flask_client):
     ActiveTrigger.set(m.Manual("bell", log_source=m.LogSource.SYSTEM))
     with api.context().log.opened(api.context().log.write("Walk in")):
         api.context().log.write("Nobody home", notification=m.Notification(("entrance",)))
@@ -302,7 +302,7 @@ def test_log_page_bells_a_notifying_line_and_its_parent(flask_client):
     assert html.count("🔔") == 2
 
 
-def test_log_page_links_a_line_before_its_action(flask_client):
+def test_log_page_links_line_before_action(flask_client):
     api.context().log.write("Standup", link="/api/calendar/choose/?title=a")
     html = flask_client.get("/log/").get_data(as_text=True)
     assert (
@@ -334,13 +334,13 @@ def test_system_page_lists_each_light(flask_client):
     assert all(f">{light.name}</td>" in html for light in config.devices.Light)
 
 
-def test_push_open_from_a_mac_hands_a_meet_link_to_chrome(flask_client):
+def test_push_open_mac_sends_meet_to_chrome(flask_client):
     response = flask_client.get("/api/push/open", query_string={"url": "https://meet.google.com/abc?x=1"}, headers=MAC)
     assert response.status_code == 302
     assert response.headers["Location"] == "orc-chrome://meet.google.com/abc?x=1"
 
 
-def test_push_open_elsewhere_redirects_to_the_meet_link(flask_client):
+def test_push_open_elsewhere_redirects_to_meet(flask_client):
     response = flask_client.get("/api/push/open", query_string={"url": "https://meet.google.com/abc"}, headers=ANDROID)
     assert response.status_code == 302
     assert response.headers["Location"] == "https://meet.google.com/abc"
@@ -348,7 +348,7 @@ def test_push_open_elsewhere_redirects_to_the_meet_link(flask_client):
 
 @pytest.mark.parametrize("url", ["https://us02web.zoom.us/j/123", "https://teams.microsoft.com/l/meetup-join/abc"])
 @pytest.mark.parametrize("headers", [MAC, ANDROID])
-def test_push_open_redirects_zoom_and_teams_everywhere(flask_client, url, headers):
+def test_push_open_redirects_zoom_and_teams(flask_client, url, headers):
     response = flask_client.get("/api/push/open", query_string={"url": url}, headers=headers)
     assert response.status_code == 302
     assert response.headers["Location"] == url
@@ -366,7 +366,7 @@ def test_push_open_redirects_zoom_and_teams_everywhere(flask_client, url, header
         "https://evil.example/?u=https://meet.google.com/abc",
     ],
 )
-def test_push_open_rejects_anything_but_meeting_links(flask_client, url):
+def test_push_open_rejects_non_meeting_links(flask_client, url):
     response = flask_client.get("/api/push/open", query_string={"url": url}, headers=MAC)
     assert response.status_code == 400
 
@@ -398,16 +398,16 @@ def _get_schedule(flask_client, jobs, present_names=()):
         return flask_client.get("/schedule/")
 
 
-def test_schedule_without_jobs_says_so(flask_client):
+def test_sched_without_jobs_says_so(flask_client):
     assert b"No scheduled events." in _get_schedule(flask_client, []).data
 
 
-def test_system_page_lists_the_core_system_plugins(flask_client):
+def test_system_page_lists_core_plugins(flask_client):
     html = flask_client.get("/system/").get_data(as_text=True)
     assert 'data-id="Enable Notifications" data-name="Enable Notifications" data-duration="0" data-delay="0:00:00" data-no-func' in html
 
 
-def test_system_jobs_show_each_date_once_with_a_run_button(flask_client):
+def test_system_jobs_show_date_once_with_run(flask_client):
     day = datetime(2030, 1, 2, tzinfo=config.settings.tz)
     rows = [
         (day.replace(hour=1), "a", "First", "", True),
@@ -422,12 +422,12 @@ def test_system_jobs_show_each_date_once_with_a_run_button(flask_client):
     assert 'data-id="c" data-name="Third" checked' not in html
 
 
-def test_run_job_queues_a_copy_now(flask_client):
+def test_run_job_queues_copy_now(flask_client):
     with patch.object(api, "run_job_now", return_value=True) as run:
         assert flask_client.get("/api/schedule/adhoc/b/run").status_code == 200
     run.assert_called_once_with("b", "adhoc")
 
 
-def test_run_unknown_job_is_404(flask_client):
+def test_run_unknown_job_404(flask_client):
     with patch.object(api, "run_job_now", return_value=False):
         assert flask_client.get("/api/schedule/adhoc/nope/run").status_code == 404

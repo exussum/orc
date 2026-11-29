@@ -68,12 +68,12 @@ class TestDispatchLGTV:
         api.dispatch((em.Command(m.Devices(self.lg_tv), m.OFF),))
         webos_off.assert_called_once_with(self.ctx, self.webos)
 
-    def test_on_toggles_broadlink_when_tv_is_off(self):
+    def test_on_toggles_broadlink_if_tv_off(self):
         with patch.object(plugins, "is_off", return_value=True):
             api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),))
         self.ctx.api.tv_toggle.assert_called_once_with(self.bl)
 
-    def test_on_skips_toggle_when_tv_already_on(self):
+    def test_on_skips_toggle_if_tv_on(self):
         with patch.object(plugins, "is_off", return_value=False):
             api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),))
         self.ctx.api.tv_toggle.assert_not_called()

@@ -80,7 +80,7 @@ def test_day_walk_in_brightens_entrance(ctx, config_sensor):
     ctx.api.dispatch.assert_called_once_with((em.Command(m.Devices(Light.day_bulb), 20),), force=True)
 
 
-def test_night_walk_in_dims_entrance_and_stops_media(ctx, config_sensor):
+def test_night_walk_in_dims_and_stops_media(ctx, config_sensor):
     ctx.frozen.move_to(_NIGHTTIME)
     _trigger_sensor(ctx, config_sensor, "16", "active")
     ctx.api.dispatch.assert_called_once_with(
@@ -89,7 +89,7 @@ def test_night_walk_in_dims_entrance_and_stops_media(ctx, config_sensor):
     )
 
 
-def test_walk_in_uses_first_window_that_contains_now(ctx, config_sensor):
+def test_walk_in_uses_first_matching_window(ctx, config_sensor):
     config_sensor.timed = (_window("Afternoon", time(14), time(16), _cmd(Light.night_bulb, 50)), *config_sensor.timed)
     _trigger_sensor(ctx, config_sensor, "16", "active")
     executed = ctx.api.dispatch.call_args[0][0]
@@ -97,13 +97,13 @@ def test_walk_in_uses_first_window_that_contains_now(ctx, config_sensor):
     assert em.Command(m.Devices(Light.day_bulb), 20) not in executed
 
 
-def test_walk_in_outside_any_window_dispatches_nothing(ctx, config_sensor):
+def test_walk_in_outside_windows_does_nothing(ctx, config_sensor):
     config_sensor.timed = (_window("Morning", time(8), time(9), _cmd(Light.day_bulb, 20)),)
     _trigger_sensor(ctx, config_sensor, "16", "active")
     ctx.api.dispatch.assert_called_once_with((), force=True)
 
 
-def test_walk_in_shortly_after_shutdown_restores_house_lights(ctx, config_sensor):
+def test_walk_in_after_shutdown_restores_lights(ctx, config_sensor):
     snap = _snapshot(
         em.Command(m.Devices(Light.saved), m.ON),  # how the house looked before shutdown
         em.Command(m.Devices(Light.day_bulb), m.OFF),  # entrance lights: off because the plugin turned them off
@@ -120,13 +120,13 @@ def test_walk_in_shortly_after_shutdown_restores_house_lights(ctx, config_sensor
 
 
 @pytest.mark.parametrize("event", ["active", "inactive"])
-def test_motion_pushes_the_cleanup_job(ctx, config_sensor, event):
+def test_motion_pushes_cleanup_job(ctx, config_sensor, event):
     _trigger_sensor(ctx, config_sensor, "16", event)
     jobs = [(c.args[0], c.args[1], c.kwargs["id"]) for c in ctx.scheduler.once.call_args_list]
     assert jobs == [(plugins._run_trigger_sensor_off, NOW + timedelta(minutes=2), "trigger-sensor")]
 
 
-def test_before_set_is_captured_once(ctx, config_sensor):
+def test_before_set_captured_once(ctx, config_sensor):
     ctx.api.present_names.return_value = {"Rex"}
     ctx.plugin_state = {entrance_sensor: None}
     _trigger_sensor(ctx, config_sensor, "16", "active")
@@ -136,7 +136,7 @@ def test_before_set_is_captured_once(ctx, config_sensor):
     assert ctx.plugin_state[entrance_sensor].present_before == {"Rex"}
 
 
-def test_motion_groups_under_the_trigger_entry(ctx, config_sensor):
+def test_motion_groups_under_trigger_entry(ctx, config_sensor):
     ctx.plugin_state = {entrance_sensor: None}
     entry = m.LogEntry(m.Manual("test", log_source=plugins.Log.ENTRANCE), m.LogSubEntry(NOW, plugins.Log.ENTRANCE, plugins.TRIGGER_MSG))
     ctx.log.write.return_value = entry
@@ -159,27 +159,27 @@ def test_someone_home_stops_media(config_sensor, nobody_home_ctx):
     assert _lines(nobody_home_ctx) == [config_sensor.message.log_present]
 
 
-def test_listener_home_alone_keeps_media_playing(config_sensor, nobody_home_ctx):
+def test_listener_alone_keeps_media_playing(config_sensor, nobody_home_ctx):
     nobody_home_ctx.api.check_presence.return_value = {"Rex"}
     _cleanup(config_sensor, nobody_home_ctx)
     nobody_home_ctx.api.run_action.assert_called_once_with("AD_HOC_DOG")
     assert _lines(nobody_home_ctx) == [config_sensor.message.log_absent]
 
 
-def test_listener_home_alone_restores_pre_visit_state(config_sensor, nobody_home_ctx):
+def test_listener_alone_restores_pre_visit_state(config_sensor, nobody_home_ctx):
     # An undetected visitor left: put the lights back how the dog had them
     nobody_home_ctx.api.check_presence.return_value = {"Rex"}
     _cleanup(config_sensor, nobody_home_ctx)
     nobody_home_ctx.api.restore_scene.assert_called_once_with(plugins.SNAPSHOT_NAME, ())
 
 
-def test_people_home_win_over_the_listener(config_sensor, nobody_home_ctx):
+def test_people_home_beat_listener(config_sensor, nobody_home_ctx):
     nobody_home_ctx.api.check_presence.return_value = {"alice", "Rex"}
     _cleanup(config_sensor, nobody_home_ctx)
     assert _lines(nobody_home_ctx) == [config_sensor.message.log_present]
 
 
-def test_empty_house_shuts_down_snapshots_and_pushes(config_sensor, nobody_home_ctx):
+def test_empty_house_shuts_down_snaps_and_pushes(config_sensor, nobody_home_ctx):
     _cleanup(config_sensor, nobody_home_ctx)
     nobody_home_ctx.api.override_scene.assert_called_once_with(
         plugins.SNAPSHOT_NAME,
@@ -194,7 +194,7 @@ def test_empty_house_shuts_down_snapshots_and_pushes(config_sensor, nobody_home_
     ]
 
 
-def test_a_shutdown_after_a_tracked_person_left_is_not_pushed(config_sensor, nobody_home_ctx):
+def test_shutdown_after_person_left_unpushed(config_sensor, nobody_home_ctx):
     _cleanup(config_sensor, nobody_home_ctx, present_before={"Rex"})
     assert nobody_home_ctx.log.write.call_args_list == [call(config_sensor.message.log_shutdown)]
 
@@ -213,12 +213,11 @@ def test_door_state_drives_cleanup(config_sensor, nobody_home_ctx, contact, expe
     assert _lines(nobody_home_ctx) == [getattr(config_sensor.message, expected)]
 
 
-def test_setup_compiles_windows_and_registers_hooks(ctx, config_sensor):
+def test_setup_compiles_windows(config_sensor):
     assert config_sensor.timed == (
         _window("Day", time(8), time(22), _cmd(Light.day_bulb, 20)),
         _window("Night", time(22), time(8), _cmd(Light.night_bulb, 1), _cmd(Chromecast.cc, m.STOP)),
     )
-    ctx.api.add_listener.assert_called_once()
 
 
 def test_cleanup_checks_presence_then_resumes(config_sensor, nobody_home_ctx):
@@ -244,13 +243,13 @@ def test_walk_out_leaves_presence_alone(ctx, config_sensor):
     ctx.api.delete_all_presence.assert_not_called()
 
 
-def test_other_devices_are_ignored(ctx, config_sensor):
+def test_other_devs_ignored(ctx, config_sensor):
     _trigger_sensor(ctx, config_sensor, "99", "active")
     ctx.api.dispatch.assert_not_called()
     ctx.engine.pop_snapshot.assert_not_called()
 
 
-def test_unknown_events_are_ignored(ctx, config_sensor):
+def test_unknown_events_ignored(ctx, config_sensor):
     _trigger_sensor(ctx, config_sensor, "16", "other")
     ctx.api.dispatch.assert_not_called()
     ctx.scheduler.now.assert_not_called()

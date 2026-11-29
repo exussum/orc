@@ -44,7 +44,7 @@ def test_fmdn_eids_golden_vector(name, idx, expected):
     assert security.fmdn_eids(EIK, COUNTER)[idx].hex() == expected
 
 
-def test_fmdn_eids_constant_within_rotation_window():
+def test_fmdn_eids_constant_in_rotation():
     base = 2 * security.FMDN_ROTATION_SECONDS + 5
     assert security.fmdn_eids(EIK, base) == security.fmdn_eids(EIK, base + 1)
     assert security.fmdn_eids(EIK, base) != security.fmdn_eids(EIK, base + security.FMDN_ROTATION_SECONDS)

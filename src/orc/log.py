@@ -140,6 +140,10 @@ class Log:
         with self._lock:
             row.held = True
 
+    def release(self, row: m.LogEntry) -> None:
+        with self._lock:
+            row.held = False
+
     def attach(self, row: m.LogEntry) -> None:
         trigger = ActiveTrigger.get()
         with self._lock:
@@ -157,7 +161,8 @@ class Log:
         try:
             yield
         finally:
-            row.held = was_held
+            with self._lock:
+                row.held = was_held
 
     def clear(self) -> None:
         with self._lock:

@@ -110,7 +110,7 @@ def pending_jobs(ctx, react_rules, device_report):
     return job_id
 
 
-def test_an_event_is_handed_to_the_scheduler_instead_of_evaluated_on_the_mqtt_thread(ctx, react_rules):
+def test_event_queued_not_run_on_mqtt_thread(ctx, react_rules):
     status = m.Status(m.Device("1", "lamp", "hubitat"), "switch", m.OFF, m.ON, hubitat.HubitatSource.HUBITAT)
     ActiveTrigger.set(EVENT)
     plugins._on_event(ctx, ctx.sources, status)
@@ -119,7 +119,7 @@ def test_an_event_is_handed_to_the_scheduler_instead_of_evaluated_on_the_mqtt_th
     assert (call.args, call.kwargs) == ((plugins._run_event, (ctx.sources, status)), {"name": "React"})
 
 
-def test_an_event_from_a_device_no_rule_watches_queues_nothing(ctx, react_rules):
+def test_unwatched_dev_event_queues_nothing(ctx, react_rules):
     ActiveTrigger.set(EVENT)
     plugins._on_event(ctx, ctx.sources, m.Status(m.Device("999", "other", "hubitat"), "switch", m.OFF, m.ON, hubitat.HubitatSource.HUBITAT))
     ctx.scheduler.now.assert_not_called()
@@ -148,7 +148,7 @@ def deferred_run(ctx):
 
 # The fixture's first line (`react Light ...`) fans out to lamp + desk, so the
 # compiled rules are: 0 lamp/on, 1 desk/on, 2..7 the single-device lines 2..7.
-def test_config_compiles_rules(ctx, react_rules):
+def test_cfg_compiles_rules(ctx, react_rules):
     rules = react_rules
     assert len(rules) == 8  # line 1 fans out to lamp + desk; lines 2..7 are single-device
     assert rules[0].condition == model.Transition(model.MqttDeviceSubject(Light.lamp, "switch"), m.ON)
@@ -163,7 +163,7 @@ def test_cooldown_option_overrides_default(react_rules):
     assert react_rules[2].cooldown == timedelta(seconds=60)
 
 
-def test_switch_on_schedules_reaction(ctx, react_rules, device_report):
+def test_switch_on_scheds_reaction(ctx, react_rules, device_report):
     device_report("1", {"switch": m.ON}, m.OFF, EVENT)
     call = ctx.scheduler.once.call_args
     assert call.args[0] is plugins._run_react
@@ -171,7 +171,7 @@ def test_switch_on_schedules_reaction(ctx, react_rules, device_report):
     assert call.args[2][1] == m.Device("1", "lamp", "hubitat")
 
 
-def test_first_report_after_boot_is_not_a_transition(ctx, ruleset, device_report):
+def test_first_report_after_boot_not_transition(ctx, ruleset, device_report):
     ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF), {"1": Light.lamp, "2": Light.desk})
     ctx.api.device_states.return_value = [m.DeviceState(m.Device("1", "lamp", "hubitat"), {"switch": m.ON}, None)]
     device_report("2", {"level": 50}, 20)
@@ -180,7 +180,7 @@ def test_first_report_after_boot_is_not_a_transition(ctx, ruleset, device_report
     ctx.api.dispatch.assert_called_once()
 
 
-def test_switch_already_on_schedules_nothing(ctx, react_rules, device_report):
+def test_switch_already_on_scheds_nothing(ctx, react_rules, device_report):
     device_report("1", {"switch": m.ON}, m.ON)
     ctx.scheduler.once.assert_not_called()
 
@@ -190,20 +190,20 @@ def test_switch_off_cancels_pending_jobs(ctx, pending_jobs, device_report):
     ctx.scheduler.cancel.assert_called_once_with(pending_jobs, m.Queue.ADHOC)
 
 
-def test_sleeping_rule_schedules_only_a_recheck(ctx, react_rules, device_report):
+def test_sleeping_rule_scheds_only_recheck(ctx, react_rules, device_report):
     ActiveTrigger.set(TRIGGER)
     plugins.sleep(ctx, "Lights off")
     device_report("1", {"switch": m.ON}, m.OFF)
     assert {call.args[0] for call in ctx.scheduler.once.call_args_list} == {plugins._recheck}
 
 
-def test_sleep_cancels_a_pending_job(ctx, pending_jobs):
+def test_sleep_cancels_pending_job(ctx, pending_jobs):
     ActiveTrigger.set(TRIGGER)
     plugins.sleep(ctx, "Lights off")
     ctx.scheduler.cancel.assert_any_call(pending_jobs, m.Queue.ADHOC)
 
 
-def test_run_react_dispatches_the_action(ctx, ruleset, dispatches, deferred_run, device_report):
+def test_run_react_dispatches_action(ctx, ruleset, dispatches, deferred_run, device_report):
     ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF, delay=10), {"1": Light.lamp})
     device_report("1", {"switch": m.ON}, m.OFF)
     ctx.frozen.move_to(ctx.scheduler.once.call_args.args[1])
@@ -217,7 +217,7 @@ def _triggers_at_write(ctx):
     return seen
 
 
-def test_consecutive_fires_log_the_same_trigger_id(ctx, ruleset, device_report):
+def test_consecutive_fires_log_same_trigger(ctx, ruleset, device_report):
     ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF), {"1": Light.lamp})
     logged = _triggers_at_write(ctx)
     device_report("1", {"switch": m.ON}, m.OFF, EVENT)
@@ -227,7 +227,7 @@ def test_consecutive_fires_log_the_same_trigger_id(ctx, ruleset, device_report):
     assert {t.log_source for t in logged} == {model.Log.REACT}
 
 
-def test_a_different_device_logs_a_different_trigger_id(ctx, ruleset, device_report):
+def test_other_dev_logs_other_trigger(ctx, ruleset, device_report):
     ruleset(
         [
             *_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF),
@@ -242,12 +242,12 @@ def test_a_different_device_logs_a_different_trigger_id(ctx, ruleset, device_rep
     assert logged[0] != logged[1]
 
 
-def test_untargeted_ac_command_targets_the_ac_set(ctx, react_rules):
+def test_untargeted_ac_cmd_targets_ac_set(ctx, react_rules):
     rules = react_rules
     assert rules[4].rule.steps[0].command.subject == m.Devices(Ac)
 
 
-def test_targeted_action_goes_to_the_target(ctx, ruleset, dispatches, device_report):
+def test_targeted_action_goes_to_target(ctx, ruleset, dispatches, device_report):
     ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF, target=m.Devices(Light.desk)), {"1": Light.lamp})
     device_report("1", {"switch": m.ON}, m.OFF)
     assert dispatches() == [(Light.desk, m.OFF)]
@@ -262,7 +262,7 @@ def test_contact_open_triggers_immediate_rule(ctx, ruleset, dispatches):
     assert dispatches() == [(Ac.living, m.AcState(m.ON, m.AcMode.FAN_ONLY, "low", temperature=75))]
 
 
-def test_if_clause_parses_device_and_condition(ctx, react_rules):
+def test_if_clause_parses_dev_and_cond(ctx, react_rules):
     rules = react_rules
     assert rules[2].rule.steps[0].condition == em.And(model.AcIs(model.AcSubject(Ac.living), m.AcState(power=m.ON)))
     assert rules[3].rule.steps[0].condition == em.And(model.AcIs(model.AcSubject(Ac.living), m.AcState(m.ON, "cool")))
@@ -282,13 +282,13 @@ def test_target_must_match_action_kind():
         react._parse_target("AC", m.STOP, objects)
 
 
-def test_if_clause_covers_lights_and_chromecasts(ctx, react_rules):
+def test_if_clause_covers_lights_and_casts(ctx, react_rules):
     rules = react_rules
     assert rules[5].rule.steps[0].condition == em.And(em.Eq(model.MqttDeviceSubject(Light.desk, "switch"), m.ON))
     assert rules[6].rule.steps[0].condition == em.And(em.Eq(model.CastSubject(Chromecast.tv), "playing"))
 
 
-def test_motion_trigger_with_target_and_no_if_clause(ctx, react_rules):
+def test_motion_trigger_with_target_no_if(ctx, react_rules):
     # regression: docopt's optional-group matching lets the bracketed `if <device> is
     # <condition>` absorb a stray token even without the literal if/is present, which
     # made a bare `set <target> <action>` (no if step) misparse as `set <action>`
@@ -318,7 +318,7 @@ def test_if_ac_state_gates_immediate_rule(ctx, ruleset, dispatches, ac_report):
 @pytest.mark.parametrize(
     "ac_state, fires", [(m.AcState(m.ON, "cool"), True), (m.AcState(m.ON, "fan_only"), False), (m.AcState(power=m.ON), True)]
 )
-def test_if_ac_is_cool_gates_the_delayed_rule(ctx, ac_state, fires, ruleset, deferred_run, device_report, ac_report):
+def test_if_ac_cool_gates_delayed_rule(ctx, ac_state, fires, ruleset, deferred_run, device_report, ac_report):
     cond = model.AcIs(model.AcSubject(Ac.living), m.AcState(m.ON, "cool"))
     ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF, delay=10, cond=cond), {"1": Light.lamp})
     ac_report(ac_state)
@@ -329,7 +329,7 @@ def test_if_ac_is_cool_gates_the_delayed_rule(ctx, ac_state, fires, ruleset, def
 
 
 @pytest.mark.parametrize("playback, fires", [(m.Playback.PLAYING, True), (m.Playback.STOPPED, False)])
-def test_if_chromecast_is_playing_gates_the_delayed_rule(ctx, playback, fires, ruleset, deferred_run, device_report):
+def test_if_cast_playing_gates_delayed_rule(ctx, playback, fires, ruleset, deferred_run, device_report):
     cond = em.Eq(model.CastSubject(Chromecast.tv), "playing")
     ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF, delay=10, cond=cond), {"1": Light.lamp})
     ctx.api.sound_states.return_value = (m.SoundState(Chromecast.tv, None, 30, playback),)
@@ -340,7 +340,7 @@ def test_if_chromecast_is_playing_gates_the_delayed_rule(ctx, playback, fires, r
 
 
 @pytest.mark.parametrize("desk, fires", [(m.ON, True), (m.OFF, False)])
-def test_if_light_is_on_gates_the_delayed_rule(ctx, desk, fires, ruleset, deferred_run, device_report):
+def test_if_light_on_gates_delayed_rule(ctx, desk, fires, ruleset, deferred_run, device_report):
     cond = em.Eq(model.MqttDeviceSubject(Light.desk, "switch"), m.ON)
     ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF, delay=10, cond=cond), {"1": Light.lamp})
     ctx.api.device_states.return_value = [m.DeviceState(m.Device("2", "desk", "hubitat"), {"switch": desk}, None)]
@@ -360,7 +360,7 @@ def test_reader_resolves_ac_playback_and_attr(ctx, ac_report):
     assert read(model.MqttDeviceSubject(Light.desk, "switch")) == m.ON
 
 
-def test_reader_calls_a_function(ctx):
+def test_reader_calls_fn(ctx):
     ctx.api.device_states.return_value = [m.DeviceState(m.Device("5", "sensor", "hubitat"), {"temperature": 77, "humidity": 60}, None)]
     read = plugins._reader(ctx)
     assert read(_dewpoint_of(Sensor.living)) == pytest.approx(62.1, abs=0.2)
@@ -373,7 +373,7 @@ def test_reader_calls_a_function(ctx):
 
 
 @pytest.mark.parametrize("value, inside", [(65.9, False), (66, True), (119.9, True), (120, False)])
-def test_range_is_half_open(value, inside):
+def test_range_half_open(value, inside):
     assert model.Range(m.OutsideTemperatureSubject(), 66, 120).holds(engine.Runtime(UTC).world(lambda subject: value)) is inside
 
 
@@ -407,7 +407,7 @@ def test_ac_turns_on_fires_once(ctx, ruleset, dispatches):
     ctx.api.dispatch.assert_not_called()
 
 
-def test_range_rule_parses_expressions(ctx):
+def test_range_rule_parses_exprs(ctx):
     ctx.config.plugin_configs = plugin_config(react, "react_range")
     rules = react.setup(ctx)
     # A bare attribute reads the device directly; only a named formula needs evaluating.
@@ -427,7 +427,7 @@ def test_range_rule_parses_expressions(ctx):
 
 
 @pytest.mark.parametrize("temperature, fires", [(70, True), (80, False)])
-def test_temperature_entering_range_sets_the_ac(ctx, temperature, fires, ruleset, device_report):
+def test_temp_entering_range_sets_ac(ctx, temperature, fires, ruleset, device_report):
     ac = m.AcState(m.ON, m.AcMode.COOL, "low", temperature=72)
     ruleset(
         _make_range(Sensor.living, model.MqttDeviceSubject(Sensor.living, "temperature"), 68, 75, m.Devices(Ac), ac), {"5": Sensor.living}
@@ -489,7 +489,7 @@ def test_range_fires_after_cooldown(ctx, ruleset, dispatches, device_report):
 
 
 @pytest.mark.parametrize("humidity, fires", [(60, True), (20, False)])
-def test_dewpoint_formula_in_range_sets_the_ac(ctx, humidity, fires, ruleset, device_report):
+def test_dewpoint_in_range_sets_ac(ctx, humidity, fires, ruleset, device_report):
     ac = m.AcState(m.ON, m.AcMode.FAN_ONLY, "low", temperature=70)
     ruleset(_make_range(Sensor.living, _dewpoint_of(Sensor.living), 59, 64, m.Devices(Ac), ac), {"5": Sensor.living})
     device_report(Sensor.living.value, {"temperature": 77, "humidity": humidity})
@@ -500,7 +500,7 @@ def test_dewpoint_formula_in_range_sets_the_ac(ctx, humidity, fires, ruleset, de
     "people, home, fires",
     [(("alice", "bob"), set(), False), (("alice", "bob"), {"alice"}, True), (m.Anyone(), set(), False), (m.Anyone(), {"bob"}, True)],
 )
-def test_presence_gates_the_range_rule(ctx, people, home, fires, ruleset, device_report):
+def test_presence_gates_range_rule(ctx, people, home, fires, ruleset, device_report):
     ac = m.AcState(m.ON, m.AcMode.COOL, "low", temperature=72)
     ruleset(
         _make_range(Sensor.living, model.MqttDeviceSubject(Sensor.living, "temperature"), 68, 75, m.Devices(Ac), ac, people=people),
@@ -511,13 +511,13 @@ def test_presence_gates_the_range_rule(ctx, people, home, fires, ruleset, device
     assert ctx.api.dispatch.called is fires
 
 
-def test_each_line_keeps_its_pause(ctx, react_rules):
+def test_each_line_keeps_pause(ctx, react_rules):
     groups = ctx.plugin_state[react].groups
     assert groups["Lights off"] == model.Group((react_rules[0], react_rules[1]), timedelta(minutes=10))
     assert groups["Desk cools"].pause == timedelta(minutes=30)
 
 
-def test_disabled_rule_expires_after_its_pause(react_rules):
+def test_disabled_rule_expires_after_pause(react_rules):
     state = model.State((), {"Lights off": model.Group((react_rules[0],), timedelta(minutes=10))}, {react_rules[0]: "Lights off"})
     state.disabled["Lights off"] = NOW + timedelta(minutes=10)
     assert plugins.is_disabled(state, react_rules[0], NOW + timedelta(minutes=9))
@@ -525,7 +525,7 @@ def test_disabled_rule_expires_after_its_pause(react_rules):
     assert not state.disabled
 
 
-def test_wake_clears_a_sleeping_rule(ctx, react_rules):
+def test_wake_clears_sleeping_rule(ctx, react_rules):
     state = ctx.plugin_state[react]
     ActiveTrigger.set(TRIGGER)
     until = plugins.sleep(ctx, "Lights off")
@@ -558,7 +558,7 @@ def test_rules_endpoint_groups_rules_by_name(flask_client, react_rules):
     assert all(r["sleeping_until"] is None for r in body["rules"])
 
 
-def test_sleep_endpoint_disables_every_rule_of_the_name_and_logs(flask_client, ctx, react_rules):
+def test_sleep_endpoint_disables_rules_and_logs(flask_client, ctx, react_rules):
     response = flask_client.get("/Lights%20off/sleep?sleeping=1")
     until = NOW + timedelta(minutes=10)
     assert (response.status_code, response.get_json()) == (200, {"sleeping_until": until.isoformat()})
@@ -569,25 +569,25 @@ def test_sleep_endpoint_disables_every_rule_of_the_name_and_logs(flask_client, c
     assert ctx.log.write.call_args.args[0] == "`Lights off` sleeping until 15:10"
 
 
-def test_wake_endpoint_enables_the_rule_and_logs(flask_client, ctx, react_rules):
+def test_wake_endpoint_enables_rule_and_logs(flask_client, ctx, react_rules):
     ctx.plugin_state[react].disabled["Desk stops AC"] = NOW + timedelta(minutes=10)
     assert flask_client.get("/Desk%20stops%20AC/sleep?sleeping=0").get_json() == {"sleeping_until": None}
     assert not plugins.is_disabled(ctx.plugin_state[react], react_rules[3], NOW)
     assert ctx.log.write.call_args.args[0] == "`Desk stops AC` awake"
 
 
-def test_unknown_rule_is_a_404(flask_client):
+def test_unknown_rule_404(flask_client):
     assert flask_client.get("/Nope/sleep?sleeping=1").status_code == 404
 
 
 @pytest.mark.parametrize("case, error, message", _PAUSE_ERRORS, ids=[case for case, _, _ in _PAUSE_ERRORS])
-def test_bad_pause_is_rejected(ctx, case, error, message):
+def test_bad_pause_rejected(ctx, case, error, message):
     ctx.config.plugin_configs = plugin_config(react, case)
     with pytest.raises(error, match=message):
         react.setup(ctx)
 
 
-def test_function_arguments_resolve(ctx):
+def test_fn_args_resolve(ctx):
     namespace = react.build_namespace(Sensor.living, DEVICE_ENUMS)
     dewpoint = namespace["dewpoint"]
     assert namespace["self"] == m.Devices(Sensor.living)
@@ -597,7 +597,7 @@ def test_function_arguments_resolve(ctx):
         dewpoint(namespace["temperature"], "humidity")
 
 
-def test_phrases_expand_to_the_same_condition(ctx):
+def test_phrases_expand_to_same_cond(ctx):
     ctx.config.plugin_configs = plugin_config(react, "react_phrase")
     phrased, inline = react.setup(ctx)
     assert phrased.rule.steps[0].condition == inline.rule.steps[0].condition
@@ -653,20 +653,20 @@ def _past_cooldown(steps):
     return NOW + timedelta(seconds=steps * (model.COOLDOWN.total_seconds() + 1))
 
 
-def test_rules_endpoint_reports_the_cooldown_of_a_rule_that_just_fired(flask_client, react_rules, device_report):
+def test_rules_endpoint_reports_fresh_cooldown(flask_client, react_rules, device_report):
     device_report("1", {"switch": m.ON}, m.OFF)
     rules = {r["name"]: r for r in flask_client.get("/").get_json()["rules"]}
     assert rules["Lights off"]["cooling_until"] == (NOW + timedelta(minutes=10)).isoformat()
     assert rules["Desk cools"]["cooling_until"] is None
 
 
-def test_cooldown_ends_once_its_window_has_passed(ctx, react_rules, device_report):
+def test_cooldown_ends_after_window(ctx, react_rules, device_report):
     device_report("1", {"switch": m.ON}, m.OFF)
     state = ctx.plugin_state[react]
     assert plugins.cooling_until(state, "Lights off", NOW + timedelta(minutes=11)) is None
 
 
-def test_rules_endpoint_reports_a_pending_delayed_run_until_it_runs(flask_client, ctx, react_rules, device_report, deferred_run):
+def test_rules_endpoint_reports_pending_run(flask_client, ctx, react_rules, device_report, deferred_run):
     device_report("1", {"switch": m.ON}, m.OFF)
     rules = {r["name"]: r for r in flask_client.get("/").get_json()["rules"]}
     assert rules["Lights off"]["delayed_until"] == (NOW + timedelta(minutes=10)).isoformat()
@@ -684,13 +684,13 @@ def _crossings(condition, values):
     return fired
 
 
-def test_crossed_up_fires_once_per_rise_and_ignores_a_wobble_in_the_dead_band():
+def test_crossed_up_fires_once_per_rise():
     up = model.CrossedUp(m.OutsideTemperatureSubject(), 55, 52)
     assert _crossings(up, [50, 53, 56, 54, 56, 57]) == [False, False, True, False, False, False]
     assert _crossings(up, [50, 56, 51, 56]) == [False, True, False, True]
 
 
-def test_crossed_down_fires_once_per_fall_and_ignores_a_wobble_in_the_dead_band():
+def test_crossed_down_fires_once_per_fall():
     down = model.CrossedDown(m.OutsideTemperatureSubject(), 55, 52)
     assert _crossings(down, [57, 54, 51, 53, 51]) == [False, False, True, False, False]
     assert _crossings(down, [57, 51, 56, 51]) == [False, True, False, True]
@@ -702,19 +702,19 @@ def test_crossed_waits_to_be_armed():
     assert _crossings(model.CrossedUp(m.OutsideTemperatureSubject(), 55, 52), [None, "x", 51, 56]) == [False, False, False, True]
 
 
-def test_crossed_takes_its_thresholds_in_either_order_but_not_equal():
+def test_crossed_thresholds_any_order_not_equal():
     up = model.CrossedUp(m.OutsideTemperatureSubject(), 52, 55)
     assert (up.high, up.low) == (55, 52)
     with pytest.raises(ValueError, match="both 55"):
         model.CrossedUp(m.OutsideTemperatureSubject(), 55, 55)
 
 
-def test_crossed_conditions_parse_in_the_vocabulary(ctx):
+def test_crossed_conds_parse_in_vocab(ctx):
     built = react._eval("CrossedUp(Outside.temperature, 55, 52)", {**react.VOCABULARY})
     assert isinstance(built, model.CrossedUp) and (built.high, built.low) == (55, 52)
 
 
-def test_crossed_up_held_back_by_the_cooldown_is_dropped_until_the_next_rise(ctx, ruleset, dispatches, device_report):
+def test_crossed_up_in_cooldown_waits_next_rise(ctx, ruleset, dispatches, device_report):
     ac = m.AcState(m.ON, m.AcMode.COOL, "low", temperature=72)
     subject = model.MqttDeviceSubject(Sensor.living, "temperature")
     command = em.Command(m.Devices(Ac), ac)
@@ -741,7 +741,7 @@ def test_crossed_up_held_back_by_the_cooldown_is_dropped_until_the_next_rise(ctx
     assert dispatches() == [(Ac.living, ac)]
 
 
-def test_watches_whose_ac_states_differ_only_by_an_unsaid_field_are_separate_dict_keys():
+def test_unsaid_field_ac_watches_separate_keys():
     subject = model.AcSubject(Ac.living)
     loose, tight = model.AcIs(subject, m.AcState(power=m.ON)), model.AcIs(subject, m.AcState(m.ON, "cool"))
     assert len({loose: "loose", tight: "tight"}) == 2

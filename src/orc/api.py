@@ -486,15 +486,13 @@ def resume_presence() -> None:
 
 
 def schedule_presence_check() -> None:
-    trigger = ActiveTrigger.get()
     if config.people:
-        context().scheduler.now(_check_presence_job, trigger, name="Presence Boot Check", queue=m.Queue.PRESENCE)
+        context().scheduler.now(_check_presence_job, name="Presence Boot Check", queue=m.Queue.PRESENCE)
 
 
 def schedule_tag_key_refresh() -> None:
-    trigger = ActiveTrigger.get()
     if config.tags:
-        context().scheduler.now(_refresh_tag_keys_job, trigger, name="Find Hub Boot Check", queue=m.Queue.PRESENCE)
+        context().scheduler.now(_refresh_tag_keys_job, name="Find Hub Boot Check", queue=m.Queue.PRESENCE)
 
 
 def refresh_tag_keys() -> None:
@@ -830,12 +828,11 @@ def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], s
 
 
 def _schedule_push(title: str, body: str, notification: m.Notification, subscriptions: tuple[m.PushSubscription, ...] | None) -> None:
-    trigger = ActiveTrigger.get()
-    context().scheduler.now(_push_job, (title, body, notification, trigger, subscriptions), name="Push")
+    context().scheduler.now(_push_job, (title, body, notification, subscriptions), name="Push")
 
 
-def _push_job(payload: tuple[str, str, m.Notification, m.Trigger, tuple[m.PushSubscription, ...] | None], *, ctx: m.AppContext) -> None:
-    title, body, notification, trigger, subscriptions = payload
+def _push_job(payload: tuple[str, str, m.Notification, tuple[m.PushSubscription, ...] | None], *, ctx: m.AppContext) -> None:
+    title, body, notification, subscriptions = payload
     for subscription in subscriptions or sqlite.fetch_push_subscriptions():
         try:
             config.providers.push.send(subscription, title, body, notification)
@@ -871,8 +868,7 @@ def _alarm_device(severity: m.Alarm) -> m.DeviceEnum:
     return device
 
 
-def _check_presence_job(payload: m.Trigger, *, ctx: m.AppContext) -> set[str]:
-    ActiveTrigger.set(payload)
+def _check_presence_job(payload: None, *, ctx: m.AppContext) -> set[str]:
     return check_presence()
 
 
@@ -902,8 +898,7 @@ def _key_summary(key: m.BleKey) -> str:
     return f"{hashlib.sha256(key.eik).hexdigest()[:8]} paired {paired:%Y-%m-%d %H:%M:%S}"
 
 
-def _refresh_tag_keys_job(payload: m.Trigger, *, ctx: m.AppContext) -> None:
-    ActiveTrigger.set(payload)
+def _refresh_tag_keys_job(payload: None, *, ctx: m.AppContext) -> None:
     refresh_tag_keys()
 
 

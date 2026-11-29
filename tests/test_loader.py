@@ -89,14 +89,14 @@ def parse(case):
     return parse_config((FIXTURE / f"{case}.orc").read_text())
 
 
-def test_devices_build_enums_with_rooms():
+def test_devs_build_enums_with_rooms():
     light = parse("core").enums["Light"]
     assert [e.name for e in light] == ["LAMP", "DESK"]
     assert light["LAMP"].room == "Bedroom"
     assert light["DESK"].room == m.UNASSIGNED_ROOM
 
 
-def test_devices_without_zigbee_config_get_generated_ids_and_are_virtual():
+def test_devs_without_zigbee_get_virtual_ids():
     parsed = parse("core")
     light = parsed.enums["Light"]
     assert len({light["LAMP"].value, light["DESK"].value}) == 2
@@ -104,19 +104,19 @@ def test_devices_without_zigbee_config_get_generated_ids_and_are_virtual():
     assert {light["LAMP"], light["DESK"]} <= parsed.virtual_devices
 
 
-def test_devices_resolve_zigbee_ids():
+def test_devs_resolve_zigbee_ids():
     parsed = parse_config((FIXTURE / "core.orc").read_text(), zigbee_config={"h1": ("5", frozenset())})
     assert parsed.enums["Light"]["LAMP"].value == "5"
     assert parsed.enums["Light"]["LAMP"] not in parsed.virtual_devices
 
 
-def test_device_only_defines_and_seals_in_one_line():
+def test_dev_defines_and_seals_in_one_line():
     chromecast = parse("core").enums["Chromecast"]
     assert chromecast["CC"].value == "host3"
     assert chromecast["CC"].room == "Living"
 
 
-def test_routines_append_devices_and_triggers():
+def test_routines_append_devs_and_triggers():
     parsed = parse("core")
     light, cc = parsed.enums["Light"], parsed.enums["Chromecast"]["CC"]
     assert parsed.routine["ROUTINE_RESET"].name == "Reset"
@@ -132,7 +132,7 @@ def test_routine_skip_replay_flag():
     assert m.SKIP_REPLAY_TAG not in routines["ROUTINE_RESET"].tags
 
 
-def test_themes_schedule_routines():
+def test_themes_sched_routines():
     themes = parse("core").theme
     assert [(e.when, e.routine.name) for e in themes["work day"].entries] == [(time(1, 0), "Reset")]
     assert [(e.when, e.routine.name) for e in themes["day off"].entries] == [(m.SUNSET, "Welcome")]
@@ -173,7 +173,7 @@ def test_validate_rejects(case, error):
         validate(parse(case))
 
 
-def test_validate_accepts_complete_config():
+def test_validate_accepts_complete_cfg():
     parsed = SimpleNamespace(**vars(parse("core")))
     parsed.provider = parse("provider").provider
     validate(parsed)
@@ -212,7 +212,7 @@ def test_check_secrets_reads_typed_fields():
     }
 
 
-def test_secret_needs_gathers_providers_and_plugins():
+def test_secret_needs_merge_providers_plugins():
     registry = SimpleNamespace(secrets={"PLUGIN_KEY": cast.nonblank})
     providers = (SimpleNamespace(REQUIRED_SECRETS={"market_holidays_url": cast.url}), SimpleNamespace(REQUIRED_SECRETS={}), None)
     assert loader.secret_needs(registry, providers) == {"market_holidays_url": cast.url, "PLUGIN_KEY": cast.nonblank}
@@ -246,7 +246,7 @@ def test_secret_casts(shape, value, ok):
             shape(value)
 
 
-def test_ad_hoc_define_with_inline_first_item():
+def test_ad_hoc_define_inline_first_item():
     parsed = parse("core")
     silence = parsed.ad_hoc["AD_HOC_SILENCE"]
     assert silence.commands == (em.Command(m.Devices(parsed.enums["Chromecast"]["CC"]), "stop"),)
@@ -260,7 +260,7 @@ def test_ad_hoc_delay():
     assert dog.reset is True
 
 
-def test_routines_accept_ac_commands():
+def test_routines_accept_ac_cmds():
     parsed = parse("ac_routine")
     assert [c.value for c in parsed.routine["R_AC"].commands] == [
         m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75),
@@ -295,7 +295,7 @@ def test_ad_hoc_append_extends_items():
     )
 
 
-def test_remote_repeats_device_with_ditto():
+def test_remote_repeats_dev_with_ditto():
     parsed = parse("core")
     remote = parsed.enums["Button"]["REMOTE"]
     assert parsed.remote == (
@@ -319,7 +319,7 @@ def test_person_becomes_known_trigger():
     assert parsed.routine["ROUTINE_DEFAULT"].commands[-1].tag == m.Present("Alice")
 
 
-def test_plugin_command_imports_callable():
+def test_plugin_cmd_imports_callable():
     from orc import plugins as core_plugins
 
     plugin = next(p for p in parse("core").plugins if p.name == "Test Light")
@@ -329,7 +329,7 @@ def test_plugin_command_imports_callable():
     assert plugin.delay == timedelta()
 
 
-def test_ad_hoc_include_copies_steps_in_order_even_before_definition():
+def test_include_copies_steps_before_def():
     parsed = parse("command_include")
     light, cc = parsed.enums["Light"], parsed.enums["Chromecast"]["CC"]
     night = (
@@ -343,7 +343,7 @@ def test_ad_hoc_include_copies_steps_in_order_even_before_definition():
     ]
 
 
-def test_include_minus_removes_devices_and_drops_emptied_steps():
+def test_include_minus_drops_devs_and_empty_steps():
     parsed = parse("command_include")
     light, cc = parsed.enums["Light"], parsed.enums["Chromecast"]["CC"]
     assert parsed.ad_hoc["AD_HOC_MINUS"].commands == (
@@ -353,7 +353,7 @@ def test_include_minus_removes_devices_and_drops_emptied_steps():
     )
 
 
-def test_routine_include_applies_trigger_to_every_step():
+def test_routine_include_tags_each_step():
     steps = parse("command_include").routine["R"].steps
     assert [s.condition for s in steps] == [em.Always()] * 3 + [em.And()]
     assert all(s.command.tag == s.condition for s in steps)
@@ -384,7 +384,7 @@ def test_provider_imports_backends():
     assert providers.audio is audio_stub
 
 
-def test_unnamed_providers_default_to_the_real_backend_or_nothing():
+def test_unnamed_providers_default_real_or_none():
     provider = parse("core").provider
     assert (provider.secrets, provider.chromecast, provider.hubitat, provider.audio, provider.push) == (
         bws,

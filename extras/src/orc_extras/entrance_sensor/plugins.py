@@ -98,7 +98,7 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
         ctx.log.write(payload.message.log_shutdown)
         if not visit.present_before and not present:
             ctx.log.write(payload.message.log_nobody, notification=m.Notification(("entrance",), "/presence/"))
-    visit.entry.held = False
+    ctx.log.release(visit.entry)
 
 
 def _door_open(ctx: m.AppContext, sensor: SimpleNamespace) -> bool:

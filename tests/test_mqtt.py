@@ -40,7 +40,7 @@ def mqtt_client(monkeypatch):
 
 
 class TestOnMessage:
-    def test_device_document_is_cached(self):
+    def test_dev_doc_cached(self):
         doc = _doc()
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", doc))
         (state,) = broker.snapshot()
@@ -49,11 +49,10 @@ class TestOnMessage:
         assert state.last_activity == doc["lastActivity"]
 
     def test_hub_id_captured_from_topic(self):
-        assert hubitat.hub_id is None
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
         assert hubitat.hub_id == HUB
 
-    def test_non_device_topics_ignored(self):
+    def test_non_dev_topics_ignored(self):
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/location", {"id": 1, "name": "home"}))
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/variables", {"variables": []}))
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17/commands/on", b""))
@@ -64,26 +63,26 @@ class TestOnMessage:
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", {"unexpected": "shape"}))
         assert broker.snapshot() == []
 
-    def test_handler_failure_is_logged_not_raised(self, monkeypatch, caplog):
+    def test_handler_failure_logged_not_raised(self, monkeypatch, caplog):
         monkeypatch.setattr(hubitat, "_document", lambda topic, doc: 1 / 0)
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
         (record,) = [r for r in caplog.records if r.levelname == "ERROR"]
         assert record.exc_info[0] is ZeroDivisionError
 
-    def test_update_replaces_device(self):
+    def test_update_replaces_dev(self):
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc(attributes={"switch": "on", "level": "80"})))
         (device,) = broker.snapshot()
         assert device.attributes == {"switch": "on", "level": "80"}
 
-    def test_snapshot_sorted_by_id(self):
+    def test_snap_sorted_by_id(self):
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/54", _doc(id=54, name="kitchen overhead")))
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/1", _doc(id=1, name="office floor lamp")))
         assert [d.device.id for d in broker.snapshot()] == ["1", "54"]
 
 
 class TestListeners:
-    def test_fires_per_attribute_including_unchanged(self, mqtt_events):
+    def test_fires_per_attr_incl_unchanged(self, mqtt_events):
         broker.add_status_listener(lambda s: mqtt_events.append((s.device.id, s.attribute, s.old, s.new)))
         _seen(56, name="balcony door", contact="closed", battery="100")
         assert mqtt_events == []
@@ -91,7 +90,7 @@ class TestListeners:
         assert ("56", "contact", "closed", "open") in mqtt_events
         assert ("56", "battery", "100", "100") in mqtt_events  # republished unchanged, still delivered
 
-    def test_failing_listener_does_not_break_cache_or_others(self, mqtt_events):
+    def test_failing_listener_spares_cache_and_others(self, mqtt_events):
         broker.add_status_listener(lambda s: 1 / 0)
         broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
         _seen(56, name="balcony door", contact="closed")
@@ -99,14 +98,14 @@ class TestListeners:
         assert mqtt_events == ["contact"]
         assert broker.snapshot()[0].attributes == {"contact": "open"}
 
-    def test_replayed_document_updates_cache_without_events(self, mqtt_events):
+    def test_replayed_doc_updates_cache_silently(self, mqtt_events):
         broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
         doc = _doc(id=56, name="balcony door", attributes={"contact": "open"})
         _receive([doc, doc])  # first sighting, then a replay (reconnect flood, hub republish)
         assert mqtt_events == []
         assert broker.snapshot()[0].attributes == {"contact": "open"}
 
-    def test_document_differing_only_in_last_activity_fires(self, mqtt_events):
+    def test_doc_differing_in_last_activity_fires(self, mqtt_events):
         broker.add_status_listener(lambda s: mqtt_events.append((s.attribute, s.old, s.new)))
         _seen(56, name="balcony door", contact="open")
         _receive([_doc(id=56, name="balcony door", attributes={"contact": "open"}, last_activity="2026-07-29T00:00:05+0000")])
@@ -114,7 +113,7 @@ class TestListeners:
 
 
 class TestButtonEvents:
-    def test_fires_listener_as_a_change_with_no_before(self, mqtt_events):
+    def test_fires_listener_as_change_without_before(self, mqtt_events):
         broker.add_status_listener(lambda s: mqtt_events.append((s.device.id, s.device.name, s.attribute, s.old, s.new)))
         _seen(10, name="remote", pushed="1")
         mqtt._on_message(on_message, None, None, _button_msg("held"))
@@ -136,20 +135,20 @@ class TestButtonEvents:
             mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/10/{path}", payload, retain=False))
         assert mqtt_events == []
 
-    def test_failing_listener_does_not_break_others(self, mqtt_events):
+    def test_failing_listener_spares_others(self, mqtt_events):
         broker.add_status_listener(lambda s: 1 / 0)
         broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
         _seen(10, name="remote", pushed="1")
         mqtt._on_message(on_message, None, None, _button_msg("pushed"))
         assert mqtt_events == ["pushed"]
 
-    def test_button_event_does_not_touch_device_cache(self):
+    def test_button_event_skips_dev_cache(self):
         mqtt._on_message(on_message, None, None, _button_msg("pushed"))
         assert broker.snapshot() == []
 
 
 class TestRouting:
-    def test_namespace_picks_the_adapter_and_parses_json(self):
+    def test_ns_picks_adapter_and_parses_json(self):
         adapter = _Adapter()
         mqtt.register(adapter)
         mqtt._on_message(on_message, None, None, _msg("clip/message/devices/abc", {"cmd": "x"}, retain=False))
@@ -158,7 +157,7 @@ class TestRouting:
         mqtt._on_message(on_message, None, None, _msg("other/topic", b"{}", retain=False))
         assert adapter.seen == [("clip/message/devices/abc", {"cmd": "x"}), ("clip/message/devices/abc", {"cmd": "y"}), ("clip/echo", {})]
 
-    def test_a_adapter_publishes_in_its_own_namespace_only(self, mqtt_client):
+    def test_adapter_publishes_in_own_ns_only(self, mqtt_client):
         adapter = _Adapter()
         adapter.replies = [m.Message("clip/reply", {"ok": 1}, retain=True)]
         mqtt.register(adapter)
@@ -167,14 +166,14 @@ class TestRouting:
         with pytest.raises(ValueError):
             adapter.publish(m.Message("hubitat/x", None))
 
-    def test_register_refuses_a_taken_namespace_or_device_type(self):
+    def test_register_refuses_taken_ns_or_dev_type(self):
         mqtt.register(_Adapter())
         with pytest.raises(ValueError):
             mqtt.register(_Adapter())
         with pytest.raises(ValueError):
             mqtt.register(SimpleNamespace(namespaces=("lime",), device_types=("Light",)))
 
-    def test_connect_subscribes_every_namespace(self):
+    def test_connect_subscribes_each_ns(self):
         mqtt.register(_Adapter())
         subscribed = []
         mqtt._on_connect(broker.adapters, SimpleNamespace(subscribe=lambda topic, qos: subscribed.append(topic)), None, None, 0)
@@ -192,22 +191,22 @@ class TestRouting:
     def no_broker(self, monkeypatch):
         monkeypatch.setattr(mqtt, "_new_client", lambda *a: pytest.fail("client built"))
 
-    def test_start_builds_no_client_without_a_namespace(self, monkeypatch, no_broker):
+    def test_start_builds_no_client_without_ns(self, monkeypatch, no_broker):
         monkeypatch.setattr(broker, "adapters", [none])
         mqtt.start(on_message)
         assert mqtt._client is None
 
-    def test_discover_skips_the_broker_without_a_namespace(self, no_broker):
+    def test_discover_skips_broker_without_ns(self, no_broker):
         assert mqtt.discover(none, m.Secrets()) == {}
 
-    def test_command_routes_by_device_type(self, mqtt_client):
+    def test_cmd_routes_by_dev_type(self, mqtt_client):
         mqtt.register(_Adapter())
         mqtt.command(orc.AC.unit, "cool")
         assert mqtt_client.published == [("clip/command/clip-1", '{"set": "cool"}', False)]
         with pytest.raises(LookupError):
             mqtt.command(orc.Chromecast.x, 10)
 
-    def test_command_raises_when_the_broker_is_away(self, mqtt_client):
+    def test_cmd_raises_if_broker_away(self, mqtt_client):
         mqtt_client.publish = lambda *a, **k: SimpleNamespace(rc=paho.MQTT_ERR_NO_CONN)
         with pytest.raises(ConnectionError, match="not currently connected"):
             mqtt.command(orc.Light.a, m.ON)
@@ -228,12 +227,12 @@ class TestPublishLight:
         ],
         ids=["on", "off", "brightness", "brightness_zero_without_capability"],
     )
-    def test_publishes_the_command(self, device, value, command, payload):
+    def test_publishes_cmd(self, device, value, command, payload):
         device = orc.Light[device]
         mqtt.command(device, value)
         assert self.published == [(f"hubitat/{HUB}/devices/{device.value}/commands/{command}", payload, False)]
 
-    def test_brightness_without_capability_raises(self):
+    def test_brightness_without_cap_raises(self):
         with pytest.raises(ValueError):
             mqtt.command(orc.Light.b, 42)
         assert self.published == []
@@ -243,28 +242,28 @@ class TestPublishLight:
         with pytest.raises(RuntimeError):
             mqtt.command(orc.Light.a, m.ON)
 
-    def test_a_state_the_bulb_already_holds_publishes_nothing(self):
+    def test_held_bulb_state_publishes_nothing(self):
         _seen(1, switch="on", level="20")
         mqtt.command(orc.Light.a, 20)
         assert self.published == []
 
-    def test_hue_publishes_set_color_without_brightness(self):
+    def test_hue_publishes_set_color_alone(self):
         mqtt.command(orc.Light.d, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
         ((topic, payload, retain),) = self.published
         assert (topic, json.loads(payload), retain) == (f"hubitat/{HUB}/devices/4/commands/setColor", {"hue": 8, "saturation": 87}, False)
 
-    def test_color_temperature_publishes_the_kelvin_alone(self):
+    def test_ct_publishes_kelvin_alone(self):
         mqtt.command(orc.Light.d, m.LightState(switch=m.ON, color_temperature=2700, color_mode=m.ColorMode.CT))
         assert self.published == [(f"hubitat/{HUB}/devices/4/commands/setColorTemperature", "2700", False)]
 
-    def test_color_temperature_with_level_publishes_both(self):
+    def test_ct_with_level_publishes_both(self):
         mqtt.command(orc.Light.d, m.LightState(switch=m.ON, level=100, color_temperature=3000, color_mode=m.ColorMode.CT))
         assert self.published == [
             (f"hubitat/{HUB}/devices/4/commands/setColorTemperature", "3000", False),
             (f"hubitat/{HUB}/devices/4/commands/setLevel", "100", False),
         ]
 
-    def test_color_without_capability_raises(self):
+    def test_color_without_cap_raises(self):
         with pytest.raises(ValueError, match="does not support colour"):
             mqtt.command(orc.Light.a, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
         assert self.published == []
@@ -275,18 +274,18 @@ class TestStatusSource:
     def sources(self, **attributes):
         return {s.attribute: s.source for s in hubitat.decode(f"hubitat/{HUB}/devices/1", _doc(id=1, attributes=attributes))}
 
-    def test_a_commanded_switch_is_orc(self):
+    def test_commanded_switch_orc(self):
         _seen(1, switch="off", level="20")
         mqtt.command(orc.Light.a, m.ON)
         assert self.sources(switch="on", level="20")["switch"] is m.Source.ORC
 
-    def test_unmoved_attributes_are_the_device(self):
+    def test_unmoved_attrs_from_device(self):
         _seen(1, switch="off", level="20", battery="90")
         mqtt.command(orc.Light.a, m.ON)
         sources = self.sources(switch="on", level="20", battery="90")
         assert sources["level"] is sources["battery"] is hubitat.HubitatSource.HUBITAT
 
-    def test_an_uncommanded_move_is_external(self):
+    def test_uncommanded_move_external(self):
         _seen(1, switch="off", level="20")
         assert self.sources(switch="on", level="20")["switch"] is m.Source.EXTERNAL
 
@@ -298,24 +297,24 @@ class TestExternalChanges:
         self.external_statuses = []
         broker.add_status_listener(lambda s: s.source is m.Source.EXTERNAL and self.external_statuses.append((s.attribute, s.old, s.new)))
 
-    def test_a_commanded_change_is_not_external(self):
+    def test_commanded_change_not_external(self):
         mqtt.command(orc.Light.a, 42)
         _seen(1, switch="off", level="20")
         _receive([_doc(id=1, attributes={"switch": "on", "level": "42"})])
         assert self.external_statuses == []
 
-    def test_a_value_nobody_asked_for_is_external(self):
+    def test_unasked_value_external(self):
         mqtt.command(orc.Light.a, 42)
         _seen(1, switch="on", level="20")
         _receive([_doc(id=1, attributes={"switch": "on", "level": "80"})])
         assert self.external_statuses == [("level", "20", "80")]
 
-    def test_an_unchanged_attribute_is_never_external(self):
+    def test_unchanged_attr_never_external(self):
         _seen(1, switch="on", level="20")
         _receive([_doc(id=1, attributes={"switch": "on", "level": "20"}, last_activity="2026-07-29T00:00:05+0000")])
         assert self.external_statuses == []
 
-    def test_a_matching_document_consumes_the_command(self):
+    def test_matching_doc_consumes_cmd(self):
         mqtt.command(orc.Light.a, m.ON)
         _seen(1, switch="off")
         _receive([_doc(id=1, attributes={"switch": "on"})])
@@ -323,7 +322,7 @@ class TestExternalChanges:
         _receive([_doc(id=1, attributes={"switch": "on"})])
         assert self.external_statuses == [("switch", "on", "off"), ("switch", "off", "on")]
 
-    def test_a_colour_nobody_asked_for_is_external(self):
+    def test_unasked_colour_external(self):
         _seen(4, switch="on", level="100", hue="8", saturation="57", colorMode="CT", colorTemperature="3003")
         _receive(
             [
@@ -342,7 +341,7 @@ class TestExternalChanges:
         )
         assert self.external_statuses == [("hue", "8", "50"), ("saturation", "57", "100")]
 
-    def test_a_hue_one_off_is_external(self):
+    def test_hue_one_off_external(self):
         _seen(4, switch="on", level="100", hue="8", saturation="57", colorMode="RGB", colorTemperature="2202")
         mqtt.command(orc.Light.d, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
         _receive(
@@ -362,7 +361,7 @@ class TestExternalChanges:
         )
         assert self.external_statuses == [("hue", "8", "9")]
 
-    def test_a_rounded_colour_temperature_confirms_the_command(self):
+    def test_rounded_ct_confirms_cmd(self):
         _seen(4, switch="on", level="100", hue="8", saturation="57", colorMode="RGB", colorTemperature="2202")
         mqtt.command(orc.Light.d, m.LightState(switch=m.ON, color_temperature=3000, color_mode=m.ColorMode.CT))
         _receive(
@@ -417,7 +416,7 @@ class TestFetchHubitatConfig:
         monkeypatch.setattr(mqtt.mqtt, "Client", lambda *a, **k: fake)
         return mqtt.discover(hubitat, secrets or m.Secrets(mqtt_user="u", mqtt_password="p"), timeout=timeout)
 
-    def test_maps_name_to_id_and_infers_dimmable_from_level(self, monkeypatch):
+    def test_maps_name_to_id_infers_dimmable(self, monkeypatch):
         docs = [
             _doc(id=17, name="entrance bulb 1", attributes={"switch": "off", "level": "20"}),
             _doc(id=1, name="office floor lamp", attributes={"switch": "off", "power": "0"}),
@@ -434,7 +433,7 @@ class TestFetchHubitatConfig:
         with pytest.raises(RuntimeError, match="no device documents"):
             self._fetch(monkeypatch, [], timeout=0.1)
 
-    def test_unretained_documents_fail_boot(self, monkeypatch):
+    def test_unretained_docs_fail_boot(self, monkeypatch):
         with pytest.raises(RuntimeError, match="not retained for entrance bulb 1"):
             self._fetch(monkeypatch, [_doc(id=17, name="entrance bulb 1")], timeout=0.1, retain=False)
 

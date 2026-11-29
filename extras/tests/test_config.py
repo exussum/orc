@@ -57,7 +57,7 @@ def entrance_ctx(ctx):
     return ctx
 
 
-def test_entrance_config_loads(entrance_ctx):
+def test_entrance_cfg_loads(entrance_ctx):
     entrance_sensor.setup(entrance_ctx)
     sensor = entrance_ctx.api.add_listener.call_args.args[0].args[1]
     assert sensor.setting == Settings(
@@ -84,13 +84,13 @@ def test_entrance_ble_needs_slower_cleanup(entrance_ctx):
         entrance_sensor.setup(entrance_ctx)
 
 
-def test_calendar_declares_each_feed_as_a_url():
+def test_calendar_declares_feeds_as_urls():
     builder = Declarations(plugin_configs=plugin_config(calendar, "calendar"))
     calendar.declare(builder)
     assert builder.secrets == {"ICS_URL": cast.url, "ICS_URL_PERSONAL": cast.url}
 
 
-def test_calendar_config_loads(ctx):
+def test_calendar_cfg_loads(ctx):
     ctx.config.plugin_configs = plugin_config(calendar, "calendar")
     loaded = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
     assert loaded.setting == calendar.plugins.Settings(
