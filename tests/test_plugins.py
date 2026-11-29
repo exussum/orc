@@ -72,14 +72,18 @@ class TestBattery:
     def test_notifies_on_entering_critical(self, ctx, log_call, old, new, expected):
         on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
         device = m.Device("16", "front door", "hubitat")
-        on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
+        with patch.object(ctx.scheduler, "now") as now:
+            on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
+        log_call.assert_not_called()  # queued, not written inline
         if expected:
+            func, payload = now.call_args[0]
+            func(payload, ctx=ctx)
             log_call.assert_called_once_with(
                 "Low battery on `front door` (CRITICAL)",
                 notification=m.Notification(("battery", "front door"), "/device/"),
             )
         else:
-            log_call.assert_not_called()
+            now.assert_not_called()
 
     def test_ignores_other_attrs(self, ctx, log_call):
         on_event = _capture("add_status_listener", lambda: battery.setup(ctx))

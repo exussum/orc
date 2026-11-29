@@ -1,220 +1,302 @@
-import pytest
-from orc_extras import entrance_sensor, react
+from datetime import UTC, datetime, timedelta
 
-import orc
+from orc.model import AcMode, AcState
 
-WALK_IN = [
-    "Applying `Day` rules",
-    "Running `All Lights Off`",
-]
-ARRIVE = [
-    "`ENTRANCE_SENSOR` active → set `Living room AC` cool:low:75",
-    "`ENTRANCE_SENSOR` active → set `LIVING_ROOM` on",
-]
-LISTENER_HOME = ["Queued: `Dog` (until 04:09)", "Trigger sensor off: skip (listener home)"]
+NOON = datetime(2024, 1, 1, 17, tzinfo=UTC)  # 12:00 America/New_York, the configured tz
+LATE = datetime(2024, 1, 2, 4, tzinfo=UTC)  # 23:00 America/New_York
 
 
-@pytest.mark.plugins(entrance_sensor)
-def test_walk_in_rolls_up_under_the_entrance_entry(house):
-    house.walk_in()
+def test_arrival_in_daytime_runs_day_window(house):
+    house.at(NOON)
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.drain_job_queue()
 
-    entrance = house.broker(orc.Sensor.ENTRANCE_SENSOR)
-    assert house.log() == [
+    assert house.commands() == [
+        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),
+        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the cleanup finds nobody home and applies the shutdown
+    ]
+    assert house.log_rows() == [
         (
-            entrance,
+            "entrance",
             "Entrance sensor triggered",
             [
-                *WALK_IN,
+                "Applying `Day` rules",
+                "Snapshot for `entrance_sensor` until 13:02: 💡 0 · 🔊 0",
+                "Trigger sensor off: applying OFF",
+                "Entrance motion with nobody tracked before or after",
+            ],
+        ),
+    ]
+
+
+def test_arrival_at_night_runs_night_window(house):
+    house.at(LATE)
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.drain_job_queue()
+
+    assert house.commands() == [
+        (("LIVING_ROOM", "stop"),),  # the night window only silences the Chromecast
+        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the cleanup's shutdown
+    ]
+    assert house.log_rows() == [
+        (
+            "entrance",
+            "Entrance sensor triggered",
+            [
+                "Applying `Night` rules",
+                "Snapshot for `entrance_sensor` until 00:02: 💡 0 · 🔊 0",
+                "Trigger sensor off: applying OFF",
+                "Entrance motion with nobody tracked before or after",
+            ],
+        ),
+    ]
+
+
+def test_motion_clear_runs_inside_routine(house):
+    house.at(NOON)
+    house.report("ENTRANCE_SENSOR", "motion", "inactive")
+    house.drain_job_queue()
+
+    assert house.commands() == [
+        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the inside routine
+        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # then the cleanup's shutdown
+    ]
+    assert house.log_rows() == [
+        (
+            "entrance",
+            "Entrance sensor triggered",
+            [
+                "Running `Entrance Off`",
+                "Snapshot for `entrance_sensor` until 13:02: 💡 0 · 🔊 0",
+                "Trigger sensor off: applying OFF",
+                "Entrance motion with nobody tracked before or after",
+            ],
+        ),
+    ]
+
+
+def test_visit_with_someone_inside_skips_shutdown(house):
+    house.lan_sees("Alice")
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.drain_job_queue()
+
+    assert house.present() == {"Alice"}
+    assert house.log_rows() == [
+        (
+            "entrance",
+            "Entrance sensor triggered",
+            [
+                "Applying `Day` rules",
                 "Presence detected: `Alice`",
                 "Running `Silence`",
                 "Trigger sensor off: skip (people present)",
             ],
-        )
+        ),
     ]
 
 
-@pytest.mark.plugins(entrance_sensor)
-def test_a_second_walk_in_starts_its_own_entry(house):
-    for _ in range(2):
-        house.walk_in()
-        house.tick(minutes=1)
+def test_two_sensor_triggers_make_two_log_rows(house):
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.drain_job_queue()
+    house.advance(timedelta(minutes=1))
+    house.report("ENTRANCE_SENSOR", "motion", "inactive")
+    house.drain_job_queue()
 
-    assert [action for _, action, _ in house.log()] == ["Entrance sensor triggered", "Entrance sensor triggered"]
-
-
-@pytest.mark.plugins(entrance_sensor)
-@pytest.mark.parametrize("minutes, entries", [(1, 1), (3, 2)])
-def test_a_cleaned_up_visit_starts_a_new_entry(house, minutes, entries):
-    house.entrance_sensor("active")
-    house.drop(orc.Sensor.ENTRANCE_SENSOR, "motion", "inactive")
-    house.tick(minutes=minutes)
-    house.entrance_sensor("active")
-
-    assert len(house.log()) == entries
-
-
-@pytest.mark.plugins(entrance_sensor)
-def test_a_broadcast_during_the_pause_is_ignored(house):
-    house.come_home("Rex")
-    house.walk_in(seconds=20)
-    house.advertise("Rex")
-    house.tick(minutes=2)
-
-    assert house.log()[1] == (house.broker(orc.Sensor.ENTRANCE_SENSOR), "Entrance sensor triggered", [*WALK_IN, *LISTENER_HOME])
-    assert house.pushed == []
-
-
-@pytest.mark.plugins(entrance_sensor)
-def test_a_listener_who_left_before_the_door_is_lost_at_cleanup(house):
-    house.come_home("Rex")
-    house.leave("Rex")
-    house.walk_in()
-
-    assert house.log()[-1] == (
-        house.broker(orc.Sensor.ENTRANCE_SENSOR),
-        "Entrance sensor triggered",
-        [
-            *WALK_IN,
-            "Presence lost: `Rex`",
-            "Snapshot for `entrance_sensor` until 16:47: 💡 0 · 🔊 0",
-            "Trigger sensor off: applying OFF",
-        ],
-    )
-    assert house.pushed == []
-
-
-@pytest.mark.plugins(entrance_sensor)
-def test_a_walk_in_with_nobody_tracked_before_or_after_is_pushed(house):
-    house.lan.clear()
-    house.walk_in()
-
-    assert house.log()[-1][2][-2:] == ["Trigger sensor off: applying OFF", "Entrance motion with nobody tracked before or after"]
-    assert house.pushed == ["Entrance motion with nobody tracked before or after"]
-
-
-@pytest.mark.plugins(entrance_sensor)
-def test_the_probe_finds_a_quiet_tag(house):
-    house.come_home("Rex")
-    house.walk_in()
-
-    assert house.log()[1] == (house.broker(orc.Sensor.ENTRANCE_SENSOR), "Entrance sensor triggered", [*WALK_IN, *LISTENER_HOME])
-
-
-@pytest.mark.plugins(entrance_sensor)
-def test_a_tag_passing_through_mid_visit_counts_for_neither(house):
-    house.lan.clear()
-    house.walk_in(seconds=20)
-    house.advertise("Rex")
-    house.tick(seconds=20)
-    house.leave("Rex")
-    house.walk_in()
-
-    entrance = house.broker(orc.Sensor.ENTRANCE_SENSOR)
-    assert house.log() == [
+    assert house.log_rows() == [
         (
-            entrance,
+            "entrance",
             "Entrance sensor triggered",
             [
-                *WALK_IN,
-                *WALK_IN,
-                "Snapshot for `entrance_sensor` until 15:48: 💡 0 · 🔊 0",
+                "Running `Entrance Off`",
+                "`ENTRANCE_SENSOR` inactive → set `LIVING_ROOM_AC` off",
                 "Trigger sensor off: applying OFF",
                 "Entrance motion with nobody tracked before or after",
             ],
-        )
-    ]
-
-
-@pytest.mark.plugins(entrance_sensor, react)
-def test_react_lines_stay_under_the_walk_in_row_until_the_cleanup(house):
-    house.walk_in(seconds=60)
-    house.entrance_sensor("active")
-
-    entrance = house.broker(orc.Sensor.ENTRANCE_SENSOR)
-    assert house.log() == [
+        ),
         (
-            entrance,
+            "entrance",
             "Entrance sensor triggered",
             [
                 "Applying `Day` rules",
-                *ARRIVE,
-                "Running `All Lights Off`",
-                "`ENTRANCE_SENSOR` inactive → set `Living room AC` off",
-                "Applying `Day` rules",
-                *ARRIVE,
+                "Snapshot for `entrance_sensor` until 13:02: 💡 0 · 🔊 0",
+                "Trigger sensor off: applying OFF",
+                "Entrance motion with nobody tracked before or after",
             ],
-        )
+        ),
     ]
 
 
-@pytest.mark.plugins(entrance_sensor)
-def test_a_tag_heard_in_the_quiet_minutes_waits_for_its_next_broadcast(house):
-    house.come_home("Rex")
-    assert house.ctx.api.present_names() == {"Rex"}
-    house.walk_in(seconds=20)
-    house.advertise("Rex")
-    house.leave("Rex")
-    assert house.ctx.api.present_names() == set()
-    house.tick(minutes=2)
-    assert house.ctx.api.present_names() == set()
-    house.advertise("Rex")
-    assert house.ctx.api.present_names() == {"Rex"}
+def test_clear_during_visit_nests_under_same_row(house):
+    house.lan_sees("Alice")
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.run_next_job()  # the arrival runs and queues the cleanup
+    house.advance(timedelta(seconds=60))  # the sensor clears a minute later, before the cleanup runs
+    house.report("ENTRANCE_SENSOR", "motion", "inactive")
+    house.drain_job_queue()
+
+    assert house.commands() == [
+        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
+        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the inside routine
+        (("LIVING_ROOM_AC", AcState(power="off")),),  # the sensor's clear react
+        (("LIVING_ROOM", "stop"),),  # the cleanup finds Alice home: Silence
+    ]
+    assert house.log_rows() == [
+        (
+            "entrance",
+            "Entrance sensor triggered",
+            [
+                "Applying `Day` rules",
+                "Running `Entrance Off`",
+                "`ENTRANCE_SENSOR` inactive → set `LIVING_ROOM_AC` off",
+                "Presence detected: `Alice`",
+                "Running `Silence`",
+                "Trigger sensor off: skip (people present)",
+            ],
+        ),
+    ]
 
 
-@pytest.mark.plugins(entrance_sensor)
-def test_a_second_motion_keeps_the_before_set(house):
-    house.come_home("Rex")
-    house.walk_in(seconds=20)
-    house.leave("Rex")
-    house.walk_in()
+def test_ble_during_visit_counts_only_at_cleanup(house):
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.run_next_job()  # the arrival pauses presence and queues the cleanup
+    house.advance(timedelta(seconds=1))
+    house.ble_hears("Rex")  # heard while presence is paused, so the listener drops it
+    house.probe_answers("Rex")  # Rex's tag answers the cleanup's probe
+    house.drain_job_queue()
 
-    assert house.log()[-1][2][-1] == "Trigger sensor off: applying OFF"
-    assert house.pushed == []
+    assert house.commands() == [
+        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
+        (("LIVING_ROOM", "stop"),),  # the cleanup's probe finds Rex: Silence
+    ]
+    assert house.log_rows() == [
+        (
+            "entrance",
+            "Entrance sensor triggered",
+            [
+                "Applying `Day` rules",
+                "Presence detected: `Rex`",
+                "Running `Silence`",
+                "Trigger sensor off: skip (people present)",
+            ],
+        ),
+    ]
 
 
-@pytest.mark.plugins(entrance_sensor)
-def test_a_rescan_during_the_visit_logs_who_it_finds(house):
-    house.scan()
-    house.tick(minutes=1)
-    house.entrance_sensor("active")
-    house.tick(seconds=30)
+def test_visit_with_patio_door_open_skips_shutdown(house):
+    house.report("PATIO_DOOR", "contact", "open")
+    house.advance(timedelta(seconds=30))
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.drain_job_queue()
 
-    house.press("/api/presence/run")
+    assert house.commands() == [
+        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
+        (("LIVING_ROOM", "stop"),),  # the open door skips the shutdown: Silence
+    ]
+    assert house.log_rows() == [
+        (
+            "entrance",
+            "Entrance sensor triggered",
+            [
+                "Applying `Day` rules",
+                "Running `Silence`",
+                "Trigger sensor off: skip (patio door open)",
+            ],
+        ),
+    ]
 
-    assert house.log()[-1] == (
-        house.like(orc.m.Manual("presence", log_source=orc.m.LogSource.MANUAL)),
-        "Presence rescan",
-        ["Presence lost: `Alice`", "Presence detected: `Alice`"],
+
+def test_visit_with_only_zach_home_resumes(house):
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.probe_answers("zach")  # zach's tag answers the cleanup's probe; nothing is heard during the visit
+    house.drain_job_queue()
+
+    assert house.commands() == [
+        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
+        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # Resume
+    ]
+    assert house.log_rows() == [
+        (
+            "entrance",
+            "Entrance sensor triggered",
+            [
+                "Applying `Day` rules",
+                "Presence detected: `zach`",
+                "Running `Resume`",
+                "Trigger sensor off: skip (zach home)",
+            ],
+        ),
+    ]
+
+
+def test_sensor_drives_ac_react_lines_in_visit(house):
+    house.report("ENTRANCE_SENSOR", "motion", "inactive")
+    house.drain_job_queue()
+    house.commands()
+    house.advance(timedelta(minutes=1))
+
+    house.report("ENTRANCE_SENSOR", "motion", "active")  # the arrival cools the AC
+    house.run_ready_jobs()
+    house.advance(timedelta(seconds=60))
+    house.report("ENTRANCE_SENSOR", "motion", "inactive")  # the clear switches it off
+    house.run_ready_jobs()
+    house.advance(timedelta(seconds=60))
+    house.report("ENTRANCE_SENSOR", "motion", "active")  # the next arrival cools it again
+    house.run_ready_jobs()
+
+    cool = AcState(power="on", mode=AcMode.COOL, fan_mode="low", temperature=75)
+    arrival_reacts = (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on"), ("LIVING_ROOM_AC", cool))
+    assert house.commands() == [
+        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
+        arrival_reacts,
+        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the inside routine
+        (("LIVING_ROOM_AC", AcState(power="off")),),  # the clear react
+        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the next arrival's Day window
+        arrival_reacts,
+    ]
+    assert house.log_rows()[0] == (
+        "entrance",
+        "Entrance sensor triggered",
+        [
+            "Applying `Day` rules",
+            "`ENTRANCE_SENSOR` active → set `BEDROOM_LAMP` on",
+            "`ENTRANCE_SENSOR` active → set `LIVING_ROOM` on",
+            "`ENTRANCE_SENSOR` active → set `LIVING_ROOM_AC` cool:low:75",
+            "Running `Entrance Off`",
+            "`ENTRANCE_SENSOR` inactive → set `LIVING_ROOM_AC` off",
+            "Applying `Day` rules",
+            "`ENTRANCE_SENSOR` active → set `BEDROOM_LAMP` on",
+            "`ENTRANCE_SENSOR` active → set `LIVING_ROOM` on",
+            "`ENTRANCE_SENSOR` active → set `LIVING_ROOM_AC` cool:low:75",
+        ],
     )
 
 
-@pytest.mark.plugins(entrance_sensor)
-def test_an_expire_during_the_visit_logs_the_loss(house):
-    house.scan()
-    house.tick(minutes=1)
-    house.entrance_sensor("active")
-    house.tick(seconds=30)
-    house.press("/api/presence/run")
-    house.tick(seconds=10)
+def test_rescan_during_visit_gets_own_row(house):
+    house.rescan(lan=("Alice",))
+    house.advance(timedelta(minutes=1))
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.run_ready_jobs()  # the cleanup stays queued, so the visit is still open
+    house.advance(timedelta(seconds=30))
+    house.rescan(lan=("Alice",))
 
-    house.press("/api/presence/Alice/expire")
-
-    assert house.log()[-1] == (
-        house.like(orc.m.Manual("Alice", log_source=orc.m.LogSource.MANUAL)),
-        "Presence expired: `Alice`",
-        ["Presence lost: `Alice`"],
-    )
+    assert house.log_rows()[0] == ("manual", "Presence rescan", ["Presence lost: `Alice`", "Presence detected: `Alice`"])
 
 
-@pytest.mark.plugins(entrance_sensor)
-def test_a_checkin_during_the_visit_logs_the_detection(house):
-    house.entrance_sensor("active")
-    house.tick(seconds=30)
+def test_expire_during_visit_gets_own_row(house):
+    house.rescan(lan=("Alice",))
+    house.advance(timedelta(minutes=1))
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.run_ready_jobs()
+    house.advance(timedelta(seconds=30))
+    house.expire("Alice")
 
-    house.press("/api/presence/Alice/checkin")
+    assert house.log_rows()[0] == ("manual", "Presence expired: `Alice`", ["Presence lost: `Alice`"])
 
-    assert house.log()[-1] == (
-        house.like(orc.m.Manual("Alice", log_source=orc.m.LogSource.MANUAL)),
-        "Presence checked in: `Alice`",
-        ["Presence detected: `Alice`"],
-    )
+
+def test_checkin_during_visit_gets_own_row(house):
+    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.run_ready_jobs()
+    house.advance(timedelta(seconds=30))
+    house.checkin("Alice")
+
+    assert house.log_rows()[0] == ("manual", "Presence checked in: `Alice`", ["Presence detected: `Alice`"])

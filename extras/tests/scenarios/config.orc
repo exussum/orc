@@ -2,14 +2,14 @@ version 3
 
 setting base_url         http://orc.internal.example
 setting lan_domain       orc.internal.example
-setting jobs_db          /tmp/jobs.sqlite
-setting lat              42.4440
-setting long             -76.5019
+setting jobs_db          /tmp/scenario-jobs.sqlite
+setting lat              40.7143
+setting long             -74.0060
 setting broadlink_codes  /etc/orc/broadlink_codes.json
 setting mqtt_host        hubitat.example
 setting warning_device   Chromecast.LIVING_ROOM
-setting attention_device USB.Speakers
-setting emergency_device Chromecast.BEDROOM
+setting attention_device USB.TEST
+setting emergency_device USB.TEST
 setting emergency_routine ROUTINE_EMERGENCY
 
 provider secrets    orc.dal.secrets.stub
@@ -23,73 +23,55 @@ provider audio      orc.dal.audio.stub
 provider push       orc.dal.push.stub
 provider findhub    orc.dal.findhub.stub
 
-device define Light --sort 0
-device add Light BEDROOM_LAMP 'bedroom lamp'     --room Bedroom
+device define Light
+device add Light BEDROOM_LAMP 'bedroom lamp'  --room Bedroom
 device add Light LIVING_ROOM  'living room desk'
-device add Light KITCHEN      kitchen
-device add Light HALL         hall
-device add Light PORCH        porch
-device add Light OFFICE       office
 device seal Light
 
 device define USB
-device add USB Speakers Speakers --room Office
+device add USB TEST 'NO_AUDIO_DEVICE_IN_TESTS'
 device seal USB
 
-device define Chromecast --sort 1
-device add Chromecast LIVING_ROOM 'Living room mini' --room Living
-device add Chromecast BEDROOM     'Bedroom mini'     --room Bedroom
-device seal Chromecast
-
-device only Button LIVING_ROOM_REMOTE scene --room Living
-device only AC LIVING clip-1 --name 'Living room AC' --sort 2
+device only Chromecast LIVING_ROOM 'Living room mini' --room Living
+device only Button     LIVING_ROOM_REMOTE scene       --room Living
+device only AC LIVING_ROOM_AC 'Living room AC'
+device only LGTV
+device only WebOS
+device only Leak
 
 device define Sensor
-device add Sensor ENTRANCE_SENSOR 'front door motion sensor'
-device add Sensor PATIO_DOOR      'balcony door'
+device add Sensor ENTRANCE_SENSOR 'entrance motion'
+device add Sensor PATIO_DOOR      'patio door'
+device add Sensor FRONT_DOOR      'front door'
 device seal Sensor
 
 routine define ROUTINE_RESET      Reset
-routine append ROUTINE_RESET      Light      off  --trigger-person SYSTEM
-routine append .                  AC         off  --trigger-person SYSTEM
-
-routine define ROUTINE_LIGHTS_ON  'Lights On'
-routine append ROUTINE_LIGHTS_ON  Light      on   --trigger-person SYSTEM
-
-routine define ROUTINE_LIGHTS_OFF 'Lights Off'
-routine append ROUTINE_LIGHTS_OFF Light      off  --trigger-person SYSTEM
-
-routine define ROUTINE_QUIET      Quiet
-routine append ROUTINE_QUIET      Chromecast stop --trigger-person SYSTEM
-
+routine append ROUTINE_RESET      Light off --trigger-person SYSTEM
 routine define ROUTINE_DEFAULT    Welcome
-routine append ROUTINE_DEFAULT    Light      on   --trigger-person SYSTEM
-routine append .                  AC         ac:cool:low:75 --trigger-person SYSTEM
+routine append ROUTINE_DEFAULT    Light on  --trigger-person SYSTEM
+routine define ROUTINE_EMERGENCY  Emergency
+routine append ROUTINE_EMERGENCY  USB.TEST 100
 
+theme 'work day' ROUTINE_RESET 1:00
 
-routine define ROUTINE_EMERGENCY 'Emergency'
-routine append ROUTINE_EMERGENCY Chromecast.BEDROOM 100
+person zach zach.example aa:bb:cc:dd:ee:01
+tag    zach 'Zach'
+person Rex  rex.example  aa:bb:cc:dd:ee:03
+person Alice alice.example aa:bb:cc:dd:ee:02
+tag    Rex 'Rex Tag'
 
-theme 'work day' ROUTINE_RESET      1:00
-theme 'work day' ROUTINE_LIGHTS_ON  sunset
-theme 'work day' ROUTINE_LIGHTS_OFF sunrise
-theme 'day off'  ROUTINE_QUIET      23:00
+ad_hoc define AD_HOC_SILENCE           Silence           --section scene --no-reset Chromecast stop
+ad_hoc define AD_HOC_ENTRANCE_OFF      'Entrance Off'    --section scene --no-reset Light off
+ad_hoc define AD_HOC_ENTRANCE_DAY      'Entrance Day'    --section scene --no-reset Light on
+ad_hoc define AD_HOC_ENTRANCE_EVENING  'Entrance Evening' --section scene --no-reset Light on
+ad_hoc define AD_HOC_ENTRANCE_NIGHT    'Entrance Night'  --section scene --no-reset Chromecast stop
+ad_hoc define AD_HOC_ENTRANCE_OVER_NIGHT 'Entrance Over Night' --section scene --no-reset Chromecast stop
+ad_hoc define AD_HOC_ENTRANCE_MORNING  'Entrance Morning' --section scene --no-reset Light on
+ad_hoc define AD_HOC_RESUME            Resume            --section scene --no-reset Light on
+ad_hoc define AD_HOC_RESET             Reset             --section scene --no-reset Light off
 
-room 'Living Room' Light.LIVING_ROOM  on
-room Bedroom       Light.BEDROOM_LAMP on
-
-ad_hoc define AD_HOC_SILENCE        Silence          --section scene --no-reset Chromecast stop
-ad_hoc define AD_HOC_DOG            Dog              --section scene --delay 7  Chromecast stop
-ad_hoc define AD_HOC_ALL_LIGHTS_ON  'All Lights On'  --section scene --no-reset Light      100
-ad_hoc define AD_HOC_ALL_LIGHTS_OFF 'All Lights Off' --section scene --no-reset Light      off
-
-remote     Button.LIVING_ROOM_REMOTE 1 pushed AD_HOC_ALL_LIGHTS_ON
-remote     .                         1 held   AD_HOC_SILENCE
-
-
-group media 'Media'
-
-button AD_HOC_SILENCE media --stripe-from 21:00 --stripe-to 23:59
-
-person Alice alice-phone aa:bb:cc:dd:ee:01
-person Rex   rex-collar  aa:bb:cc:dd:ee:02
+plugin 'Entrance Sensor' orc_extras.entrance_sensor
+plugin React             orc_extras.react --section system
+plugin Battery           orc.plugins.battery
+# validate() requires both themes; the day off theme is never reached by these scenarios.
+theme 'day off'  ROUTINE_RESET 23:00

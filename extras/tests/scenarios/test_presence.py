@@ -1,87 +1,64 @@
-import pytest
-
-from orc import api
-from orc import model as m
-from orc.interfaces import inbound
+from datetime import timedelta
 
 
-@pytest.mark.plugins()
-def test_a_tag_heard_for_the_first_time_is_logged_once(house):
-    house.advertise("Rex")
-    house.tick(seconds=30)
-    house.advertise("Rex")
+def test_repeat_ble_sighting_is_silent(house):
+    house.ble_hears("Rex")
+    house.ble_hears("Rex")
 
-    assert house.log() == [(house.like(m.Query("ble", log_source=m.LogSource.SYSTEM)), "Presence detected: `Rex`", [])]
-    assert api.present_names() == {"Rex"}
+    assert house.present() == {"Rex"}
+    assert house.activity() == ["Presence detected: `Rex`"]
 
 
-@pytest.mark.plugins()
-def test_manual_rescan_clears_and_refinds_everyone(house):
-    house.scan()
-    house.advertise("Rex")
-    house.tick(minutes=1)
+def test_rescan_finds_ble_and_lan_people(house):
+    house.rescan(ble=("Rex",), lan=("Alice",))
 
-    house.press("/api/presence/run")
-
-    assert house.log()[-1] == (
-        house.like(m.Manual("presence", log_source=m.LogSource.MANUAL)),
-        "Presence rescan",
-        ["Presence lost: `Alice`", "Presence detected: `Alice`"],
-    )
-    assert api.present_names() == {"Alice", "Rex"}
+    assert house.present() == {"Rex", "Alice"}
+    assert house.activity() == ["Presence detected: `Rex`", "Presence detected: `Alice`", "Presence rescan"]
 
 
-@pytest.mark.plugins()
-def test_two_rescans_an_hour_apart_are_two_rows(house):
-    house.advertise("Alice")
-    house.tick(minutes=1)
+def test_lan_scan_keeps_person_until_expiry(house):
+    house.rescan(lan=("Alice",))  # hour 0
+    house.advance(timedelta(hours=2))
+    house.cron_scan(lan=("Alice",))  # hour 2: a sighting refreshes her
+    house.advance(timedelta(hours=8))  # hour 10: 8h after the last sighting, inside the 9h window
+    house.cron_scan()
+    kept = house.present()
+    house.advance(timedelta(hours=2))  # hour 12: 10h after the last sighting, outside it
+    house.cron_scan()
 
-    house.press("/api/presence/run")
-    house.tick(hours=1)
-    house.press("/api/presence/run")
-
-    assert house.log()[-2:] == [
-        (house.like(m.Manual("presence", log_source=m.LogSource.MANUAL)), "Presence rescan", []),
-        (house.like(m.Manual("presence", log_source=m.LogSource.MANUAL)), "Presence rescan", []),
-    ]
+    assert kept == {"Alice"}
+    assert house.present() == set()
+    assert house.activity() == ["Presence lost: `Alice`", "Presence rescan", "Presence detected: `Alice`"]
 
 
-@pytest.mark.plugins()
-def test_the_cron_check_does_not_probe_tags(house):
-    house.lan.clear()
-    house.advertise("Rex")
-    house.tick(hours=1)
+def test_rescan_after_expiry_keeps_person_gone(house):
+    house.rescan(lan=("Alice",))
+    house.advance(timedelta(hours=11))
+    house.cron_scan()
+    house.rescan()
 
-    inbound.check_presence_cron()
+    assert house.present() == set()
+    assert house.activity() == ["Presence rescan", "Presence lost: `Alice`", "Presence rescan", "Presence detected: `Alice`"]
+
+
+def test_expired_ble_person_is_probed_then_marked_gone(house):
+    house.ble_hears("Rex")  # hour 0
+    house.advance(timedelta(hours=10))
+    house.cron_scan()  # Rex is not heard over BLE
+    lost = house.present()
+    house.ble_hears("Rex")  # Rex comes back in range; his tag is heard passively
+
+    assert house.probed == [["Rex"]]
+    assert lost == set()
+    assert house.present() == {"Rex"}
+    assert house.activity() == ["Presence detected: `Rex`", "Presence lost: `Rex`", "Presence detected: `Rex`"]
+
+
+def test_cron_scan_skips_probe_for_heard_tag(house):
+    house.ble_hears("Rex")
+    house.advance(timedelta(hours=1))
+    house.cron_scan()
 
     assert house.probed == []
-    assert house.log() == [(house.like(m.Query("ble", log_source=m.LogSource.SYSTEM)), "Presence detected: `Rex`", [])]
-    assert api.present_names() == {"Rex"}
-
-
-@pytest.mark.plugins()
-def test_a_tag_unheard_for_the_window_is_probed_before_it_is_lost(house):
-    house.lan.clear()
-    house.advertise("Rex")
-    house.tick(hours=10)
-
-    inbound.check_presence_cron()
-
-    assert house.probed == ["Rex"]
-    assert house.log() == [(house.like(m.Query("ble", log_source=m.LogSource.SYSTEM)), "Presence detected: `Rex`", [])]
-    assert api.present_names() == {"Rex"}
-
-
-@pytest.mark.plugins()
-def test_a_tag_unheard_and_unreachable_is_lost_at_the_next_check(house):
-    house.lan.clear()
-    house.advertise("Rex")
-    house.tick(hours=10)
-    house.leave("Rex")
-
-    inbound.check_presence_cron()
-    assert house.log()[-1] == (house.like(m.Cron("presence", log_source=m.LogSource.SYSTEM)), "Presence lost: `Rex`", [])
-    assert api.present_names() == set()
-
-    house.advertise("Rex")
-    assert house.log()[-1] == (house.like(m.Query("ble", log_source=m.LogSource.SYSTEM)), "Presence detected: `Rex`", [])
+    assert house.present() == {"Rex"}
+    assert house.activity() == ["Presence detected: `Rex`"]
