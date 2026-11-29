@@ -3,7 +3,7 @@ from functools import partial
 from typing import Any
 
 from orc import model as m
-from orc.log import Message
+from orc.log import ActiveTrigger, Message
 
 
 def declare(declarations: Any) -> None:
@@ -15,7 +15,8 @@ def setup(ctx: m.AppContext) -> None:
     ctx.api.add_listener(partial(_on_event, ctx, mapping))
 
 
-def _on_event(ctx: m.AppContext, mapping: dict[tuple[Any, int, str], str], status: m.Status, trigger: m.Trigger) -> None:
+def _on_event(ctx: m.AppContext, mapping: dict[tuple[Any, int, str], str], status: m.Status) -> None:
+    trigger = ActiveTrigger.get()
     device, attribute, new = status.device, status.attribute, status.new
     action = mapping.get((device.id, new, attribute))
     if action is not None:
@@ -26,8 +27,10 @@ def _on_event(ctx: m.AppContext, mapping: dict[tuple[Any, int, str], str], statu
 
 def _run_button(payload: tuple[str, m.Button], *, ctx: m.AppContext) -> None:
     action, trigger = payload
-    if not ctx.api.run_action(action, trigger):
+    ActiveTrigger.set(trigger)
+    if not ctx.api.run_action(action):
         msg = Message.BUTTON_ACTION_UNKNOWN.format(id=action)
         system = replace(trigger, log_source=m.LogSource.SYSTEM)
-        ctx.log.write(msg, system, notification=m.Notification(("button",)))
-        ctx.api.alert(m.Alarm.ATTENTION, text=msg, trigger=system)
+        ActiveTrigger.set(system)
+        ctx.log.write(msg, notification=m.Notification(("button",)))
+        ctx.api.alert(m.Alarm.ATTENTION, text=msg)

@@ -27,13 +27,43 @@ from orc_queue import (
 )
 
 from orc import model as m
+from orc.log import ActiveTrigger
 
 if TYPE_CHECKING:
-    from orc.dal.interfaces import OnQueueEvent, OnRun
+    from orc.dal.interfaces import OnQueueEvent
+
+
+class Carried:
+    """Runs fn with its trigger active. The trigger stays readable as .trigger."""
+
+    def __init__(self, fn: Callable[..., Any], trigger: m.Trigger) -> None:
+        self.fn = fn
+        self.trigger = trigger
+        self.__wrapped__ = fn
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        ActiveTrigger.set(self.trigger)
+        try:
+            return self.fn(*args, **kwargs)
+        finally:
+            ActiveTrigger.clear()
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Carried):
+            return NotImplemented
+        return self.fn == other.fn and self.trigger == other.trigger
+
+    def __hash__(self) -> int:
+        return hash((self.fn, self.trigger))
+
+
+def _carry_trigger(func: Any) -> Any:
+    trigger = ActiveTrigger.get()
+    return func if trigger is ActiveTrigger.DEFAULT else Carried(func, trigger)
 
 
 class Scheduler:
-    def __init__(self, jobs_db: str, tz: tzinfo, *, on_run: "OnRun") -> None:
+    def __init__(self, jobs_db: str, tz: tzinfo) -> None:
         self._tz = tz
         self._jobs_db = jobs_db
         self._lock = threading.RLock()
@@ -42,7 +72,6 @@ class Scheduler:
         self._queues: dict[m.QueueName, JobQueue[Any]] = {}
         self._lane_queues: dict[m.Lane, list[JobQueue[Any]]] = {lane: [] for lane in m.Lane}
         self._services: list[Service] = []
-        self.on_run = on_run
         self._listeners: list[tuple[oq.Event, "OnQueueEvent"]] = []
         self._thread = threading.Thread(target=self._run, name="orc-queue", daemon=True)
         self.queue(m.Queue.ADHOC, lane=m.Lane.DEVICES)
@@ -85,7 +114,7 @@ class Scheduler:
     # fmt: off
     def once(self, func: Any, when: datetime, payload: Any = None, *,
              id: str | None = None, name: str | None = None, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
-        job = Job(aware(when), None, func, payload, id=id or str(uuid.uuid4()), name=name)
+        job = Job(aware(when), None, _carry_trigger(func), payload, id=id or str(uuid.uuid4()), name=name)
         with self._lock:
             self._queues[queue].add(job)
         return job
@@ -95,7 +124,7 @@ class Scheduler:
         return self.once(func, utcnow(), payload, name=name, queue=queue)
 
     def cron(self, func: Any, crontab: str, *, id: str, name: str, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
-        job = oq.schedule(crontab, self._tz, func, id_template=id, name=name)
+        job = oq.schedule(crontab, self._tz, _carry_trigger(func), id_template=id, name=name)
         with self._lock:
             self._queues[queue].add(job)
         return job

@@ -5,7 +5,6 @@ Runtime state (api, config, device enums) comes only through the AppContext capt
 at setup(); module tops import orc leaf modules for types and helpers.
 """
 
-from dataclasses import replace
 from functools import partial
 from typing import Any
 
@@ -14,6 +13,7 @@ from orc_engine import cast
 import orc_extras.yolink
 from orc import model as m
 from orc.kernel.loader import resolve_backend
+from orc.log import ActiveTrigger
 from orc.model import AppContext
 from orc_extras.yolink import plugins
 from orc_extras.yolink.dal.interfaces import CloudBackend
@@ -42,8 +42,8 @@ def setup(ctx: AppContext) -> None:
     plugins.start(ctx, backend, partial(_on_transition, ctx))
 
 
-def test_sensor(ctx: AppContext, device: str, *, trigger: m.Trigger) -> None:
-    plugins.simulate_transition(ctx, device, partial(_on_transition, ctx), trigger)
+def test_sensor(ctx: AppContext, device: str) -> None:
+    plugins.simulate_transition(ctx, device, partial(_on_transition, ctx))
 
 
 def leak_state(ctx: AppContext) -> list[m.DeviceStatus]:
@@ -79,7 +79,7 @@ def declare(declarations: Any) -> None:
     )
 
 
-def _on_transition(ctx: AppContext, trigger: m.Trigger, name: str, kind: plugins.TransitionKind, old: Any, new: Any) -> None:
+def _on_transition(ctx: AppContext, name: str, kind: plugins.TransitionKind, old: Any, new: Any) -> None:
     api = ctx.api
     msg = None
     notification: m.Notification | None = m.Notification(("yolink", name))
@@ -109,7 +109,7 @@ def _on_transition(ctx: AppContext, trigger: m.Trigger, name: str, kind: plugins
         msg = (Msg.ONLINE if new else Msg.OFFLINE).format(name=name)
 
     if msg:
-        trigger = replace(trigger, log_source=m.LogSource.PLUGIN)
-        ctx.log.write(msg, trigger, notification=notification)
+        ActiveTrigger.update(log_source=m.LogSource.PLUGIN)
+        ctx.log.write(msg, notification=notification)
         wet = kind == "leak" and new == plugins.STATE_WET
-        api.alert(m.Alarm.EMERGENCY if wet else m.Alarm.ATTENTION, text=msg, trigger=trigger)
+        api.alert(m.Alarm.EMERGENCY if wet else m.Alarm.ATTENTION, text=msg)

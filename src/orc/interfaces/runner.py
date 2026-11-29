@@ -16,12 +16,12 @@ from gunicorn.app.base import BaseApplication
 
 from orc import _build, api, config
 from orc import model as m
-from orc.dal import broker, net
+from orc.dal import net
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
 from orc.interfaces.web import OrcFlask, bp
 from orc.kernel.loader import check_secrets
-from orc.log import Log, Message
+from orc.log import ActiveTrigger, Log, Message
 
 
 @dataclass
@@ -107,12 +107,13 @@ def _step(boot: Boot, name: str) -> Iterator[None]:
     start = time.perf_counter()
     yield
     if boot.entry is None:
-        boot.entry, boot.started = boot.log.write(Message.BOOT, boot.trigger), start
+        ActiveTrigger.set(boot.trigger)
+        boot.entry, boot.started = boot.log.write(Message.BOOT), start
     boot.log.add(boot.entry, m.LogSource.SYSTEM, Message.BOOT_STEP.format(name=name, seconds=f"{time.perf_counter() - start:.1f}"))
 
 
-def setup_scheduler(ctx: m.AppContext, trigger: m.Trigger) -> None:
-    api.rebuild_iot_schedule(trigger)
+def setup_scheduler(ctx: m.AppContext) -> None:
+    api.rebuild_iot_schedule()
     for job_id, func, crontab, name, queue in (
         ("iot-cron", inbound.rebuild_iot_cron, "10 0 * * *", "Iot Cron", m.Queue.ADHOC),
         ("presence-cron", inbound.check_presence_cron, "5 * * * *", "Presence Cron", m.Queue.PRESENCE),
@@ -127,14 +128,15 @@ def setup_scheduler(ctx: m.AppContext, trigger: m.Trigger) -> None:
 
 def _start_services(ctx: m.AppContext, boot: Boot) -> None:
     step = partial(_step, boot)
+    ActiveTrigger.set(boot.trigger)
     with step("scheduler setup"):
-        setup_scheduler(ctx, boot.trigger)
+        setup_scheduler(ctx)
     for hook in config.registry.setup_hooks:
         with step(f"{hook.__module__} setup"):
             hook(ctx)
     with step("mqtt start"):
         config.providers.broker.register(config.providers.adapter)
-        broker.add_status_listener(api.log_external)
+        api.add_listener(api.log_external)
         config.providers.broker.start(inbound.on_message)
     with step("ble setup"):
         net.presence.start(config.tags, config.settings.tz, inbound.on_heard)
@@ -145,9 +147,11 @@ def _start_services(ctx: m.AppContext, boot: Boot) -> None:
     with step("scheduler resume"):
         ctx.scheduler.resume()
     with step("presence check"):
-        api.schedule_presence_check(m.Cron("presence", log_source=m.LogSource.SYSTEM))
+        ActiveTrigger.set(m.Cron("presence", log_source=m.LogSource.SYSTEM))
+        api.schedule_presence_check()
     with step("tag key check"):
-        api.schedule_tag_key_refresh(m.Cron("findhub", log_source=m.LogSource.SYSTEM))
+        ActiveTrigger.set(m.Cron("findhub", log_source=m.LogSource.SYSTEM))
+        api.schedule_tag_key_refresh()
     assert boot.entry is not None and boot.started is not None
     boot.log.add(boot.entry, m.LogSource.SYSTEM, Message.BOOT_TOTAL.format(seconds=f"{time.perf_counter() - boot.started:.1f}"))
     print(f"{api.local_now().isoformat()}: ORC Started", file=sys.stderr, flush=True)
@@ -162,7 +166,7 @@ def _build_app(boot: Boot) -> OrcFlask:
         api.load_durations()
 
     settings = config.settings
-    scheduler = Scheduler(settings.jobs_db, settings.tz, on_run=inbound.on_run)
+    scheduler = Scheduler(settings.jobs_db, settings.tz)
     ctx = m.AppContext(scheduler, api.runtime(), log=boot.log)
     api.set_ctx(ctx)
     return _build_flask(ctx)

@@ -221,7 +221,7 @@ def _job(id, run_at, *, disable=False):
 
 @pytest.fixture
 def scheduler(tmp_path):
-    return Scheduler(str(tmp_path / "jobs.sqlite"), timezone.utc, on_run=lambda payload, *, ctx: None)
+    return Scheduler(str(tmp_path / "jobs.sqlite"), timezone.utc)
 
 
 def _queue(scheduler, *jobs):

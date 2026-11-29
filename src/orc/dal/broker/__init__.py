@@ -11,6 +11,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from orc import model as m
+from orc.log import ActiveTrigger
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import Adapter
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 adapters: list["Adapter"] = []
-status_listeners: list[m.Listener] = []  # run on the broker's thread; keep them fast and don't block
+status_listeners: list[Callable[[m.Status], None]] = []  # run on the broker's thread; keep them fast and don't block
 
 
 def register(adapter: "Adapter", publish: Callable[[m.Message], None]) -> None:
@@ -29,7 +30,7 @@ def register(adapter: "Adapter", publish: Callable[[m.Message], None]) -> None:
     adapter.attach(publish)
 
 
-def add_status_listener(fn: m.Listener) -> None:
+def add_status_listener(fn: Callable[[m.Status], None]) -> None:
     status_listeners.append(fn)
 
 
@@ -44,7 +45,7 @@ def adapter_for(device: m.DeviceEnum) -> "Adapter":
     return adapter
 
 
-def receive(topic: str, payload: bytes, trigger: m.Broker) -> None:
+def receive(topic: str, payload: bytes) -> None:
     namespace = topic.split("/", 1)[0]
     adapter = next((c for c in adapters if namespace in c.namespaces), None)
     if adapter is None:
@@ -54,8 +55,10 @@ def receive(topic: str, payload: bytes, trigger: m.Broker) -> None:
     except Exception:
         _log.exception("mqtt: message handling failed for %s", topic)
         return
+    trigger = m.Broker(topic, origin="mqtt", log_source=m.LogSource.EXTERNAL)
     for status in statuses:
-        _fire(status_listeners, topic, status, replace(trigger, name=status.device.id, origin=status.device.source))
+        ActiveTrigger.set(replace(trigger, name=status.device.id, origin=status.device.source))
+        _fire(status_listeners, topic, status)
 
 
 # The adapter always sees a dict: the parsed object, or {} for an empty payload (the
@@ -69,7 +72,7 @@ def parse(payload: bytes) -> dict[str, Any]:
     return doc if isinstance(doc, dict) else {}
 
 
-def _fire(listeners: Sequence[m.Listener], topic: str, *args: Any) -> None:
+def _fire(listeners: Sequence[Callable[..., None]], topic: str, *args: Any) -> None:
     for listener in list(listeners):
         try:
             listener(*args)

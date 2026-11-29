@@ -8,6 +8,7 @@ from orc_engine import model as em
 
 import orc_extras.lg_ac as lg_ac
 from orc import model as m
+from orc.log import ActiveTrigger
 from orc_extras.lg_ac import api
 from orc_extras.lg_ac.dal.mqtt.thinq import SOURCE
 from orc_extras.lg_ac.model import LogSource
@@ -37,7 +38,8 @@ def route_certificate() -> Response:
 def device_certificate(device_id: str) -> Response:
     body = request.get_json(force=True)
     signed = api.sign_device_csr(body["csr"].encode(), device_id)
-    app.orc.log.write(f"AC {device_id[:8]}: paired", m.Broker(name=device_id, origin=SOURCE, log_source=LogSource.LG_AC))
+    ActiveTrigger.set(m.Broker(name=device_id, origin=SOURCE, log_source=LogSource.LG_AC))
+    app.orc.log.write(f"AC {device_id[:8]}: paired")
     return jsonify(api.cert_response(signed))
 
 
@@ -80,7 +82,7 @@ def command() -> Response:
         )
         if asked.fan_mode is None or asked.temperature is None:
             return jsonify({"error": "a setpoint needs fan_mode and temperature"})
-    trigger = m.Manual("lg_ac", log_source=LogSource.LG_AC)
-    app.orc.log.write(f"AC {device_id[:8]}: {asked}", trigger)
-    app.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True, trigger=trigger)
+    ActiveTrigger.set(m.Manual("lg_ac", log_source=LogSource.LG_AC))
+    app.orc.log.write(f"AC {device_id[:8]}: {asked}")
+    app.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
     return jsonify({"status": "sent", "device": device_id, "command": str(asked)})

@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor as Pool
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from datetime import time as dt_time
-from functools import cache, lru_cache, partial
+from functools import cache, lru_cache
 from importlib import resources  # nosemgrep: python37-compatibility-importlib2
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
@@ -26,10 +26,11 @@ from orc import config, plugins
 from orc import model as m
 from orc.collections import of_type
 from orc.dal import broker, net, push, sqlite
+from orc.dal.scheduler import Carried
 from orc.dal.sqlite import durations as _durations
 from orc.dal.sqlite import init_db, load_durations, update_avg  # noqa: F401
 from orc.kernel.declarations import Declarations
-from orc.log import Message
+from orc.log import ActiveTrigger, Message
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import Adapter
@@ -119,12 +120,11 @@ def push_public_key() -> str:
     return config.providers.push.public_key()
 
 
-def subscribe_push(subscription: m.PushSubscription, trigger: m.Trigger, *, greet: bool = False) -> None:
+def subscribe_push(subscription: m.PushSubscription, *, greet: bool = False) -> None:
     sqlite.insert_push_subscription(subscription)
     if greet:
         notify(
             Message.PUSH_GREETING,
-            trigger,
             m.Notification(("greeting",)),
             (subscription,),
         )
@@ -136,12 +136,12 @@ def unsubscribe_push(endpoint: str) -> None:
 
 def notify(
     action: str,
-    trigger: m.Trigger,
     notification: m.Notification,
     subscriptions: tuple[m.PushSubscription, ...] | None = None,
 ) -> None:
+    trigger = ActiveTrigger.get()
     title = Message.PUSH_TITLE.format(source=trigger.log_source.capitalize(), date=f"{local_now():%m/%d}")
-    _schedule_push(title, action.replace("`", ""), notification, trigger, subscriptions)
+    _schedule_push(title, action.replace("`", ""), notification, subscriptions)
 
 
 def add_listener(fn: m.Listener) -> None:
@@ -152,8 +152,8 @@ def register_adapter(adapter: "Adapter") -> None:
     config.providers.broker.register(adapter)
 
 
-def receive_mqtt(topic: str, payload: bytes, trigger: m.Broker) -> None:
-    broker.receive(topic, payload, trigger)
+def receive_mqtt(topic: str, payload: bytes) -> None:
+    broker.receive(topic, payload)
 
 
 def device_states() -> list[m.DeviceState]:
@@ -272,29 +272,29 @@ def declare_core(declarations: Declarations) -> None:
 
 def run_action(
     id: str,
-    trigger: m.Trigger,
     *,
     device: str | None = None,
     skip_delay: bool = False,
 ) -> bool:
+    trigger = ActiveTrigger.get()
     ctx = context()
     if id == ORC_SYSTEM_SNAPSHOT:
-        action = _RunAction(lambda: restore_scene(ORC_SYSTEM_SNAPSHOT, config.default_config.commands, trigger), Message.SNAPSHOT_RESTORE)
+        action = _RunAction(lambda: restore_scene(ORC_SYSTEM_SNAPSHOT, config.default_config.commands), Message.SNAPSHOT_RESTORE)
     elif (plugin := config.plugin(id)) is not None:
-        action = _RunAction(lambda: plugins.execute_plugin(ctx, plugin, device, trigger=trigger), plugin.name, plugin.delay)
+        action = _RunAction(lambda: plugins.execute_plugin(ctx, plugin, device), plugin.name, plugin.delay)
     elif id in config.schedule_routines:
         rule = config.schedule_routines[id]
-        action = _RunAction(lambda: run_schedule_routine(rule, trigger, {person.name for person in config.people}, force=True), rule.name)
+        action = _RunAction(lambda: run_schedule_routine(m.IotJob(rule, id), ctx=ctx, force=True), rule.name)
     elif id in config.ad_hoc_routines:
         routine = config.ad_hoc_routines[id]
         if isinstance(trigger, m.Button) and routine.snapshot and not ctx.engine.snapshot_active(ORC_SYSTEM_SNAPSHOT):
             end = local_now() + routine.snapshot
             commands = _pause_not_stop(routine.commands)
-            action = _RunAction(lambda: override_scene(ORC_SYSTEM_SNAPSHOT, commands, end, routine.name, trigger), routine.name)
+            action = _RunAction(lambda: override_scene(ORC_SYSTEM_SNAPSHOT, commands, end, routine.name), routine.name)
         else:
             base = config.reset_config.commands if routine.reset else ()
             commands = (*base, *routine.commands)
-            action = _RunAction(lambda: dispatch(commands, force=True, trigger=trigger), routine.name, routine.delay)
+            action = _RunAction(lambda: dispatch(commands, force=True), routine.name, routine.delay)
     else:
         return False
 
@@ -302,7 +302,7 @@ def run_action(
     with _record_duration(id):
         if action.delay and not skip_delay:
             when = local_now() + action.delay
-            queued = ctx.log.write(Message.TASK_QUEUED.format(id=action.name, when=when), trigger)
+            queued = ctx.log.write(Message.TASK_QUEUED.format(id=action.name, when=when))
 
             def run() -> None:
                 started = ctx.log.add(queued, trigger.log_source, display)
@@ -313,7 +313,7 @@ def run_action(
 
             ctx.scheduler.once(run, when, id=id, name=action.name, queue=m.Queue.ADHOC)
         else:
-            entry = ctx.log.write(display, trigger)
+            entry = ctx.log.write(display)
             if id != ORC_SYSTEM_SNAPSHOT:
                 ctx.log.last_action = entry.action
             with ctx.log.opened(entry):
@@ -321,7 +321,7 @@ def run_action(
     return True
 
 
-def run_room(id: str, state: str | None, trigger: m.Trigger) -> None:
+def run_room(id: str, state: str | None) -> None:
     room = config.rooms[id]
     if state == m.ON:
         commands = room.commands
@@ -332,10 +332,10 @@ def run_room(id: str, state: str | None, trigger: m.Trigger) -> None:
         commands = (*squish(others, state_override=m.OFF), *room.commands)
     else:
         raise ValueError(f"Unknown room state: {state}")
-    entry = context().log.write(Message.ROOM_SET.format(id=id, state=state), trigger)
+    entry = context().log.write(Message.ROOM_SET.format(id=id, state=state))
     context().log.last_action = entry.action
     with _record_duration(id), context().log.opened(entry):
-        dispatch(commands, force=True, trigger=trigger)
+        dispatch(commands, force=True)
 
 
 def _pause_not_stop(commands: m.Commands) -> m.Commands:
@@ -351,24 +351,25 @@ def snapshot_counts(commands: m.Commands) -> tuple[int, int]:
     return lights, sounds
 
 
-def override_scene(key: str, commands: m.Commands, end: datetime, label: str, trigger: m.Trigger) -> None:
+def override_scene(key: str, commands: m.Commands, end: datetime, label: str) -> None:
     if not context().engine.snapshot_active(key):
         captured = capture_lights() + capture_sounds()
         context().engine.save_snapshot(key, m.SnapShot(captured, end, label))
         lights, sounds = snapshot_counts(captured)
-        context().log.write(Message.SNAPSHOT_TAKEN.format(name=label, end=end, lights=lights, sounds=sounds), trigger)
-    dispatch(commands, force=True, trigger=trigger)
+        context().log.write(Message.SNAPSHOT_TAKEN.format(name=label, end=end, lights=lights, sounds=sounds))
+    dispatch(commands, force=True)
 
 
-def restore_scene(key: str, commands: m.Commands, trigger: m.Trigger) -> None:
+def restore_scene(key: str, commands: m.Commands) -> None:
     snapshot = context().engine.pop_snapshot(key)
     if snapshot:
         commands = snapshot.routine
-        context().log.write(Message.SNAPSHOT_RESTORED.format(name=snapshot.label), trigger)
-    dispatch(commands, force=True, trigger=trigger)
+        context().log.write(Message.SNAPSHOT_RESTORED.format(name=snapshot.label))
+    dispatch(commands, force=True)
 
 
-def dispatch(commands: m.Commands, force: bool = False, *, trigger: m.Trigger) -> None:
+def dispatch(commands: m.Commands, force: bool = False) -> None:
+    trigger = ActiveTrigger.get()
     commands = squish(commands)
     survived = set(commands) if force else set(context().engine.apply_override(commands))
 
@@ -377,9 +378,9 @@ def dispatch(commands: m.Commands, force: bool = False, *, trigger: m.Trigger) -
     for command in commands:
         w = command.subject.one()
         if command not in survived:
-            context().log.write(Message.RULE_SUPPRESSED.format(kinds=f"`{w.kind}`"), trigger)
+            context().log.write(Message.RULE_SUPPRESSED.format(kinds=f"`{w.kind}`"))
         elif w in config.virtual_devices:
-            context().log.write(Message.VIRTUAL_DEVICE_SKIPPED.format(device=w.name), trigger)
+            context().log.write(Message.VIRTUAL_DEVICE_SKIPPED.format(device=w.name))
         elif (dispatch_handler := config.registry.dispatch_handlers.get(w.kind)) is None:
             raise LookupError(f"no dispatch handler for `{w.kind}`")
         else:
@@ -387,11 +388,15 @@ def dispatch(commands: m.Commands, force: bool = False, *, trigger: m.Trigger) -
                 command = replace(command, value=ac_command(w, command.value))
             todo.append((dispatch_handler, w, command))
 
+    def run(job: _Job) -> None:
+        ActiveTrigger.set(trigger)
+        _dispatch_one(job, stream=stream)
+
     with Pool(max_workers=max(1, len(todo))) as ex:
-        list(ex.map(partial(_dispatch_one, stream=stream, trigger=trigger), todo))
+        list(ex.map(run, todo))
 
 
-def alert(severity: m.Alarm, *, text: str | None = None, path: str | None = None, trigger: m.Trigger) -> None:
+def alert(severity: m.Alarm, *, text: str | None = None, path: str | None = None) -> None:
     if (text is None) == (path is None):
         raise ValueError("alert() requires exactly one of text or path")
     device = _alarm_device(severity)
@@ -399,17 +404,17 @@ def alert(severity: m.Alarm, *, text: str | None = None, path: str | None = None
         raise ValueError(f"{device!r}: alert() takes a local file path, which only USB devices can play")
 
     if severity is m.Alarm.EMERGENCY:
-        dispatch(config.routines[config.settings.emergency_routine].commands, force=True, trigger=trigger)
+        dispatch(config.routines[config.settings.emergency_routine].commands, force=True)
         if text is not None:
             video_url = m.AlertVideo(str((URL(config.settings.base_url) / "api/alert.mp4").with_query(text=text)))
-            dispatch((em.Command(m.Devices(config.devices.Chromecast), video_url),), force=True, trigger=trigger)
+            dispatch((em.Command(m.Devices(config.devices.Chromecast), video_url),), force=True)
             if not isinstance(device, config.devices.Chromecast):
-                dispatch((em.Command(m.Devices(device), m.Speak(text)),), force=True, trigger=trigger)
+                dispatch((em.Command(m.Devices(device), m.Speak(text)),), force=True)
     elif text is not None:
-        dispatch((em.Command(m.Devices(device), m.Speak(text)),), force=True, trigger=trigger)
+        dispatch((em.Command(m.Devices(device), m.Speak(text)),), force=True)
     else:
         assert path is not None
-        dispatch((em.Command(m.Devices(device), path),), force=True, trigger=trigger)
+        dispatch((em.Command(m.Devices(device), path),), force=True)
 
 
 def fetch_retry_stats() -> tuple[m.RetryStats, ...]:
@@ -437,8 +442,8 @@ def active_theme_override(today: date) -> m.ThemeOverride | None:
     return cur if cur and cur.start <= today <= cur.end else None
 
 
-def calculate_theme(today: date, trigger: m.Trigger) -> str:
-    return _scheduled_theme(today, trigger).name
+def calculate_theme(today: date) -> str:
+    return _scheduled_theme(today).name
 
 
 def set_theme_override(name: str, start: date, end: date) -> None:
@@ -449,24 +454,24 @@ def present_names() -> set[str]:
     return net.presence.present(_presence_cutoff())
 
 
-def mark_present(names: Iterable[str], when: datetime, trigger: m.Trigger, forced: bool = False) -> None:
+def mark_present(names: Iterable[str], when: datetime, forced: bool = False) -> None:
     net.presence.mark(names, when)
-    _report_presence(trigger, forced)
+    _report_presence(forced)
 
 
-def set_present(names: Iterable[str], trigger: m.Trigger, forced: bool = False) -> set[str]:
+def set_present(names: Iterable[str], forced: bool = False) -> set[str]:
     present = net.presence.set_present(names, local_now(), _presence_cutoff())
-    _report_presence(trigger, forced)
+    _report_presence(forced)
     return present
 
 
-def expire_presence(names: list[str], trigger: m.Trigger, force: bool = False) -> None:
+def expire_presence(names: list[str], force: bool = False) -> None:
     net.presence.forget(names, before=None if force else local_now())
-    _report_presence(trigger, force)
+    _report_presence(force)
 
 
-def delete_all_presence(trigger: m.Trigger) -> None:
-    expire_presence(list(net.presence.seen()), trigger)
+def delete_all_presence() -> None:
+    expire_presence(list(net.presence.seen()))
 
 
 def pause_presence() -> None:
@@ -474,23 +479,25 @@ def pause_presence() -> None:
     context().scheduler.pause_queue(m.Queue.PRESENCE)
 
 
-def resume_presence(trigger: m.Trigger) -> None:
+def resume_presence() -> None:
     net.presence.resume()
-    _report_presence(trigger)
+    _report_presence()
     context().scheduler.release_queue(m.Queue.PRESENCE)
 
 
-def schedule_presence_check(trigger: m.Trigger) -> None:
+def schedule_presence_check() -> None:
+    trigger = ActiveTrigger.get()
     if config.people:
         context().scheduler.now(_check_presence_job, trigger, name="Presence Boot Check", queue=m.Queue.PRESENCE)
 
 
-def schedule_tag_key_refresh(trigger: m.Trigger) -> None:
+def schedule_tag_key_refresh() -> None:
+    trigger = ActiveTrigger.get()
     if config.tags:
         context().scheduler.now(_refresh_tag_keys_job, trigger, name="Find Hub Boot Check", queue=m.Queue.PRESENCE)
 
 
-def refresh_tag_keys(trigger: m.Trigger) -> None:
+def refresh_tag_keys() -> None:
     provider = config.providers.findhub
     assert provider is not None
     known = {row.person: row.key for row in sqlite.fetch_tags()}
@@ -501,41 +508,41 @@ def refresh_tag_keys(trigger: m.Trigger) -> None:
             if not stored or stored.eik != key.eik:
                 sqlite.upsert_tag_key(tag.person, key)
                 net.presence.set_key(tag.person, key)
-                context().log.write(Message.TAG_KEY_UPDATED.format(name=tag.person, key=_key_summary(key)), trigger)
+                context().log.write(Message.TAG_KEY_UPDATED.format(name=tag.person, key=_key_summary(key)))
         except Exception as exc:
-            context().log.write(Message.TAG_KEY_FAILED.format(name=tag.person, exc=exc), trigger)
+            context().log.write(Message.TAG_KEY_FAILED.format(name=tag.person, exc=exc))
 
 
-def apply_theme_change(name: str, start: date | None, end: date | None, trigger: m.Trigger) -> None:
+def apply_theme_change(name: str, start: date | None, end: date | None) -> None:
     if not name:
-        context().log.write(Message.THEME_OVERRIDE_CLEARED, trigger)
+        context().log.write(Message.THEME_OVERRIDE_CLEARED)
         clear_theme_override()
     else:
         assert start is not None and end is not None  # a named theme override always carries a start/end window
         set_theme_override(name, start, end)
-        context().log.write(Message.THEME_OVERRIDE_SET.format(name=name, start=start, end=end), trigger)
-    rebuild_jobs(trigger)
+        context().log.write(Message.THEME_OVERRIDE_SET.format(name=name, start=start, end=end))
+    rebuild_jobs()
 
 
-def check_presence(trigger: m.Trigger, *, probe: bool = False) -> set[str]:
+def check_presence(probe: bool = False) -> set[str]:
     present = present_names()
     tagged = net.presence.tagged
     if not config.people and not tagged:
         return present
     stale = set(net.presence.seen()) - present
     net.presence.probe(tagged - present if probe else stale & tagged)
-    _report_presence(trigger)
-    return _scan_lan(trigger)
+    _report_presence()
+    return _scan_lan()
 
 
-def rescan_presence(trigger: m.Trigger) -> set[str]:
+def rescan_presence() -> set[str]:
     stale = [name for name in net.presence.seen() if name not in net.presence.tagged]
     net.presence.forget(stale, before=local_now())
-    _report_presence(trigger, forced=True)
-    return _scan_lan(trigger, forced=True)
+    _report_presence(forced=True)
+    return _scan_lan(forced=True)
 
 
-def get_schedule(trigger: m.Trigger) -> list[tuple[datetime, m.ThemeEntry]]:
+def get_schedule() -> list[tuple[datetime, m.ThemeEntry]]:
     result: list[tuple[datetime, m.ThemeEntry]] = []
     for x in range(2):
         now = local_now() + timedelta(days=x)
@@ -544,14 +551,13 @@ def get_schedule(trigger: m.Trigger) -> list[tuple[datetime, m.ThemeEntry]]:
         local_midnight = datetime(today.year, today.month, today.day, tzinfo=config.settings.tz)
         sunrise, sunset = _sun_times(local_midnight, config.settings.lat, config.settings.long, config.settings.sunset_lead_hours)
 
-        for entry in _scheduled_theme(today, trigger).entries:
+        for entry in _scheduled_theme(today).entries:
             result.append((_entry_time(entry.when, sunrise, sunset, now), entry))
     return result
 
 
 def squish(
     commands: Iterable[m.DeviceCommand],
-    trigger: m.Trigger | None = None,
     *,
     state_override: Any = None,
 ) -> m.Commands:
@@ -564,17 +570,17 @@ def squish(
     flattened: list[m.DeviceCommand] = []
     for what, items in grouped.items():
         squished = _squish(items)
-        if trigger is not None and {c.value for c in items} - {c.value for c in squished}:
+        if {c.value for c in items} - {c.value for c in squished}:
             states = ", ".join(str(c.value) for c in items)
-            context().log.write(Message.CONFLICTING_ARMS.format(device=what.name, states=states), trigger)
+            context().log.write(Message.CONFLICTING_ARMS.format(device=what.name, states=states))
         flattened.extend(squished)
 
     flattened.sort(key=_op_cmp)
     return tuple(flattened)
 
 
-def rebuild_jobs(trigger: m.Trigger) -> None:
-    rebuild_iot_schedule(trigger)
+def rebuild_jobs() -> None:
+    rebuild_iot_schedule()
 
 
 def has_presence(rule: m.Routine) -> bool:
@@ -617,31 +623,31 @@ def runtime() -> engine.Runtime[m.Devices]:
     return engine.Runtime(config.settings.tz, override_key=ORC_SYSTEM_SNAPSHOT, same=m.fuzzy_eq)
 
 
-def rebuild_iot_schedule(trigger: m.Trigger) -> None:
+def rebuild_iot_schedule() -> None:
     ctx = context()
     now = local_now()
     jobs = [
         Job(
             aware(run_at),
             None,
-            ctx.scheduler.on_run,
+            Carried(run_schedule_routine, m.Scheduled(entry.routine_id, log_source=m.LogSource.ROUTINE)),
             m.IotJob(entry.routine, entry.routine_id),
             id=f"iot-{entry.routine_id}-{run_at:%Y-%m-%dT%H:%M}",
             name=entry.routine.name,
         )
-        for run_at, entry in get_schedule(trigger)
+        for run_at, entry in get_schedule()
         if now <= run_at
     ]
     ctx.scheduler.sync(jobs, m.Queue.IOT)
 
 
-def replay_day(now: datetime, trigger: m.Trigger) -> None:
-    jobs = sorted(get_schedule(trigger), key=lambda x: x[0])
+def replay_day(now: datetime) -> None:
+    jobs = sorted(get_schedule(), key=lambda x: x[0])
     present = present_names()
     matched = [
         c for when, e in jobs if when <= now and m.SKIP_REPLAY_TAG not in e.routine.tags for c in _matching_items(e.routine, now, present)
     ]
-    dispatch(tuple(matched), force=True, trigger=trigger)
+    dispatch(tuple(matched), force=True)
 
 
 class _RunAction(NamedTuple):
@@ -657,14 +663,14 @@ def _record_duration(name: str) -> Iterator[None]:
     update_avg(name, time.perf_counter() - start)
 
 
-def _dispatch_one(job: _Job, *, stream: dict[Any, tuple[str, str]], trigger: m.Trigger) -> None:
+def _dispatch_one(job: _Job, *, stream: dict[Any, tuple[str, str]]) -> None:
     handler, w, command = job
     try:
         handler(context(), w, command, stream)
     except Exception as exc:
         msg = Message.DISPATCH_FAILED.format(device=w.name, exc=exc)
-        context().log.write(msg, trigger)
-        notify(msg, trigger, m.Notification(("dispatch",)))
+        context().log.write(msg)
+        notify(msg, m.Notification(("dispatch",)))
         try:
             config.providers.audio.speak(config.settings.attention_device, m.Speak(msg))
         except Exception:
@@ -692,22 +698,23 @@ def _squish(items: list[m.DeviceCommand]) -> tuple[m.DeviceCommand, ...]:
     return (match, last) if match else (last,)
 
 
-def _base_theme(today: date, trigger: m.Trigger) -> str:
+def _base_theme(today: date) -> str:
     if today.weekday() in (5, 6):
         return m.THEME_DAY_OFF
     try:
         holiday = config.providers.holiday.market_holiday(today)
     except (OSError, RuntimeError, ValueError, KeyError) as exc:  # request failures, the feed's error payload, malformed json or entries
-        context().log.write(Message.HOLIDAY_CHECK_FAILED.format(day=today, exc=exc), replace(trigger, log_source=m.LogSource.SYSTEM))
+        ActiveTrigger.update(log_source=m.LogSource.SYSTEM)
+        context().log.write(Message.HOLIDAY_CHECK_FAILED.format(day=today, exc=exc))
         return m.THEME_WORK_DAY
     return m.THEME_DAY_OFF if holiday else m.THEME_WORK_DAY
 
 
-def _scheduled_theme(today: date, trigger: m.Trigger) -> m.Theme:
+def _scheduled_theme(today: date) -> m.Theme:
     if override := active_theme_override(today):
         theme = config.themes.get(override.name)
     else:
-        theme = config.themes.get(today.strftime("%A").lower()) or config.themes.get(_base_theme(today, trigger))
+        theme = config.themes.get(today.strftime("%A").lower()) or config.themes.get(_base_theme(today))
     assert theme is not None
     return theme
 
@@ -742,7 +749,9 @@ def _sun_times(midnight: datetime, lat: float, long: float, sunset_lead_hours: i
     return sunrise, sunset
 
 
-def run_schedule_routine(rule: m.Routine, trigger: m.Trigger, pnames: set[str], force: bool = False) -> None:
+def run_schedule_routine(payload: m.IotJob, *, ctx: m.AppContext, force: bool = False) -> None:
+    rule = payload.rule
+    pnames = {person.name for person in config.people} if force else present_names()
     now = local_now()
     if not (matched := _matching_items(rule, now, pnames)):
         if not pnames:
@@ -750,11 +759,11 @@ def run_schedule_routine(rule: m.Routine, trigger: m.Trigger, pnames: set[str], 
         else:
             unmet = sorted({str(step.command.tag) for step in rule.steps if isinstance(step.command.tag, m.Present | m.Weather)})
             detail = ", ".join(unmet) if unmet else "no conditions met"
-        context().log.write(Message.RULE_SKIPPED.format(detail=detail), trigger)
+        context().log.write(Message.RULE_SKIPPED.format(detail=detail))
         return
     elif weather_triggers := {str(c.tag) for c in matched if isinstance(c.tag, m.Weather)}:
-        context().log.write(Message.RULE_WEATHER.format(triggers=", ".join(sorted(weather_triggers))), trigger)
-    dispatch(squish(matched, trigger), force=force, trigger=trigger)
+        context().log.write(Message.RULE_WEATHER.format(triggers=", ".join(sorted(weather_triggers))))
+    dispatch(squish(matched), force=force)
 
 
 def _presence(rule: m.Routine) -> m.Routine:
@@ -820,9 +829,8 @@ def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], s
     config.providers.broker.command(w, command.value)
 
 
-def _schedule_push(
-    title: str, body: str, notification: m.Notification, trigger: m.Trigger, subscriptions: tuple[m.PushSubscription, ...] | None
-) -> None:
+def _schedule_push(title: str, body: str, notification: m.Notification, subscriptions: tuple[m.PushSubscription, ...] | None) -> None:
+    trigger = ActiveTrigger.get()
     context().scheduler.now(_push_job, (title, body, notification, trigger, subscriptions), name="Push")
 
 
@@ -834,19 +842,19 @@ def _push_job(payload: tuple[str, str, m.Notification, m.Trigger, tuple[m.PushSu
         except push.Gone:
             sqlite.delete_push_subscription(subscription.endpoint)
         except Exception as exc:
-            context().log.write(
-                Message.PUSH_FAILED.format(endpoint=subscription.endpoint[-8:], exc=exc), replace(trigger, log_source=m.LogSource.SYSTEM)
-            )
+            ActiveTrigger.update(log_source=m.LogSource.SYSTEM)
+            context().log.write(Message.PUSH_FAILED.format(endpoint=subscription.endpoint[-8:], exc=exc))
 
 
-def log_external(status: m.Status, trigger: m.Trigger) -> None:
+def log_external(status: m.Status) -> None:
     if status.source is m.Source.EXTERNAL:
         line = Message.EXTERNAL_CHANGE.format(device=status.device.name, attribute=status.attribute, old=status.old, new=status.new)
-        external = replace(trigger, name="external")
+        external = replace(ActiveTrigger.get(), name="external")
+        ActiveTrigger.set(external)
         log = context().log
         if row := log.recent_row(external.name):
-            log.attach(row, external)
-        log.write(line, external)
+            log.attach(row)
+        log.write(line)
 
 
 def _alarm_device(severity: m.Alarm) -> m.DeviceEnum:
@@ -864,24 +872,25 @@ def _alarm_device(severity: m.Alarm) -> m.DeviceEnum:
 
 
 def _check_presence_job(payload: m.Trigger, *, ctx: m.AppContext) -> set[str]:
-    return check_presence(payload)
+    ActiveTrigger.set(payload)
+    return check_presence()
 
 
-def _scan_lan(trigger: m.Trigger, forced: bool = False) -> set[str]:
+def _scan_lan(forced: bool = False) -> set[str]:
     found, errors = net.scan_presence(config.people)
     for name, exc in errors:
         msg = Message.PRESENCE_SCAN_FAILED.format(name=name, exc=exc)
-        context().log.write(msg, trigger, notification=m.Notification(("presence",), "/presence/"))
-        alert(m.Alarm.ATTENTION, text=msg, trigger=trigger)
-    return set_present(found, trigger, forced)
+        context().log.write(msg, notification=m.Notification(("presence",), "/presence/"))
+        alert(m.Alarm.ATTENTION, text=msg)
+    return set_present(found, forced)
 
 
-def _report_presence(trigger: m.Trigger, forced: bool = False) -> None:
+def _report_presence(forced: bool = False) -> None:
     detected, lost = net.presence.report(_presence_cutoff(), forced)
     if detected:
-        context().log.write(Message.PRESENCE_DETECTED.format(name=", ".join(detected)), trigger)
+        context().log.write(Message.PRESENCE_DETECTED.format(name=", ".join(detected)))
     if lost:
-        context().log.write(Message.PRESENCE_LOST.format(name=", ".join(lost)), trigger)
+        context().log.write(Message.PRESENCE_LOST.format(name=", ".join(lost)))
 
 
 def _presence_cutoff() -> datetime:
@@ -894,7 +903,8 @@ def _key_summary(key: m.BleKey) -> str:
 
 
 def _refresh_tag_keys_job(payload: m.Trigger, *, ctx: m.AppContext) -> None:
-    refresh_tag_keys(payload)
+    ActiveTrigger.set(payload)
+    refresh_tag_keys()
 
 
 def refresh_retry_stats() -> None:

@@ -1,6 +1,5 @@
 from datetime import UTC, timedelta
 from types import SimpleNamespace
-from unittest.mock import ANY
 
 import pytest
 from command_cfg import ConfigError
@@ -14,6 +13,7 @@ import orc
 from orc import api
 from orc import model as m
 from orc.dal.mqtt import hubitat
+from orc.log import ActiveTrigger
 from orc.model import DeviceEnum
 from tests.conftest import NOW, plugin_config
 
@@ -49,7 +49,7 @@ DEVICE_ENUMS = {"Light": Light, "AC": Ac, "Chromecast": Chromecast, "Sensor": Se
 def ctx(ctx, frozen_clock):
     ctx.engine = engine.Runtime(UTC)
     ctx.api.reader.return_value = _world_read(ctx)
-    ctx.api.squish.side_effect = lambda commands, trigger: api.squish(commands)
+    ctx.api.squish.side_effect = lambda commands: api.squish(commands)
     ctx.api.capture_acs.return_value = (m.AcStatus(Ac.living, m.AcState(power=m.OFF)),)
     ctx.config.registry = orc.config.registry
     ctx.api.dewpoint.side_effect = api.dewpoint
@@ -70,7 +70,8 @@ def _edge(status):
 
 
 def deliver(ctx, status, trigger=None):
-    plugins._on_event(ctx, ctx.sources, status, trigger or _edge(status))
+    ActiveTrigger.set(trigger or _edge(status))
+    plugins._on_event(ctx, ctx.sources, status)
     queued = [c for c in ctx.scheduler.now.call_args_list if c.args[0] is plugins._run_event]
     ctx.scheduler.now.reset_mock()
     for call in queued:
@@ -111,16 +112,16 @@ def pending_jobs(ctx, react_rules, device_report):
 
 def test_an_event_is_handed_to_the_scheduler_instead_of_evaluated_on_the_mqtt_thread(ctx, react_rules):
     status = m.Status(m.Device("1", "lamp", "hubitat"), "switch", m.OFF, m.ON, hubitat.HubitatSource.HUBITAT)
-    plugins._on_event(ctx, ctx.sources, status, EVENT)
+    ActiveTrigger.set(EVENT)
+    plugins._on_event(ctx, ctx.sources, status)
     ctx.api.dispatch.assert_not_called()
     call = ctx.scheduler.now.call_args
-    assert (call.args, call.kwargs) == ((plugins._run_event, (ctx.sources, status, EVENT)), {"name": "React"})
+    assert (call.args, call.kwargs) == ((plugins._run_event, (ctx.sources, status)), {"name": "React"})
 
 
 def test_an_event_from_a_device_no_rule_watches_queues_nothing(ctx, react_rules):
-    plugins._on_event(
-        ctx, ctx.sources, m.Status(m.Device("999", "other", "hubitat"), "switch", m.OFF, m.ON, hubitat.HubitatSource.HUBITAT), EVENT
-    )
+    ActiveTrigger.set(EVENT)
+    plugins._on_event(ctx, ctx.sources, m.Status(m.Device("999", "other", "hubitat"), "switch", m.OFF, m.ON, hubitat.HubitatSource.HUBITAT))
     ctx.scheduler.now.assert_not_called()
 
 
@@ -167,7 +168,7 @@ def test_switch_on_schedules_reaction(ctx, react_rules, device_report):
     call = ctx.scheduler.once.call_args
     assert call.args[0] is plugins._run_react
     assert call.kwargs["id"].startswith("react-")
-    assert call.args[2] == (ANY, m.Device("1", "lamp", "hubitat"), EVENT)
+    assert call.args[2][1] == m.Device("1", "lamp", "hubitat")
 
 
 def test_first_report_after_boot_is_not_a_transition(ctx, ruleset, device_report):
@@ -190,13 +191,15 @@ def test_switch_off_cancels_pending_jobs(ctx, pending_jobs, device_report):
 
 
 def test_sleeping_rule_schedules_only_a_recheck(ctx, react_rules, device_report):
-    plugins.sleep(ctx, "Lights off", TRIGGER)
+    ActiveTrigger.set(TRIGGER)
+    plugins.sleep(ctx, "Lights off")
     device_report("1", {"switch": m.ON}, m.OFF)
     assert {call.args[0] for call in ctx.scheduler.once.call_args_list} == {plugins._recheck}
 
 
 def test_sleep_cancels_a_pending_job(ctx, pending_jobs):
-    plugins.sleep(ctx, "Lights off", TRIGGER)
+    ActiveTrigger.set(TRIGGER)
+    plugins.sleep(ctx, "Lights off")
     ctx.scheduler.cancel.assert_any_call(pending_jobs, m.Queue.ADHOC)
 
 
@@ -208,12 +211,18 @@ def test_run_react_dispatches_the_action(ctx, ruleset, dispatches, deferred_run,
     assert dispatches() == [(Light.lamp, m.OFF)]
 
 
+def _triggers_at_write(ctx):
+    seen = []
+    ctx.log.write.side_effect = lambda *args, **kwargs: seen.append(ActiveTrigger.get())
+    return seen
+
+
 def test_consecutive_fires_log_the_same_trigger_id(ctx, ruleset, device_report):
     ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF), {"1": Light.lamp})
+    logged = _triggers_at_write(ctx)
     device_report("1", {"switch": m.ON}, m.OFF, EVENT)
     ctx.frozen.move_to(NOW + timedelta(seconds=model.COOLDOWN.total_seconds() + 1))
     device_report("1", {"switch": m.ON}, m.OFF, EVENT)
-    logged = [call.args[1] for call in ctx.log.write.call_args_list]
     assert logged == [EVENT, EVENT]
     assert {t.log_source for t in logged} == {model.Log.REACT}
 
@@ -226,9 +235,9 @@ def test_a_different_device_logs_a_different_trigger_id(ctx, ruleset, device_rep
         ],
         {"1": Light.lamp, "2": Light.desk},
     )
+    logged = _triggers_at_write(ctx)
     device_report("1", {"switch": m.ON}, m.OFF)
     device_report("2", {"switch": m.ON}, m.OFF)
-    logged = [call.args[1] for call in ctx.log.write.call_args_list]
     assert [t.name for t in logged] == ["1", "2"]
     assert logged[0] != logged[1]
 
@@ -518,10 +527,11 @@ def test_disabled_rule_expires_after_its_pause(react_rules):
 
 def test_wake_clears_a_sleeping_rule(ctx, react_rules):
     state = ctx.plugin_state[react]
-    until = plugins.sleep(ctx, "Lights off", TRIGGER)
+    ActiveTrigger.set(TRIGGER)
+    until = plugins.sleep(ctx, "Lights off")
     assert until == NOW + timedelta(minutes=10)
     assert plugins.disabled_until(state, "Lights off", NOW) == until
-    plugins.wake(ctx, "Lights off", TRIGGER)
+    plugins.wake(ctx, "Lights off")
     assert not plugins.is_disabled(state, react_rules[0], NOW)
     assert plugins.disabled_until(state, "Lights off", NOW) is None
 
