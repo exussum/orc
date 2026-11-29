@@ -1,7 +1,7 @@
 import dataclasses
 import json
 import threading
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -222,7 +222,7 @@ def _job(id, run_at, *, disable=False):
 
 @pytest.fixture
 def scheduler(tmp_path):
-    return Scheduler(str(tmp_path / "jobs.sqlite"), timezone.utc)
+    return Scheduler(str(tmp_path / "jobs.sqlite"), UTC)
 
 
 def _queue(scheduler, *jobs):
@@ -290,7 +290,7 @@ def test_new_key_clears_clock_row():
 
 class TestPresence:
     EIK = bytes.fromhex("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
-    NOW = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)
+    NOW = datetime(2026, 9, 22, 12, 0, tzinfo=UTC)
     ANCHOR = int(NOW.timestamp()) - 5000
     KEY = BleKey(EIK, ANCHOR)
 
@@ -468,18 +468,18 @@ class TestKeepass:
 
 def test_forecast_refetched_once_per_hour():
     open_meteo._forecast.cache_clear()
-    asked = datetime(2026, 11, 26, 15, 30, tzinfo=timezone.utc)
+    asked = datetime(2026, 11, 26, 15, 30, tzinfo=UTC)
     payload = {"hourly": {"weather_code": [0] * 24, "temperature_2m": [50.0 + h for h in range(24)]}}
     with patch.object(open_meteo.requests, "get") as get:
         get.return_value.json.return_value = payload
-        with time_machine.travel(datetime(2026, 11, 25, 9, 5, tzinfo=timezone.utc), tick=False):
+        with time_machine.travel(datetime(2026, 11, 25, 9, 5, tzinfo=UTC), tick=False):
             assert open_meteo.fetch_temperature(asked, 1.0, 2.0) == 65.0
             assert open_meteo.fetch_weather(asked, 1.0, 2.0) == {m.WeatherCondition.SUNNY}
             assert get.call_count == 1
-        with time_machine.travel(datetime(2026, 11, 25, 9, 55, tzinfo=timezone.utc), tick=False):
+        with time_machine.travel(datetime(2026, 11, 25, 9, 55, tzinfo=UTC), tick=False):
             open_meteo.fetch_temperature(asked, 1.0, 2.0)
             assert get.call_count == 1
-        with time_machine.travel(datetime(2026, 11, 25, 10, 5, tzinfo=timezone.utc), tick=False):
+        with time_machine.travel(datetime(2026, 11, 25, 10, 5, tzinfo=UTC), tick=False):
             open_meteo.fetch_temperature(asked, 1.0, 2.0)
             assert get.call_count == 2
     open_meteo._forecast.cache_clear()

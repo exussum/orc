@@ -57,5 +57,5 @@ class ExampleJob:
     when: datetime
 
     @classmethod
-    def from_submission(cls, sub: Submission) -> "ExampleJob":
+    def from_submission(cls, sub: Submission) -> ExampleJob:
         raise NotImplementedError

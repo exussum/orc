@@ -3,7 +3,7 @@ import datetime
 import functools
 import hashlib
 from collections.abc import Callable
-from typing import Any
+from typing import Any, override
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -34,6 +34,7 @@ def fetch_secrets() -> m.Secrets:
 
 
 class _StubSecrets(dict[str, str]):
+    @override
     def __getitem__(self, key: str) -> str:
         if key.endswith("_CERT"):
             return _cert_pair(key.removesuffix("_CERT"))[0]

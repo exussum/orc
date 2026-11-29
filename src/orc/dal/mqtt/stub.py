@@ -1,7 +1,7 @@
 import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 import orc
 from orc import model as m
@@ -53,6 +53,7 @@ class _EveryLight(dict[str, Any]):
     def __bool__(self) -> bool:
         return True
 
+    @override
     def get(self, key: str, default: Any = None) -> tuple[str, frozenset[m.Capability]]:
         return key, _DIMMABLE
 

@@ -26,11 +26,11 @@ _MQTT_PORT = 1883
 _client: mqtt.Client | None = None  # the standing client, retained for publishing commands
 
 
-def register(adapter: "Adapter") -> None:
+def register(adapter: Adapter) -> None:
     broker.register(adapter, partial(_publish, adapter))
 
 
-def start(on_message: "OnMessage") -> None:
+def start(on_message: OnMessage) -> None:
     global _client
     if any(adapter.namespaces for adapter in broker.adapters):
         _client = _new_client(orc.config.secrets, partial(_on_connect, broker.adapters), partial(_on_message, on_message), 3.0)
@@ -55,7 +55,7 @@ def command(device: m.DeviceEnum, value: Any) -> None:
         _publish(adapter, message)
 
 
-def discover(adapter: "Adapter", secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
+def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
     if not adapter.namespaces:
         return adapter.discover(())
     messages: list[m.Message] = []
@@ -70,7 +70,7 @@ def discover(adapter: "Adapter", secrets: m.Secrets, timeout: float = 3.0) -> di
     return adapter.discover(messages)
 
 
-def _publish(adapter: "Adapter", message: m.Message) -> None:
+def _publish(adapter: Adapter, message: m.Message) -> None:
     assert _client is not None
     if message.topic.split("/", 1)[0] not in adapter.namespaces:
         raise ValueError(f"mqtt: {type(adapter).__name__} may not publish on {message.topic}")
@@ -101,7 +101,7 @@ def _new_client(secrets: m.Secrets, on_connect: Callable[..., None], on_message:
     return client
 
 
-def _on_connect(adapters: Sequence["Adapter"], client: mqtt.Client, userdata: Any, flags: Any, rc: Any, *args: Any) -> None:
+def _on_connect(adapters: Sequence[Adapter], client: mqtt.Client, userdata: Any, flags: Any, rc: Any, *args: Any) -> None:
     if rc != 0:
         raise ConnectionRefusedError(f"mqtt: connect refused: {rc}")
     # Subscribe after CONNACK: paho drops (does not queue) subscriptions made earlier.
@@ -122,5 +122,5 @@ def _wait_settled(count: Callable[[], int], timeout: float) -> bool:
     return False
 
 
-def _on_message(on_message: "OnMessage", client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
+def _on_message(on_message: OnMessage, client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
     on_message(msg.topic, msg.payload)

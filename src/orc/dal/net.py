@@ -60,7 +60,7 @@ class Presence:
         self._report_lock = threading.Lock()
         self._on_heard: OnHeard = lambda person, when: None
 
-    def start(self, tags: Iterable[m.BleTag], tz: tzinfo, on_heard: "OnHeard") -> None:
+    def start(self, tags: Iterable[m.BleTag], tz: tzinfo, on_heard: OnHeard) -> None:
         self._on_heard = on_heard
         rows = sqlite.fetch_tags()
         for row in rows:

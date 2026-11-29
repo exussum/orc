@@ -54,7 +54,7 @@ def fetch_leak_states(access_token: str, device_ids: Sequence[str], timeout: int
     return states
 
 
-def connect(access_token: str, on_connection: ConnectionCallback, on_report: ReportCallback, timeout: int) -> "_PahoSession":
+def connect(access_token: str, on_connection: ConnectionCallback, on_report: ReportCallback, timeout: int) -> _PahoSession:
     home_id = _api_post(access_token, {"method": "Home.getGeneralInfo"}, timeout)["id"]
 
     def _on_connect(client: mqtt.Client, userdata: Any, flags: Any, rc: Any, *args: Any) -> None:

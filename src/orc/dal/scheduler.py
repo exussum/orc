@@ -8,7 +8,7 @@ import threading
 import uuid
 from collections.abc import Callable, Iterable
 from datetime import datetime, tzinfo
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 import orc_queue as oq
 from orc_queue import (
@@ -48,11 +48,13 @@ class Carried:
         finally:
             ActiveTrigger.clear()
 
+    @override
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Carried):
             return NotImplemented
         return self.fn == other.fn and self.trigger == other.trigger
 
+    @override
     def __hash__(self) -> int:
         return hash((self.fn, self.trigger))
 
@@ -72,7 +74,7 @@ class Scheduler:
         self._queues: dict[m.QueueName, JobQueue[Any]] = {}
         self._lane_queues: dict[m.Lane, list[JobQueue[Any]]] = {lane: [] for lane in m.Lane}
         self._services: list[Service] = []
-        self._listeners: list[tuple[oq.Event, "OnQueueEvent"]] = []
+        self._listeners: list[tuple[oq.Event, OnQueueEvent]] = []
         self._thread = threading.Thread(target=self._run, name="orc-queue", daemon=True)
         self.queue(m.Queue.ADHOC, lane=m.Lane.DEVICES)
         self.queue(m.Queue.IOT, lane=m.Lane.DEVICES, persist=True)
@@ -174,5 +176,5 @@ class Scheduler:
     def queues(self) -> dict[m.QueueName, JobQueue[Any]]:
         return dict(self._queues)
 
-    def add_listener(self, event: oq.Event, fn: "OnQueueEvent") -> None:
+    def add_listener(self, event: oq.Event, fn: OnQueueEvent) -> None:
         self._listeners.append((event, fn))

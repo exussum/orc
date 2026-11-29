@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -16,7 +16,7 @@ from orc_extras.travel.dal.flight import stub as flight_stub
 from orc.kernel.declarations import Declarations
 from tests.conftest import plugin_config
 
-ARRIVE = datetime(2026, 1, 1, 12, tzinfo=timezone.utc)
+ARRIVE = datetime(2026, 1, 1, 12, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -128,11 +128,11 @@ def test_from_submission_needs_dest_or_flight():
 
 
 def test_arrival_flight_uses_backend(flight_travel_job):
-    assert plugins._arrival(_runtime([]), flight_travel_job, timezone.utc) == m.Arrival(ARRIVE, "JFK", "1")
+    assert plugins._arrival(_runtime([]), flight_travel_job, UTC) == m.Arrival(ARRIVE, "JFK", "1")
 
 
 def test_evaluate_dest_scheds(ctx, home_travel_job):
-    arrival, sched = plugins.evaluate(_with_runtime(ctx, _runtime([])), home_travel_job, timezone.utc, ARRIVE - timedelta(hours=1))
+    arrival, sched = plugins.evaluate(_with_runtime(ctx, _runtime([])), home_travel_job, UTC, ARRIVE - timedelta(hours=1))
     assert arrival == m.Arrival(ARRIVE, "Home", None)
     assert sched.leave_at == ARRIVE - timedelta(minutes=30)
 
@@ -141,18 +141,18 @@ def test_evaluate_dest_failure_bubbles_reason(ctx):
     _with_runtime(ctx, _runtime([])._replace(drive=SimpleNamespace(drive_minutes=_boom("route unavailable"))))
     job = m.TravelJob("Nowhere", "Nowhere", ARRIVE, set())
     with pytest.raises(ValueError, match="route unavailable"):
-        plugins.evaluate(ctx, job, timezone.utc, ARRIVE - timedelta(hours=1))
+        plugins.evaluate(ctx, job, UTC, ARRIVE - timedelta(hours=1))
 
 
 def test_evaluate_flight_same_day_checks_aviation(ctx, flight_travel_job):
     _with_runtime(ctx, _runtime([])._replace(flight=SimpleNamespace(arrival=_boom("no such flight"))))
     with pytest.raises(ValueError, match="no such flight"):
-        plugins.evaluate(ctx, flight_travel_job, timezone.utc, ARRIVE)
+        plugins.evaluate(ctx, flight_travel_job, UTC, ARRIVE)
 
 
 def test_evaluate_flight_future_date_skips_check(ctx, flight_travel_job):
     _with_runtime(ctx, _runtime([])._replace(flight=SimpleNamespace(arrival=_boom("should not be called"))))
-    arrival, sched = plugins.evaluate(ctx, flight_travel_job, timezone.utc, ARRIVE - timedelta(days=5))
+    arrival, sched = plugins.evaluate(ctx, flight_travel_job, UTC, ARRIVE - timedelta(days=5))
     assert arrival is None
     assert sched.leave_at is None
 
@@ -183,7 +183,7 @@ def test_next_run_leave_includes_buffer(home_travel_job):
 
 def test_next_run_waits_midnight_if_no_arrival(home_travel_job):
     sched = plugins.next_run(_runtime([]), home_travel_job, ARRIVE - timedelta(days=1), None)
-    assert sched == m.Schedule(None, datetime(2026, 1, 1, tzinfo=timezone.utc))
+    assert sched == m.Schedule(None, datetime(2026, 1, 1, tzinfo=UTC))
 
 
 def test_next_run_steps_to_2h_before_leave(home_travel_job):
@@ -204,7 +204,7 @@ def test_flight_lookup_asks_local_date():
     rt = _runtime([])._replace(
         flight=SimpleNamespace(arrival=lambda key, iata, when, airport, timeout: asked.append(when) or (when, "JFK", None))
     )
-    job = m.TravelJob("AA1", "", datetime(2026, 1, 2, 1, tzinfo=timezone.utc), set(), iata="AA1", airport="JFK")
+    job = m.TravelJob("AA1", "", datetime(2026, 1, 2, 1, tzinfo=UTC), set(), iata="AA1", airport="JFK")
     plugins._arrival(rt, job, ZoneInfo("America/New_York"))
     assert asked[0].date().isoformat() == "2026-01-01"
 
@@ -215,7 +215,7 @@ def test_run_job_keeps_trip_on_lookup_failure(ctx, flight_travel_job):
 
     rt = _runtime([])._replace(flight=SimpleNamespace(arrival=failing))
     _with_runtime(ctx, rt)
-    ctx.config.settings.tz = timezone.utc
+    ctx.config.settings.tz = UTC
     now = ARRIVE - timedelta(hours=3)
     ctx.api.local_now.return_value = now
     plugins.run_job(flight_travel_job, ctx=ctx)
@@ -229,7 +229,7 @@ def test_run_job_syncs_arrive_to_verified_time(ctx, monkeypatch, flight_travel_j
     rt = _runtime([])._replace(flight=SimpleNamespace(arrival=lambda *a, **k: (verified, "JFK", None)))
     monkeypatch.setattr(plugins, "_reschedule", lambda *a, **k: None)
     _with_runtime(ctx, rt)
-    ctx.config.settings.tz = timezone.utc
+    ctx.config.settings.tz = UTC
     ctx.api.local_now.return_value = ARRIVE - timedelta(hours=3)
     plugins.run_job(flight_travel_job, ctx=ctx)
     assert flight_travel_job.arrive == verified

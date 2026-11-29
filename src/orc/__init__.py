@@ -58,7 +58,7 @@ class Config:
         self.rooms = parsed.room
 
     @property
-    def devices(self) -> "m.DeviceNamespace":
+    def devices(self) -> m.DeviceNamespace:
         return self.registry.devices
 
     def plugin(self, id: str) -> m.CallablePlugin | None:

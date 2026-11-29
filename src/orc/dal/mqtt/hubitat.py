@@ -59,12 +59,13 @@ def decode(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
         return ()  # location/variables topics
     hub_id = parts[1]
     kind = parts[4] if len(parts) > 4 else None
-    if kind is None:
-        return _document(topic, doc)
-    elif kind == "button" and doc:  # the empty clearing publish follows each event
-        return _button(topic, doc)
-    elif kind == "commands":
-        _echo(topic)
+    match kind:
+        case None:
+            return _document(topic, doc)
+        case "button" if doc:  # the empty clearing publish follows each event
+            return _button(topic, doc)
+        case "commands":
+            _echo(topic)
     return ()
 
 

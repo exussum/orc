@@ -14,7 +14,7 @@ def fetch_leak_states(access_token: str, device_ids: Sequence[str], timeout: int
     return {device_id: {"online": True, "state": {"state": "normal", "battery": 4}} for device_id in device_ids}
 
 
-def connect(access_token: str, on_connection: ConnectionCallback, on_report: ReportCallback, timeout: int) -> "_Session":
+def connect(access_token: str, on_connection: ConnectionCallback, on_report: ReportCallback, timeout: int) -> _Session:
     ActiveTrigger.set(m.Broker("connection", origin="yolink", log_source=m.LogSource.PLUGIN))
     on_connection(True)
     return _Session()

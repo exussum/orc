@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar, NamedTuple, override
 
 from orc_engine import model as em
 
@@ -43,6 +43,7 @@ class Transition(em.Condition):
     subject: MqttDeviceSubject
     to: em.Value
 
+    @override
     def holds(self, world: em.World) -> bool:
         change = world.changed(self.subject)
         if change is None:
@@ -78,6 +79,7 @@ class AcIs(em.Condition):
     subject: AcSubject
     state: m.AcState
 
+    @override
     def holds(self, world: em.World) -> bool:
         return m.fuzzy_eq(self.state, world.read(self.subject))
 
@@ -95,6 +97,7 @@ class Range(em.Condition):
     high: float
     edge: bool = False
 
+    @override
     def holds(self, world: em.World) -> bool:
         if not self.edge:
             return self._inside(world.read(self.subject))
@@ -137,6 +140,7 @@ class _HysteresisEdge(em.Condition):
             raise ValueError(f"{type(self).__name__}: high and low are both {self.high}; they need a dead band between them")
         self.high, self.low = max(self.high, self.low), min(self.high, self.low)
 
+    @override
     def holds(self, world: em.World) -> bool:
         value = _number(world.read(self.subject))
         if value is None:
@@ -165,5 +169,6 @@ class CrossedDown(_HysteresisEdge):
 class Present(em.Condition):
     names: tuple[str, ...]
 
+    @override
     def holds(self, world: em.World) -> bool:
         return any(world.read(m.PersonSubject(name)) for name in self.names)

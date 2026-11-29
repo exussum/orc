@@ -4,7 +4,7 @@ from orc_engine import cast
 
 import example
 from example.model import ExampleJob, Plan, Runtime
-from orc.model import AppContext, DeviceStatus, Scheduler
+from orc.model import AppContext, DeviceStatus, Scheduler, YouTubeCache
 
 
 def runtime(ctx: AppContext) -> Runtime:
@@ -41,5 +41,5 @@ def run_job(job: ExampleJob, *, ctx: AppContext) -> None:
     pass
 
 
-def _dispatch(ctx: AppContext, w: Any, command: Any, stream: dict[Any, tuple[str, str]]) -> None:
+def _dispatch(ctx: AppContext, w: Any, command: Any, youtube: YouTubeCache) -> None:
     pass

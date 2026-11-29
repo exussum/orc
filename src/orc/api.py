@@ -148,7 +148,7 @@ def add_listener(fn: m.Listener) -> None:
     broker.add_status_listener(fn)
 
 
-def register_adapter(adapter: "Adapter") -> None:
+def register_adapter(adapter: Adapter) -> None:
     config.providers.broker.register(adapter)
 
 
@@ -323,15 +323,16 @@ def run_action(
 
 def run_room(id: str, state: str | None) -> None:
     room = config.rooms[id]
-    if state == m.ON:
-        commands = room.commands
-    elif state == m.OFF:
-        commands = squish(room.commands, state_override=m.OFF)
-    elif state == m.FOLLOW:
-        others = (c for group in config.rooms.values() for c in group.commands)
-        commands = (*squish(others, state_override=m.OFF), *room.commands)
-    else:
-        raise ValueError(f"Unknown room state: {state}")
+    match state:
+        case m.ON:
+            commands = room.commands
+        case m.OFF:
+            commands = squish(room.commands, state_override=m.OFF)
+        case m.FOLLOW:
+            others = (c for group in config.rooms.values() for c in group.commands)
+            commands = (*squish(others, state_override=m.OFF), *room.commands)
+        case _:
+            raise ValueError(f"Unknown room state: {state}")
     entry = context().log.write(Message.ROOM_SET.format(id=id, state=state))
     context().log.last_action = entry.action
     with _record_duration(id), context().log.opened(entry):
@@ -373,7 +374,7 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
     commands = squish(commands)
     survived = set(commands) if force else set(context().engine.apply_override(commands))
 
-    stream: dict[Any, tuple[str, str]] = {}
+    youtube: m.YouTubeCache = {}
     todo: list[_Job] = []
     for command in commands:
         w = command.subject.one()
@@ -390,7 +391,7 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
 
     def run(job: _Job) -> None:
         ActiveTrigger.set(trigger)
-        _dispatch_one(job, stream=stream)
+        _dispatch_one(job, youtube=youtube)
 
     with Pool(max_workers=max(1, len(todo))) as ex:
         list(ex.map(run, todo))
@@ -661,10 +662,10 @@ def _record_duration(name: str) -> Iterator[None]:
     update_avg(name, time.perf_counter() - start)
 
 
-def _dispatch_one(job: _Job, *, stream: dict[Any, tuple[str, str]]) -> None:
+def _dispatch_one(job: _Job, *, youtube: m.YouTubeCache) -> None:
     handler, w, command = job
     try:
-        handler(context(), w, command, stream)
+        handler(context(), w, command, youtube)
     except Exception as exc:
         msg = Message.DISPATCH_FAILED.format(device=w.name, exc=exc)
         context().log.write(msg)
@@ -677,14 +678,15 @@ def _dispatch_one(job: _Job, *, stream: dict[Any, tuple[str, str]]) -> None:
 
 def _op_cmp(k: m.DeviceCommand) -> tuple[float, int]:
     class_sort = type(k.subject.one())._sort
-    if k.value == m.STOP:
-        sub_sort = _STATE_SORT_STOP
-    elif isinstance(k.value, int):
-        sub_sort = _STATE_SORT_INT
-    elif k.value == m.ON:
-        sub_sort = _STATE_SORT_ON
-    else:
-        sub_sort = _STATE_SORT_OTHER
+    match k.value:
+        case m.STOP:
+            sub_sort = _STATE_SORT_STOP
+        case int():
+            sub_sort = _STATE_SORT_INT
+        case m.ON:
+            sub_sort = _STATE_SORT_ON
+        case _:
+            sub_sort = _STATE_SORT_OTHER
     return (class_sort, sub_sort)
 
 
@@ -784,44 +786,46 @@ def _fetch_weather(now: datetime) -> frozenset[m.WeatherCondition]:
     return config.providers.weather.fetch_weather(now, config.settings.lat, config.settings.long)
 
 
-def _dispatch_light(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], stream: dict[Any, tuple[str, str]]) -> None:
+def _dispatch_light(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
     config.providers.broker.command(w, command.value)
 
 
-def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], stream: dict[Any, tuple[str, str]]) -> None:
-    if isinstance(command.value, int):
-        config.providers.chromecast.set_volume(w, command.value)
-    elif isinstance(command.value, m.Speak):
-        config.providers.chromecast.speak(w, command.value)
-    elif isinstance(command.value, m.AlertVideo):
-        config.providers.chromecast.play(w, command.value, "Alert")
-    elif isinstance(command.value, m.YouTubeId):
-        if command.value not in stream:
-            stream[command.value] = config.providers.chromecast.fetch_youtube_stream_metadata(command.value)
-        url, title = stream[command.value]
-        config.providers.chromecast.play(w, m.Stream(url), title)
-    elif command.value == m.STOP:
-        config.providers.chromecast.stop(w)
-    elif command.value == m.PAUSE:
-        config.providers.chromecast.pause(w)
-    elif command.value == m.RESUME:
-        config.providers.chromecast.resume(w)
-    else:
-        raise ValueError(f"Unsupported Chromecast state: {command.value!r}")
+def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+    match command.value:
+        case int():
+            config.providers.chromecast.set_volume(w, command.value)
+        case m.Speak():
+            config.providers.chromecast.speak(w, command.value)
+        case m.AlertVideo():
+            config.providers.chromecast.play(w, command.value, "Alert")
+        case m.YouTubeId():
+            if command.value not in youtube:
+                youtube[command.value] = config.providers.chromecast.fetch_youtube_stream_metadata(command.value)
+            url, title = youtube[command.value]
+            config.providers.chromecast.play(w, m.Stream(url), title)
+        case m.STOP:
+            config.providers.chromecast.stop(w)
+        case m.PAUSE:
+            config.providers.chromecast.pause(w)
+        case m.RESUME:
+            config.providers.chromecast.resume(w)
+        case _:
+            raise ValueError(f"Unsupported Chromecast state: {command.value!r}")
 
 
-def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], stream: dict[Any, tuple[str, str]]) -> None:
-    if isinstance(command.value, int):
-        config.providers.audio.set_volume(w, command.value)
-    elif isinstance(command.value, m.Speak):
-        config.providers.audio.speak(w, command.value)
-    elif command.value in (m.ON, m.OFF, m.STOP, m.PAUSE, m.RESUME):
-        raise ValueError(f"USB devices don't support state {command.value!r}")
-    else:
-        config.providers.audio.alert(w, command.value)
+def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+    match command.value:
+        case int():
+            config.providers.audio.set_volume(w, command.value)
+        case m.Speak():
+            config.providers.audio.speak(w, command.value)
+        case m.ON | m.OFF | m.STOP | m.PAUSE | m.RESUME:
+            raise ValueError(f"USB devices don't support state {command.value!r}")
+        case _:
+            config.providers.audio.alert(w, command.value)
 
 
-def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], stream: dict[Any, tuple[str, str]]) -> None:
+def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
     if not isinstance(command.value, m.AcState):
         raise ValueError(f"AC devices don't support state {command.value!r}")
     config.providers.broker.command(w, command.value)

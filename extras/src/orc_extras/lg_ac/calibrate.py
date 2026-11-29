@@ -8,8 +8,6 @@ plugin is running and the AC is provisioned:
     lg-ac-calibrate
 """
 
-from __future__ import annotations
-
 import json
 import threading
 import time

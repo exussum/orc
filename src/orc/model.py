@@ -8,7 +8,7 @@ from enum import Enum, EnumType, StrEnum, auto
 from operator import eq
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, NewType, Protocol, Self
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, NewType, Protocol, Self, override
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -102,7 +102,7 @@ class Notification(NamedTuple):
 
 
 class Remote(NamedTuple):
-    device: "DeviceEnum"
+    device: DeviceEnum
     button: int
     event: str
     action: str
@@ -131,9 +131,9 @@ class Settings(NamedTuple):
     long: float | None = None
     broadlink_codes: str | None = None
     mqtt_host: str | None = None
-    warning_device: "DeviceEnum | None" = None
-    attention_device: "DeviceEnum | None" = None
-    emergency_device: "DeviceEnum | None" = None
+    warning_device: DeviceEnum | None = None
+    attention_device: DeviceEnum | None = None
+    emergency_device: DeviceEnum | None = None
     tz: ZoneInfo = ZoneInfo("America/New_York")
     hubitat_url: str = "http://hubitat.example"
     http_timeout: int = 5
@@ -198,12 +198,12 @@ class LogSource(LogSourceEnum):
     EXTERNAL = "external"
 
 
-class WeatherCondition(str, Enum):
+class WeatherCondition(StrEnum):
     SUNNY = "SUNNY"
     CLOUDY = "CLOUDY"
 
 
-class Alarm(str, Enum):
+class Alarm(StrEnum):
     WARNING = "WARNING"
     ATTENTION = "ATTENTION"
     EMERGENCY = "EMERGENCY"
@@ -258,7 +258,7 @@ class Message:
     retain: bool = False
 
 
-class BatteryLevel(str, Enum):
+class BatteryLevel(StrEnum):
     CRITICAL = "CRITICAL"
     LOW = "LOW"
     MID = "MID"
@@ -291,14 +291,17 @@ class Trigger:
         if not isinstance(self.id, UUID):
             raise TypeError(f"Trigger id must be a UUID, not {type(self.id).__name__}")
 
+    @override
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Trigger):
             return NotImplemented
         return self.id == other.id
 
+    @override
     def __hash__(self) -> int:
         return hash(self.id)
 
+    @override
     def __str__(self) -> str:
         return self.name
 
@@ -307,6 +310,7 @@ class Trigger:
 class Broker(Trigger):
     origin: str = ""
 
+    @override
     def __str__(self) -> str:
         return f"{self.origin}:{self.name}"
 
@@ -405,7 +409,7 @@ class Speak(str):
     (a file path or stream URL) and an int (volume). Log messages use backticks for
     markdown emphasis in the log view; strip them here since TTS shouldn't say them."""
 
-    def __new__(cls, text: str) -> "Speak":
+    def __new__(cls, text: str) -> Self:
         return super().__new__(cls, text.replace("`", ""))
 
 
@@ -425,6 +429,10 @@ class YouTubeId(str):
     pass
 
 
+# A dispatch's YouTube lookups, id -> (stream url, title), so several Chromecasts playing one video fetch it once.
+type YouTubeCache = dict[YouTubeId, tuple[str, str]]
+
+
 class AcMode(StrEnum):
     COOL = "cool"
     FAN_ONLY = "fan_only"
@@ -442,6 +450,7 @@ class AcState:
     current_temperature: float | None = field(default=None, compare=False, kw_only=True)  # the room's; moves on its own
     temperature: float | None = None
 
+    @override
     def __str__(self) -> str:
         if self.power == OFF:
             return OFF
@@ -466,6 +475,7 @@ class LightState:
     color_temperature: int | None = None
     color_mode: ColorMode | None = None
 
+    @override
     def __str__(self) -> str:
         if self.switch == OFF:
             return OFF
@@ -570,7 +580,7 @@ class Secrets:
 class Scheduler(Protocol):
     def service(self, fn: Callable[[threading.Event], None], *, name: str) -> None: ...
     def queue(self, name: QueueName, *, lane: Lane, persist: bool = False) -> None: ...
-    def start(self, ctx: "AppContext") -> None: ...
+    def start(self, ctx: AppContext) -> None: ...
     def resume(self) -> None: ...
     def once(
         self,
@@ -595,7 +605,7 @@ class Scheduler(Protocol):
     def add_listener(self, event: Event, fn: Callable[..., None]) -> None: ...
 
 
-def _log() -> "Log":
+def _log() -> Log:
     api, log = importlib.import_module("orc.api"), importlib.import_module("orc.log")
     return log.Log(api.local_now, api.notify)
 
@@ -609,7 +619,7 @@ class AppContext:
     scheduler: Scheduler
     engine: engine.Runtime[Devices]
     plugin_state: dict[ModuleType, Any] = field(default_factory=dict)
-    log: "Log" = field(default_factory=_log)
+    log: Log = field(default_factory=_log)
     config: OrcConfig = field(default_factory=lambda: importlib.import_module("orc").config)
     api: ModuleType = field(default_factory=lambda: importlib.import_module("orc.api"))
     orc: ModuleType = field(default_factory=lambda: importlib.import_module("orc"))
@@ -646,7 +656,7 @@ class DeviceEnum(Enum, metaclass=DeviceEnumMeta):
 class Devices:
     members: tuple[DeviceEnum, ...]
 
-    def __init__(self, what: "DeviceEnum | type[DeviceEnum] | Iterable[DeviceEnum] | Devices") -> None:
+    def __init__(self, what: DeviceEnum | type[DeviceEnum] | Iterable[DeviceEnum] | Devices) -> None:
         if isinstance(what, Devices):
             members = what.members
         elif isinstance(what, Enum):
@@ -707,15 +717,18 @@ class OutsideTemperatureSubject(em.Subject):
 class Present(em.Condition):
     name: str
 
+    @override
     def holds(self, world: em.World) -> bool:
         return world.read(PersonSubject(self.name)) is True
 
+    @override
     def __str__(self) -> str:
         return self.name
 
 
 @dataclass(frozen=True)
 class Anyone(em.Condition):
+    @override
     def holds(self, world: em.World) -> bool:
         return world.read(AnyoneSubject()) is True
 
@@ -724,9 +737,11 @@ class Anyone(em.Condition):
 class Weather(em.Condition):
     condition: WeatherCondition
 
+    @override
     def holds(self, world: em.World) -> bool:
         return self.condition in cast.instance(world.read(WeatherSubject()), frozenset)
 
+    @override
     def __str__(self) -> str:
         return self.condition.value
 
@@ -784,7 +799,7 @@ class Registry:
     button_labels: dict[str, str]
     state_providers: dict[str, Callable[[], Any]]
     setup_hooks: list[Callable[[AppContext], None]]
-    blueprints: list[tuple[str, str, "Blueprint"]] = field(default_factory=list)
+    blueprints: list[tuple[str, str, Blueprint]] = field(default_factory=list)
     secrets: dict[str, Callable[[str], Any]] = field(default_factory=dict)
 
 

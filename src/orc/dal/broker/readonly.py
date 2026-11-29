@@ -20,11 +20,11 @@ REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = paho.REQUIRED_SECRETS
 print("warning: broker provider is read-only — subscribed to the real broker, every publish is dropped", file=sys.stderr)
 
 
-def register(adapter: "Adapter") -> None:
+def register(adapter: Adapter) -> None:
     broker.register(adapter, partial(_drop, adapter))
 
 
-def start(on_message: "OnMessage") -> None:
+def start(on_message: OnMessage) -> None:
     paho.start(on_message)
 
 
@@ -34,9 +34,9 @@ def command(device: m.DeviceEnum, value: Any) -> None:
         _drop(adapter, message)
 
 
-def discover(adapter: "Adapter", secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
+def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
     return paho.discover(adapter, secrets, timeout)
 
 
-def _drop(adapter: "Adapter", message: m.Message) -> None:
+def _drop(adapter: Adapter, message: m.Message) -> None:
     _log.info("mqtt read-only: dropped %s publish on %s", type(adapter).__name__, message.topic)

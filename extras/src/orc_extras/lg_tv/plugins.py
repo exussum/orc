@@ -5,7 +5,7 @@ from orc_engine import model as em
 
 import orc_extras.lg_tv
 from orc.kernel.loader import resolve_backend
-from orc.model import OFF, ON, AppContext, DeviceEnum, DeviceStatus
+from orc.model import OFF, ON, AppContext, DeviceEnum, DeviceStatus, YouTubeCache
 from orc_extras.lg_tv.dal.interfaces import WebOsBackend
 
 
@@ -42,7 +42,7 @@ def pair_tv(ctx: AppContext, device: str) -> None:
     pair(ctx, ctx.config.devices.WebOS[device].value)
 
 
-def _dispatch(ctx: AppContext, w: DeviceEnum, command: "em.Command[Any]", stream: dict[Any, tuple[str, str]]) -> None:
+def _dispatch(ctx: AppContext, w: DeviceEnum, command: em.Command[Any], youtube: YouTubeCache) -> None:
     webos_device, bl_device = ctx.config.devices.WebOS[w.name], ctx.config.devices.BroadLink[w.name]
     if command.value == OFF:
         off(ctx, webos_device)

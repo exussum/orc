@@ -75,7 +75,7 @@ class TravelJob:
     eta: datetime | None = None
 
     @classmethod
-    def from_submission(cls, sub: Submission) -> "TravelJob":
+    def from_submission(cls, sub: Submission) -> TravelJob:
         if sub.arrive is None:
             raise ValueError("arrive is required")
         if sub.flight:

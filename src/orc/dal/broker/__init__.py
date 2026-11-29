@@ -18,11 +18,11 @@ if TYPE_CHECKING:
 
 _log = logging.getLogger(__name__)
 
-adapters: list["Adapter"] = []
+adapters: list[Adapter] = []
 status_listeners: list[Callable[[m.Status], None]] = []  # run on the broker's thread; keep them fast and don't block
 
 
-def register(adapter: "Adapter", publish: Callable[[m.Message], None]) -> None:
+def register(adapter: Adapter, publish: Callable[[m.Message], None]) -> None:
     for other in adapters:
         if taken := set(other.namespaces) & set(adapter.namespaces) or set(other.device_types) & set(adapter.device_types):
             raise ValueError(f"mqtt: {', '.join(sorted(taken))} already handled by {type(other).__name__}")
@@ -38,7 +38,7 @@ def snapshot() -> list[m.DeviceState]:
     return [state for adapter in adapters for state in adapter.snapshot()]
 
 
-def adapter_for(device: m.DeviceEnum) -> "Adapter":
+def adapter_for(device: m.DeviceEnum) -> Adapter:
     adapter = next((c for c in adapters if device.kind in c.device_types), None)
     if adapter is None:
         raise LookupError(f"mqtt: no adapter speaks for `{device.kind}`")

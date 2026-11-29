@@ -17,8 +17,6 @@
 
 """ThinQ2 "clip" codec, provisioning, and cert signing."""
 
-from __future__ import annotations
-
 import datetime
 import enum
 import json
@@ -147,20 +145,21 @@ def frame_tlv(payload: bytes) -> m.DissectedPacket | None:
 def encode_command(fm: m.Fieldmap, values: dict[str, object]) -> bytes:
     fields: list[m.TLVField] = []
     for name, value in values.items():
-        if name == "power":
-            fields.append(m.TLVField.of(fm.power, 1 if value in _ON else 0))
-        elif name == "mode":
-            if value == "off":
-                fields.append(m.TLVField.of(fm.power, 0))
-            else:
-                fields.append(m.TLVField.of(fm.power, 1))
-                fields.append(m.TLVField.of(fm.mode, fm.mode_to_code[str(value)]))
-        elif name == "fan_mode":
-            fields.append(m.TLVField.of(fm.fan, fm.fan_to_code[str(value)]))
-        elif name == "temperature":
-            fields.append(m.TLVField.of(fm.target_temp, _clamp_temp(fm, value)))
-        else:
-            raise KeyError(f"unknown AC field: {name}")
+        match name:
+            case "power":
+                fields.append(m.TLVField.of(fm.power, 1 if value in _ON else 0))
+            case "mode":
+                if value == "off":
+                    fields.append(m.TLVField.of(fm.power, 0))
+                else:
+                    fields.append(m.TLVField.of(fm.power, 1))
+                    fields.append(m.TLVField.of(fm.mode, fm.mode_to_code[str(value)]))
+            case "fan_mode":
+                fields.append(m.TLVField.of(fm.fan, fm.fan_to_code[str(value)]))
+            case "temperature":
+                fields.append(m.TLVField.of(fm.target_temp, _clamp_temp(fm, value)))
+            case _:
+                raise KeyError(f"unknown AC field: {name}")
     return m.DissectedPacket(fields=fields).rebuild()
 
 

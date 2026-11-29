@@ -12,11 +12,11 @@ REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 warn_stub("broker")
 
 
-def register(adapter: "Adapter") -> None:
+def register(adapter: Adapter) -> None:
     broker.register(adapter, _drop)
 
 
-def start(on_message: "OnMessage") -> None:
+def start(on_message: OnMessage) -> None:
     for adapter in broker.adapters:
         adapter.start()
 
@@ -25,7 +25,7 @@ def command(device: m.DeviceEnum, value: Any) -> None:
     broker.adapter_for(device).encode(device, value)
 
 
-def discover(adapter: "Adapter", secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
+def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
     return adapter.discover(())
 
 
