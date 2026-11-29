@@ -12,8 +12,10 @@ def test_arrival_in_daytime_runs_day_window(house):
     house.drain_job_queue()
 
     assert house.commands() == [
-        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),
-        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the cleanup finds nobody home and applies the shutdown
+        ("BEDROOM_LAMP", "on"),
+        ("LIVING_ROOM", "on"),
+        ("BEDROOM_LAMP", "off"),  # the cleanup finds nobody home and applies the shutdown
+        ("LIVING_ROOM", "off"),
     ]
     assert house.log_rows() == [
         (
@@ -35,8 +37,8 @@ def test_arrival_at_night_runs_night_window(house):
     house.drain_job_queue()
 
     assert house.commands() == [
-        (("LIVING_ROOM", "stop"),),  # the night window only silences the Chromecast
-        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the cleanup's shutdown
+        ("BEDROOM_LAMP", "off"),  # the night window only silences the Chromecast; the cleanup's shutdown turns the lights off
+        ("LIVING_ROOM", "off"),
     ]
     assert house.log_rows() == [
         (
@@ -58,8 +60,10 @@ def test_motion_clear_runs_inside_routine(house):
     house.drain_job_queue()
 
     assert house.commands() == [
-        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the inside routine
-        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # then the cleanup's shutdown
+        ("BEDROOM_LAMP", "off"),  # the inside routine
+        ("LIVING_ROOM", "off"),
+        ("BEDROOM_LAMP", "off"),  # then the cleanup's shutdown
+        ("LIVING_ROOM", "off"),
     ]
     assert house.log_rows() == [
         (
@@ -135,10 +139,11 @@ def test_clear_during_visit_nests_under_same_row(house):
     house.drain_job_queue()
 
     assert house.commands() == [
-        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
-        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the inside routine
-        (("LIVING_ROOM_AC", AcState(power="off")),),  # the sensor's clear react
-        (("LIVING_ROOM", "stop"),),  # the cleanup finds Alice home: Silence
+        ("BEDROOM_LAMP", "on"),  # the Day window
+        ("LIVING_ROOM", "on"),
+        ("BEDROOM_LAMP", "off"),  # the inside routine
+        ("LIVING_ROOM", "off"),
+        ("LIVING_ROOM_AC", AcState(power="off")),  # the sensor's clear react
     ]
     assert house.log_rows() == [
         (
@@ -164,10 +169,7 @@ def test_ble_during_visit_counts_only_at_cleanup(house):
     house.probe_answers("Rex")  # Rex's tag answers the cleanup's probe
     house.drain_job_queue()
 
-    assert house.commands() == [
-        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
-        (("LIVING_ROOM", "stop"),),  # the cleanup's probe finds Rex: Silence
-    ]
+    assert house.commands() == [("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")]
     assert house.log_rows() == [
         (
             "entrance",
@@ -188,10 +190,7 @@ def test_visit_with_patio_door_open_skips_shutdown(house):
     house.report("ENTRANCE_SENSOR", "motion", "active")
     house.drain_job_queue()
 
-    assert house.commands() == [
-        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
-        (("LIVING_ROOM", "stop"),),  # the open door skips the shutdown: Silence
-    ]
+    assert house.commands() == [("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")]
     assert house.log_rows() == [
         (
             "entrance",
@@ -211,8 +210,10 @@ def test_visit_with_only_zach_home_resumes(house):
     house.drain_job_queue()
 
     assert house.commands() == [
-        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
-        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # Resume
+        ("BEDROOM_LAMP", "on"),  # the Day window
+        ("LIVING_ROOM", "on"),
+        ("BEDROOM_LAMP", "on"),  # Resume
+        ("LIVING_ROOM", "on"),
     ]
     assert house.log_rows() == [
         (
@@ -244,14 +245,20 @@ def test_sensor_drives_ac_react_lines_in_visit(house):
     house.run_ready_jobs()
 
     cool = AcState(power="on", mode=AcMode.COOL, fan_mode="low", temperature=75)
-    arrival_reacts = (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on"), ("LIVING_ROOM_AC", cool))
     assert house.commands() == [
-        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the Day window
-        arrival_reacts,
-        (("BEDROOM_LAMP", "off"), ("LIVING_ROOM", "off")),  # the inside routine
-        (("LIVING_ROOM_AC", AcState(power="off")),),  # the clear react
-        (("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")),  # the next arrival's Day window
-        arrival_reacts,
+        ("BEDROOM_LAMP", "on"),  # the Day window
+        ("LIVING_ROOM", "on"),
+        ("BEDROOM_LAMP", "on"),  # the arrival reacts
+        ("LIVING_ROOM", "on"),
+        ("LIVING_ROOM_AC", cool),
+        ("BEDROOM_LAMP", "off"),  # the inside routine
+        ("LIVING_ROOM", "off"),
+        ("LIVING_ROOM_AC", AcState(power="off")),  # the clear react
+        ("BEDROOM_LAMP", "on"),  # the next arrival's Day window
+        ("LIVING_ROOM", "on"),
+        ("BEDROOM_LAMP", "on"),  # its reacts
+        ("LIVING_ROOM", "on"),
+        ("LIVING_ROOM_AC", cool),
     ]
     assert house.log_rows()[0] == (
         "entrance",

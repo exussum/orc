@@ -8,11 +8,12 @@ import itertools
 import json
 import sqlite3
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 import time_machine
@@ -29,12 +30,15 @@ from orc.security import FMDN_SERVICE_UUID
 HERE = Path(__file__).parent
 # Device targets from config.orc mapped to fixed ids; a target missing here is a virtual device.
 ZIGBEE = {
-    "bedroom lamp": ("1", frozenset()),
-    "living room desk": ("2", frozenset()),
-    "entrance motion": ("16", frozenset()),
-    "patio door": ("56", frozenset()),
-    "front door": ("3", frozenset()),
-    "scene": ("40", frozenset()),
+    target: (device_id, frozenset())
+    for target, device_id in {
+        "bedroom lamp": "1",
+        "living room desk": "2",
+        "entrance motion": "16",
+        "patio door": "56",
+        "front door": "3",
+        "scene": "40",
+    }.items()
 }
 
 
@@ -60,23 +64,25 @@ def _tag_key(person: str) -> m.BleKey:
 
 
 class Recorder:
-    """Stands in for a broker adapter: turns scenario messages into statuses and sends
-    nothing. Commands are recorded where ``api.dispatch`` is called, not here, because
-    dispatch sends a call's commands on parallel threads in no fixed order."""
+    """Stands in for a broker adapter: turns scenario messages into statuses and
+    records every light command it is asked to send."""
 
     namespaces: tuple[str, ...] = ("scenario",)
     device_types: tuple[str, ...] = ("Light",)
 
     def __init__(self) -> None:
+        self.sent: list[tuple[str, Any]] = []
         self.states: dict[str, m.DeviceState] = {}
 
     def ac_handler(self, ctx: Any, device: m.DeviceEnum, command: Any, stream: Any) -> None:
-        """Stands in for the LG AC transport: sends nothing."""
+        """Stands in for the LG AC transport: records the AC command and sends nothing."""
+        self.sent.append((device.name, command.value))
 
     def snapshot(self) -> tuple[m.DeviceState, ...]:
         return tuple(self.states.values())
 
     def encode(self, device: m.DeviceEnum, command: Any) -> tuple[()]:
+        self.sent.append((device.name, command))
         return ()
 
     def decode(self, topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
@@ -90,22 +96,29 @@ class Recorder:
         return (m.Status(device, attribute, old, value, hubitat.HubitatSource.HUBITAT),)
 
 
+class Job(NamedTuple):
+    func: Any
+    payload: Any
+    when: datetime | None  # None means due now
+    trigger: Any  # the trigger active when the job was queued
+
+
 class Jobs:
     """Stands in for the Scheduler. Only ``now`` and ``once`` queue work; every other
     scheduler call is a no-op because scenarios drive the house, not the timers. Like the
     real scheduler, each job keeps the trigger that was active when it was queued."""
 
     def __init__(self) -> None:
-        self.pending: dict[str, tuple[Any, Any, datetime | None, Any]] = {}
+        self.pending: dict[str, Job] = {}
         self._ids = itertools.count(1)
 
     def now(self, func: Any, payload: Any = None, *, name: str | None = None, queue: Any = None) -> None:
-        self.pending[f"job-{next(self._ids)}"] = (func, payload, None, ActiveTrigger.get())
+        self.pending[f"job-{next(self._ids)}"] = Job(func, payload, None, ActiveTrigger.get())
 
     def once(
         self, func: Any, when: datetime, payload: Any = None, *, id: str | None = None, name: str | None = None, queue: Any = None
     ) -> None:
-        self.pending[id or f"job-{next(self._ids)}"] = (func, payload, when, ActiveTrigger.get())  # a fixed id replaces the queued job
+        self.pending[id or f"job-{next(self._ids)}"] = Job(func, payload, when, ActiveTrigger.get())  # a fixed id replaces the queued job
 
     # The rest of the Scheduler surface the app calls. Scenarios drive the house, not the timers, so these do nothing.
     def cron(self, *args: Any, **kwargs: Any) -> None: ...
@@ -132,7 +145,6 @@ class House:
         self.jobs = jobs
         self.clock = clock
         self.web = _build_flask(ctx).test_client()
-        self.dispatched: list[tuple[tuple[str, Any], ...]] = []  # one entry per api.dispatch call
         self.probed: list[list[str]] = []  # who the BLE probe was asked about
         self.ble_answering: set[str] = set()  # tagged people the BLE probe hears
         self.lan_answering: set[str] = set()  # people the LAN scan finds
@@ -144,46 +156,31 @@ class House:
         broker.receive(f"scenario/{_device_id(device)}", payload)
 
     def _run(self, key: str) -> None:
-        func, payload, _, trigger = self.jobs.pending.pop(key)
-        ActiveTrigger.set(trigger)
-        func(payload, ctx=self.ctx)
+        job = self.jobs.pending.pop(key)
+        ActiveTrigger.set(job.trigger)
+        job.func(job.payload, ctx=self.ctx)
 
-    def _run_earliest(self) -> None:
-        """Run the queued job due first. A job with no time is due now; a delayed one at its time."""
-        key = min(self.jobs.pending, key=lambda k: self.jobs.pending[k][2] or api.local_now())
-        when = self.jobs.pending[key][2]
+    def run_next_job(self) -> None:
+        """Run the queued job due first, only that one. A job with no time is due now; a delayed one at its time."""
+        key = min(self.jobs.pending, key=lambda k: self.jobs.pending[k].when or api.local_now())
+        when = self.jobs.pending[key].when
         if when is not None and when > api.local_now():
             self.clock.move_to(when)
         self._run(key)
 
-    def run_next_job(self) -> None:
-        """Run the job that is due first, only that one."""
-        self._run_earliest()
-
     def run_ready_jobs(self) -> None:
         """Run the jobs that are due now, leaving delayed ones (the cleanup) queued."""
-        while any(when is None for _, _, when, _ in self.jobs.pending.values()):
-            self._run(next(k for k, (_, _, when, _) in self.jobs.pending.items() if when is None))
+        while ready := [k for k, job in self.jobs.pending.items() if job.when is None]:
+            self._run(ready[0])
 
     def drain_job_queue(self) -> None:
         """Run queued work in time order until none is left."""
         while self.jobs.pending:
-            self._run_earliest()
+            self.run_next_job()
 
-    def commands(self) -> list[tuple[tuple[str, Any], ...]]:
-        """The commands asked for since the last call, one tuple per dispatch, each as
-        (device, value) in the order the caller passed them."""
-        sent, self.dispatched = self.dispatched, []
+    def commands(self) -> list[tuple[str, Any]]:
+        sent, self.recorder.sent = self.recorder.sent, []
         return sent
-
-    def _record_dispatch(self, dispatch: Any) -> Any:
-        def record(commands: Any, *args: Any, **kwargs: Any) -> None:
-            commands = tuple(commands)
-            if commands:  # a call with nothing to send is not worth asserting on
-                self.dispatched.append(tuple((device.name, command.value) for command in commands for device in command.subject.all()))
-            dispatch(commands, *args, **kwargs)
-
-        return record
 
     def ble_hears(self, *people: str) -> None:
         """A BLE tag broadcasts and the real listener (``Presence._seen``) takes the frame."""
@@ -278,7 +275,6 @@ def jobs_db(monkeypatch):
 @pytest.fixture
 def house(monkeypatch, jobs_db):
     saved = dict(vars(config))  # config is a process-wide singleton; put it back afterwards
-    traveller = None
     try:
         monkeypatch.setenv("ORC_CONFIG_DIR", str(HERE))
         config.load(m.Secrets(), ZIGBEE)
@@ -295,16 +291,14 @@ def house(monkeypatch, jobs_db):
         monkeypatch.setitem(config.registry.dispatch_handlers, "AC", recorder.ac_handler)
         for hook in config.registry.setup_hooks:
             hook(ctx)
-        traveller = time_machine.travel(datetime(2024, 1, 1, 17, tzinfo=UTC), tick=False)
-        clock = traveller.start()
-        house_ = House(ctx, recorder, jobs, clock)
-        monkeypatch.setattr(net.presence, "probe", house_.probe)
-        monkeypatch.setattr(net, "scan_presence", house_.lan_scan)
-        monkeypatch.setattr(api, "dispatch", house_._record_dispatch(api.dispatch))
-        yield house_
+        with time_machine.travel(datetime(2024, 1, 1, 17, tzinfo=UTC), tick=False) as clock:
+            house_ = House(ctx, recorder, jobs, clock)
+            monkeypatch.setattr(net.presence, "probe", house_.probe)
+            monkeypatch.setattr(net, "scan_presence", house_.lan_scan)
+            # dispatch sends a call's commands on a thread pool; run them in order so the recorded order is fixed
+            monkeypatch.setattr(ThreadPoolExecutor, "map", lambda self, func, items, **kwargs: map(func, items))
+            yield house_
     finally:
-        if traveller is not None:
-            traveller.stop()
         broker.adapters.clear()
         broker.status_listeners.clear()
         vars(config).clear()
