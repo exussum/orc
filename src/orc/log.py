@@ -73,7 +73,6 @@ class Log:
         self._notify = notify
         self._lock = threading.Lock()
         self._rows: deque[m.LogEntry] = deque(maxlen=self.SIZE)
-        self._open_rows: list[m.LogEntry] = []
         self.last_action: str | None = None
 
     def write(
@@ -107,13 +106,9 @@ class Log:
         with self._lock:
             return list(self._rows)
 
-    def open_row(self, row: m.LogEntry) -> None:
+    def hold(self, row: m.LogEntry) -> None:
         with self._lock:
-            self._open_rows.append(row)
-
-    def close_row(self, row: m.LogEntry) -> None:
-        with self._lock:
-            self._open_rows.remove(row)
+            row.held = True
 
     def attach(self, row: m.LogEntry, trigger: m.Trigger) -> None:
         with self._lock:
@@ -126,17 +121,19 @@ class Log:
 
     @contextlib.contextmanager
     def opened(self, row: m.LogEntry) -> Iterator[None]:
-        self.open_row(row)
+        was_held = row.held
+        self.hold(row)
         try:
             yield
         finally:
-            self.close_row(row)
+            row.held = was_held
 
     def clear(self) -> None:
         with self._lock:
             self._rows.clear()
-            self._open_rows.clear()
 
     def _row_for(self, trigger: m.Trigger, now: datetime) -> m.LogEntry | None:
-        fresh = (row for row in self._rows if now - row.touched < self.ROLLUP_WINDOW)
-        return next((row for row in (*self._open_rows, *fresh) if trigger.id in row.trigger_ids), None)
+        return next(
+            (row for row in self._rows if trigger.id in row.trigger_ids and (row.held or now - row.touched < self.ROLLUP_WINDOW)),
+            None,
+        )

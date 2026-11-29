@@ -349,6 +349,7 @@ class LogEntry:
     head: LogSubEntry
     children: list[LogSubEntry] = field(default_factory=list)
     trigger_ids: set[UUID] = field(init=False)
+    held: bool = field(default=False, compare=False)
 
     def __post_init__(self) -> None:
         self.trigger_ids = {self.trigger.id}

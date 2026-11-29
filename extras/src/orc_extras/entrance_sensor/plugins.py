@@ -36,7 +36,7 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status, trig
             ctx.log.attach(log_entry, trigger)
         else:
             log_entry = ctx.log.write(TRIGGER_MSG, replace(trigger, log_source=Log.ENTRANCE))
-            ctx.log.open_row(log_entry)
+            ctx.log.hold(log_entry)
         ctx.plugin_state[orc_extras.entrance_sensor] = Visit(
             log_entry, previous.present_before if previous else set(ctx.api.present_names())
         )
@@ -97,7 +97,7 @@ def _run_trigger_sensor_off(payload: tuple[SimpleNamespace, m.Trigger], *, ctx: 
         ctx.log.write(sensor.message.log_shutdown, trigger)
         if not visit.present_before and not present:
             ctx.log.write(sensor.message.log_nobody, trigger, notification=m.Notification(("entrance",), "/presence/"))
-    ctx.log.close_row(visit.entry)
+    visit.entry.held = False
 
 
 def _door_open(ctx: m.AppContext, sensor: SimpleNamespace) -> bool:
