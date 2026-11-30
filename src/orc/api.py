@@ -569,7 +569,7 @@ def squish(
     flattened: list[m.DeviceCommand] = []
     for what, items in grouped.items():
         squished = _squish(items)
-        if {c.value for c in items} - {c.value for c in squished}:
+        if not isinstance(ActiveTrigger.get(), m.Manual) and {c.value for c in items} - {c.value for c in squished}:
             states = ", ".join(str(c.value) for c in items)
             context().log.write(Message.CONFLICTING_ARMS.format(device=what.name, states=states))
         flattened.extend(squished)

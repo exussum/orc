@@ -1,3 +1,4 @@
+import threading
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
@@ -1036,6 +1037,29 @@ def test_squish_logs_unsaid_field_conflict():
     squished = api.squish(commands)
     assert [c.value for c in squished] == [m.LightState(switch=m.ON, level=50)]
     assert [e.action for e in api.context().log.rows()] == [api.Message.CONFLICTING_ARMS.format(device=orc.Light.a.name, states="on, 50")]
+
+
+def test_squish_conflict_worker_thread_unset():
+    commands = (
+        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.OFF)),
+        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
+    )
+    worker = threading.Thread(target=api.squish, args=(commands,))
+    worker.start()
+    worker.join()
+    [entry] = api.context().log.rows()
+    assert (entry.trigger.name, entry.trigger.log_source) == ("unset", m.LogSource.SYSTEM)
+
+
+def test_squish_conflict_no_trigger_system():
+    ActiveTrigger.clear()
+    commands = (
+        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.OFF)),
+        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
+    )
+    api.squish(commands)
+    [entry] = api.context().log.rows()
+    assert (entry.trigger.name, entry.trigger.log_source) == ("unset", m.LogSource.SYSTEM)
 
 
 class TestCancelledListener:
