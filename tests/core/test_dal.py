@@ -372,6 +372,15 @@ def scheduler(tmp_path):
     return Scheduler(str(tmp_path / "jobs.sqlite"), UTC)
 
 
+def test_once_same_id_replaces_job(scheduler):
+    soon = datetime(2030, 1, 1, 8, tzinfo=UTC)
+    later = soon + timedelta(minutes=7)
+    scheduler.once(_noop, soon, id="r", queue=m.Queue.ADHOC)
+    scheduler.once(_noop, later, id="r", queue=m.Queue.ADHOC)
+    [job] = scheduler.jobs(m.Queue.ADHOC)
+    assert job.run_at == later
+
+
 def _queue(scheduler, *jobs):
     with scheduler._lock:
         for job in jobs:

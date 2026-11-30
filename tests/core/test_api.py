@@ -681,6 +681,16 @@ class TestGetSchedule:
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
+def test_delayed_action_twice_reuses_id(ctx, config_ad_hoc):
+    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
+    with config_ad_hoc({"r": action}):
+        api.run_action("r")
+        api.run_action("r")
+    first, second = ctx.scheduler.once.call_args_list
+    assert first.kwargs["id"] == second.kwargs["id"] == "r"
+
+
+@pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
 def test_routine_listed_twice_gets_two_jobs(ctx, tmp_path):
     ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz)
     rule = _routine("r", time(8, 0))
