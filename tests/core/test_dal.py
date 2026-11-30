@@ -1,9 +1,10 @@
 import dataclasses
 import json
 import threading
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import create_autospec, patch
 
 import orc_queue as oq
 import pytest
@@ -58,22 +59,46 @@ def test_unresolvable_cast_host_reads_silent():
     ids=["one", "twenty_nine", "full"],
 )
 def test_cast_volume_rounds_level(level, volume):
-    import socket
+    with _fake_cast(level=level):
+        assert _cast_dal().fetch_state(orc.Chromecast.x).volume == volume
 
+
+@pytest.mark.parametrize("running, queries", [(False, 0), (True, 1)], ids=["idle", "media_app_running"])
+def test_cast_read_skips_idle_media_query(running, queries):
+    # update_status on a cast with no media app running launches one, and the launch chimes
+    with _fake_cast(media_app_running=running) as mc:
+        _cast_dal().fetch_state(orc.Chromecast.x)
+    assert mc.update_status.call_count == queries
+
+
+def _cast_dal():
     from orc.dal.chromecast import pychromecast
 
+    return pychromecast
+
+
+@contextmanager
+def _fake_cast(level=0.5, media_app_running=False):
+    import socket
+
+    from pychromecast.controllers.media import MediaController
+
+    mc = create_autospec(MediaController, instance=True)
+    mc.namespace = "urn:x-cast:com.google.cast.media"
+    mc.status = SimpleNamespace(player_state="IDLE")
+    mc.update_status.side_effect = lambda callback_function: callback_function(True, None)
     cast = SimpleNamespace(
         status=SimpleNamespace(volume_level=level),
-        media_controller=SimpleNamespace(namespace="urn:x-cast:com.google.cast.media"),
-        socket_client=SimpleNamespace(app_namespaces=[]),
+        media_controller=mc,
+        socket_client=SimpleNamespace(app_namespaces=[mc.namespace] if media_app_running else []),
         wait=lambda timeout: None,
         disconnect=lambda timeout: None,
     )
     with (
         patch.object(socket, "gethostbyname", return_value="10.0.0.9"),
-        patch.object(pychromecast.pychromecast, "get_chromecast_from_host", return_value=cast),
+        patch.object(_cast_dal().pychromecast, "get_chromecast_from_host", return_value=cast),
     ):
-        assert pychromecast.fetch_state(orc.Chromecast.x).volume == volume
+        yield mc
 
 
 @pytest.mark.parametrize(

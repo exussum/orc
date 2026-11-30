@@ -49,6 +49,19 @@ def test_stream_play_pause_resume_stop(device):
     assert _wait_for(device, m.Playback.STOPPED) == m.SoundState(device, None, QUIET, m.Playback.STOPPED)
 
 
+def test_idle_read_launches_no_app(device):
+    # reading an idle cast must not launch the media app: the launch chimes
+    before = _running_app(device)
+    cast.fetch_state(device)
+    time.sleep(2)
+    assert _running_app(device) == before
+
+
+def _running_app(device):
+    with cast._cast(device) as connection:
+        return connection.app_id
+
+
 def test_set_volume_reads_back(device):
     cast.set_volume(device, 3)
     assert cast.fetch_state(device) == m.SoundState(device, None, 3, m.Playback.STOPPED)
