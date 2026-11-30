@@ -39,6 +39,13 @@ repos:
         files: ^src/config\.orc$
         pass_filenames: false
 
+      - id: betterleaks-config
+        name: betterleaks config present
+        entry: bash -c 'test -f .betterleaks.toml || { echo ".betterleaks.toml is missing"; exit 1; }'
+        language: system
+        pass_filenames: false
+        always_run: true
+
       - id: uv-lock
         name: uv-lock
         entry: uv lock
