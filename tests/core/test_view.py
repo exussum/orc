@@ -39,7 +39,7 @@ def duration_lookup():
 
 @pytest.fixture
 def flask_client(ctx):
-    app = Flask(__name__, template_folder="../src/orc/templates")
+    app = Flask(__name__, template_folder="../../src/orc/templates")
     app.register_blueprint(bp)
     app.orc = ctx
     with app.test_client() as c:

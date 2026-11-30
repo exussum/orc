@@ -13,7 +13,8 @@ from orc import model as m
 from orc.kernel.declarations import Declarations
 from orc.kernel.loader import load_plugin_config
 from orc.model import DeviceEnum, Devices
-from tests.conftest import plugin_config
+
+from .conftest import plugin_config
 
 
 class Light(DeviceEnum):

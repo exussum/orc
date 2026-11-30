@@ -86,7 +86,7 @@ enable_error_code = ["explicit-override"]
 [tool.pytest.ini_options]
 minversion = "9.0"
 pythonpath = [ "src", "data/src", "extras/src" ]
-testpaths = [ "tests", "extras" ]
+testpaths = [ "tests" ]
 markers = [ "plugins(*modules): plugin packages a scenario boots" ]
 
 [tool.hatch.build.targets.wheel]

@@ -386,11 +386,11 @@ Three backends are for development against a real house:
 ### Layout
 
 - `src/`: the `orc` package and the sample `config.orc` the dev server runs against
-- `extras/`: optional `orc_extras` plugin package with its own tests
+- `extras/`: optional `orc_extras` plugin package
 - `data/`: sibling `orc_data` package (piper voice model and ephemeris)
 - `examples/`: copyable per-plugin config samples and an example plugin
 - `scripts/`: build and publish scripts
-- `tests/`: the core test suite
+- `tests/`: all test suites: `core/`, `extras/` (plugins), `scenarios/` (booted end to end), `live/` (real hardware, opt-in)
 
 ## Deploy (the author's setup)
 
@@ -421,7 +421,7 @@ carry the notice:
   and `scripts/seed_find_hub.py` imports the secrets its login writes.
 - **GoogleFindMy-HA** by BSkando, GPL-3.0,
   https://github.com/BSkando/GoogleFindMy-HA. The EID variant semantics in
-  `src/orc/security.py` and the golden vectors in `tests/test_security.py`
+  `src/orc/security.py` and the golden vectors in `tests/core/test_security.py`
   follow it. The EID scheme itself is Google's public
   [Find Hub Network accessory spec](https://developers.google.com/nearby/fast-pair/specifications/extensions/fmdn).
 - **rethink** by anszom, GPL-2.0, https://github.com/anszom/rethink. The

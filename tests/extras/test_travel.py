@@ -14,7 +14,8 @@ from orc_extras.travel.dal.drive import tomtom
 from orc_extras.travel.dal.flight import stub as flight_stub
 
 from orc.kernel.declarations import Declarations
-from tests.conftest import plugin_config
+
+from .conftest import plugin_config
 
 ARRIVE = datetime(2026, 1, 1, 12, tzinfo=UTC)
 

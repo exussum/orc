@@ -15,7 +15,8 @@ from orc import model as m
 from orc.dal.mqtt import hubitat
 from orc.log import ActiveTrigger
 from orc.model import DeviceEnum
-from tests.conftest import NOW, plugin_config
+
+from .conftest import NOW, plugin_config
 
 TRIGGER = m.Manual("react", log_source=model.Log.REACT)
 EVENT = m.Broker("1", origin="hubitat", log_source=m.LogSource.EXTERNAL)

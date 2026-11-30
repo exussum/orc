@@ -13,13 +13,12 @@ exposes one or more plain functions. orc discovers them by dotted path from
 ```
 extras/
 ├── pyproject.toml                    # package named orc_extras, depends on orc
-├── src/
-│   └── orc_extras/
-│       └── entrance_sensor/
-│           ├── __init__.py           # grammar, declare(), setup()
-│           ├── plugins.py            # everything that runs after boot
-│           └── web.py                # Flask blueprint, if any
-└── tests/
+└── src/
+    └── orc_extras/
+        └── entrance_sensor/
+            ├── __init__.py           # grammar, declare(), setup()
+            ├── plugins.py            # everything that runs after boot
+            └── web.py                # Flask blueprint, if any
 ```
 
 `pyproject.toml` is minimal — the only requirement is a dependency on `orc`:
