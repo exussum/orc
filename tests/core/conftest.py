@@ -62,19 +62,6 @@ def reset_presence():
     net.presence.start([], config.settings.tz, inbound.on_heard)
 
 
-@pytest.fixture(autouse=True)
-def reset_stubs():
-    from orc.dal import broker
-    from orc.dal.audio import stub as audio_stub
-    from orc.dal.chromecast import stub as chromecast_stub
-
-    broker.adapters.clear()
-    broker.status_listeners.clear()
-    chromecast_stub.reset()
-    audio_stub.reset()
-    yield
-
-
 @pytest.fixture(scope="session")
 def jobs_db():
     import sqlite3
