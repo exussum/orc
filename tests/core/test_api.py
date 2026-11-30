@@ -1,3 +1,4 @@
+import threading
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
@@ -804,11 +805,16 @@ class TestPresence:
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_not_called()
 
-    def test_skip_log_blames_absence(self, command_dispatch):
-        rule = self._routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
+    @pytest.mark.parametrize(
+        ("trigger", "detail"),
+        [(m.Weather(m.WeatherCondition.SUNNY), "nobody home"), (m.Present("cora"), "cora absent")],
+    )
+    def test_skip_log_blames_absence(self, command_dispatch, trigger, detail):
+        rule = self._routine("skip-r", trigger)
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_not_called()
-        assert "nobody home" in api.context().log.rows()[0].action
+        [row] = api.context().log.rows()
+        assert (row.action, [c.action for c in row.children]) == ("Running `skip-r`", [f"skipped: {detail}"])
 
     def test_iot_job_skip_log_lists_weather(self, command_dispatch):
         api.mark_present(["Alice"], api.local_now())
@@ -823,7 +829,9 @@ class TestPresence:
         ActiveTrigger.set(m.Scheduled("r", log_source=m.LogSource.ROUTINE))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once()
-        assert api.context().log.rows()[0].action == "weather: SUNNY"
+        row = api.context().log.rows()[0]
+        assert (row.action, [c.action for c in row.children]) == ("Running `sunny-r`", ["weather: SUNNY"])
+        assert api.context().log.last_action == "Running `sunny-r`"
 
     def test_same_named_routines_get_two_rows(self, ctx):
         rule = self._routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
@@ -1033,9 +1041,32 @@ def test_squish_logs_unsaid_field_conflict():
         em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
         em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON, level=50)),
     )
-    squished = api.squish(commands)
+    squished = api.squish(commands, log_conflicts=True)
     assert [c.value for c in squished] == [m.LightState(switch=m.ON, level=50)]
     assert [e.action for e in api.context().log.rows()] == [api.Message.CONFLICTING_ARMS.format(device=orc.Light.a.name, states="on, 50")]
+
+
+def test_squish_conflict_worker_thread_unset():
+    commands = (
+        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.OFF)),
+        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
+    )
+    worker = threading.Thread(target=api.squish, args=(commands,), kwargs={"log_conflicts": True})
+    worker.start()
+    worker.join()
+    [entry] = api.context().log.rows()
+    assert (entry.trigger.name, entry.trigger.log_source) == ("unset", m.LogSource.SYSTEM)
+
+
+def test_squish_conflict_no_trigger_system():
+    ActiveTrigger.clear()
+    commands = (
+        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.OFF)),
+        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
+    )
+    api.squish(commands, log_conflicts=True)
+    [entry] = api.context().log.rows()
+    assert (entry.trigger.name, entry.trigger.log_source) == ("unset", m.LogSource.SYSTEM)
 
 
 class TestCancelledListener:

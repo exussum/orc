@@ -1,0 +1,19 @@
+title = "orc"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "domain-name"
+description = "Domain names other than .test"
+regex = '''\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|io|dev|ai|us|uk|de|me|info|biz|xyz|cloud|tech|site|lan|home|internal|arpa|localdomain)\b'''
+
+[[rules.allowlists]]
+regexes = ['''^(?:meet\.google\.com|zoom\.us|api\.open-meteo\.com|api\.yosmart\.com|common\.lgthinq\.com|github\.com)$''']
+paths = [
+    '''^src/orc/static/vendor/''',
+    '''^uv\.lock$''',
+    '''(^|/)LICENSE$''',
+    '''^data/src/orc_data/''',
+    '''\.(png|wav|svg)$''',
+]

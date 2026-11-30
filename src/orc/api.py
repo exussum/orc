@@ -284,7 +284,7 @@ def run_action(
         action = _RunAction(lambda: plugins.execute_plugin(ctx, plugin, device), plugin.name, plugin.delay)
     elif id in config.schedule_routines:
         rule = config.schedule_routines[id]
-        action = _RunAction(lambda: run_schedule_routine(m.IotJob(rule, id), ctx=ctx, force=True), rule.name)
+        action = _RunAction(lambda: _run_rule(rule, {person.name for person in config.people}, force=True), rule.name)
     elif id in config.ad_hoc_routines:
         routine = config.ad_hoc_routines[id]
         if isinstance(trigger, m.Button) and routine.snapshot and not ctx.engine.snapshot_active(ORC_SYSTEM_SNAPSHOT):
@@ -558,6 +558,7 @@ def get_schedule() -> list[tuple[datetime, m.ThemeEntry]]:
 def squish(
     commands: Iterable[m.DeviceCommand],
     *,
+    log_conflicts: bool = False,
     state_override: Any = None,
 ) -> m.Commands:
     grouped: defaultdict[Any, list[m.DeviceCommand]] = defaultdict(list)
@@ -569,7 +570,7 @@ def squish(
     flattened: list[m.DeviceCommand] = []
     for what, items in grouped.items():
         squished = _squish(items)
-        if {c.value for c in items} - {c.value for c in squished}:
+        if log_conflicts and {c.value for c in items} - {c.value for c in squished}:
             states = ", ".join(str(c.value) for c in items)
             context().log.write(Message.CONFLICTING_ARMS.format(device=what.name, states=states))
         flattened.extend(squished)
@@ -749,21 +750,28 @@ def _sun_times(midnight: datetime, lat: float, long: float, sunset_lead_hours: i
     return sunrise, sunset
 
 
-def run_schedule_routine(payload: m.IotJob, *, ctx: m.AppContext, force: bool = False) -> None:
-    rule = payload.rule
-    pnames = {person.name for person in config.people} if force else present_names()
-    now = local_now()
-    if not (matched := _matching_items(rule, now, pnames)):
-        if not pnames:
+def run_schedule_routine(payload: m.IotJob, *, ctx: m.AppContext) -> None:
+    entry = ctx.log.write(f"Running `{payload.rule.name}`")
+    ctx.log.last_action = entry.action
+    with ctx.log.opened(entry):
+        _run_rule(payload.rule, present_names())
+
+
+def _run_rule(rule: m.Routine, pnames: set[str], *, force: bool = False) -> None:
+    if not (matched := _matching_items(rule, local_now(), pnames)):
+        tags = [step.command.tag for step in rule.steps if isinstance(step.command.tag, m.Present | m.Weather)]
+        people = sorted({tag.name for tag in tags if isinstance(tag, m.Present)})
+        if not pnames and not people:
             detail = "nobody home"
         else:
-            unmet = sorted({str(step.command.tag) for step in rule.steps if isinstance(step.command.tag, m.Present | m.Weather)})
-            detail = ", ".join(unmet) if unmet else "no conditions met"
+            absent = [f"{name} absent" for name in people if name not in pnames]
+            weather = sorted({str(tag) for tag in tags if isinstance(tag, m.Weather)})
+            detail = ", ".join([*absent, *weather]) or "no conditions met"
         context().log.write(Message.RULE_SKIPPED.format(detail=detail))
         return
     elif weather_triggers := {str(c.tag) for c in matched if isinstance(c.tag, m.Weather)}:
         context().log.write(Message.RULE_WEATHER.format(triggers=", ".join(sorted(weather_triggers))))
-    dispatch(squish(matched), force=force)
+    dispatch(squish(matched, log_conflicts=True), force=force)
 
 
 def _presence(rule: m.Routine) -> m.Routine:

@@ -126,7 +126,7 @@ def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status
         _log(ctx, fired[0], device)
         for watch in fired[1:]:
             ctx.log.write(_line(ctx, watch, device))
-        ctx.api.dispatch(ctx.api.squish(map(_command, fired)))
+        ctx.api.dispatch(ctx.api.squish(map(_command, fired), log_conflicts=True))
 
 
 def _recheck(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status, watch: em.Watch[m.Devices]) -> None:
