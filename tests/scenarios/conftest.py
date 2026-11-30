@@ -3,6 +3,7 @@ sensor messages through the broker's receive path, and records the light command
 that reach the adapter. Queued jobs are held until ``House.drain_job_queue()`` runs them.
 """
 
+import functools
 import hashlib
 import itertools
 import json
@@ -96,6 +97,27 @@ class Recorder:
         return (m.Status(device, attribute, old, value, hubitat.HubitatSource.HUBITAT),)
 
 
+CHROMECAST_CALLS = ("fetch_state", "speak", "pause", "play", "resume", "stop", "set_volume")
+
+
+class NetworkGuard:
+    """Records each device call made while a status is being handled on the broker's network thread.
+    Slow device work belongs on the job queue, so a call here means a listener blocks the network thread."""
+
+    def __init__(self) -> None:
+        self.active = False
+        self.calls: list[str] = []
+
+    def wrap(self, name: str, fn: Any) -> Any:
+        @functools.wraps(fn)
+        def guarded(*args: Any, **kwargs: Any) -> Any:
+            if self.active:
+                self.calls.append(name)
+            return fn(*args, **kwargs)
+
+        return guarded
+
+
 class Job(NamedTuple):
     func: Any
     payload: Any
@@ -139,11 +161,12 @@ class Jobs:
 class House:
     """The driver tests use: every action a person or the house takes, and every thing they can observe."""
 
-    def __init__(self, ctx: m.AppContext, recorder: Recorder, jobs: Jobs, clock: Any) -> None:
+    def __init__(self, ctx: m.AppContext, recorder: Recorder, jobs: Jobs, clock: Any, network: NetworkGuard) -> None:
         self.ctx = ctx
         self.recorder = recorder
         self.jobs = jobs
         self.clock = clock
+        self.network = network
         self.web = _build_flask(ctx).test_client()
         self.probed: list[list[str]] = []  # who the BLE probe was asked about
         self.ble_answering: set[str] = set()  # tagged people the BLE probe hears
@@ -153,7 +176,16 @@ class House:
     def report(self, device: str, attribute: str, value: Any) -> None:
         """Deliver a status for the configured device named ``device``, e.g. ``ENTRANCE_SENSOR``."""
         payload = json.dumps({"attribute": attribute, "value": value}).encode()
-        broker.receive(f"scenario/{_device_id(device)}", payload)
+        self.network.active = True
+        try:
+            broker.receive(f"scenario/{_device_id(device)}", payload)
+        finally:
+            self.network.active = False
+
+    @property
+    def network_thread_calls(self) -> list[str]:
+        """Device calls made while a status was handled on the network thread; a passing scenario has none."""
+        return self.network.calls
 
     def _run(self, key: str) -> None:
         job = self.jobs.pending.pop(key)
@@ -287,17 +319,24 @@ def house(monkeypatch, jobs_db):
         ctx = m.AppContext(jobs, api.runtime())
         api.set_ctx(ctx)
         recorder = Recorder()
+        network = NetworkGuard()
+        chromecast = config.providers.chromecast
+        for name in CHROMECAST_CALLS:
+            monkeypatch.setattr(chromecast, name, network.wrap(f"chromecast.{name}", vars(chromecast)[name]))
+        recorder.encode = network.wrap("encode", recorder.encode)
+        recorder.ac_handler = network.wrap("ac_handler", recorder.ac_handler)
         broker.adapters.append(recorder)
         monkeypatch.setitem(config.registry.dispatch_handlers, "AC", recorder.ac_handler)
         for hook in config.registry.setup_hooks:
             hook(ctx)
         with time_machine.travel(datetime(2024, 1, 1, 17, tzinfo=UTC), tick=False) as clock:
-            house_ = House(ctx, recorder, jobs, clock)
+            house_ = House(ctx, recorder, jobs, clock, network)
             monkeypatch.setattr(net.presence, "probe", house_.probe)
             monkeypatch.setattr(net, "scan_presence", house_.lan_scan)
             # dispatch sends a call's commands on a thread pool; run them in order so the recorded order is fixed
             monkeypatch.setattr(ThreadPoolExecutor, "map", lambda self, func, items, **kwargs: map(func, items))
             yield house_
+            assert not network.calls, f"device calls made on the network thread: {network.calls}"
     finally:
         broker.adapters.clear()
         broker.status_listeners.clear()

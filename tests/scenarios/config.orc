@@ -70,8 +70,11 @@ ad_hoc define AD_HOC_ENTRANCE_MORNING  'Entrance Morning' --section scene --no-r
 ad_hoc define AD_HOC_RESUME            Resume            --section scene --no-reset Light on
 ad_hoc define AD_HOC_RESET             Reset             --section scene --no-reset Light off
 
+remote Button.LIVING_ROOM_REMOTE 1 pushed AD_HOC_RESUME
+
 plugin 'Entrance Sensor' orc_extras.entrance_sensor
 plugin React             orc_extras.react --section system
 plugin Battery           orc.plugins.battery
+plugin Buttons           orc.plugins.buttons
 # validate() requires both themes; the day off theme is never reached by these scenarios.
 theme 'day off'  ROUTINE_RESET 23:00
