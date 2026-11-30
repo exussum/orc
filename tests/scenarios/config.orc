@@ -51,8 +51,11 @@ routine define ROUTINE_DEFAULT    Welcome
 routine append ROUTINE_DEFAULT    Light on  --trigger-person SYSTEM
 routine define ROUTINE_EMERGENCY  Emergency
 routine append ROUTINE_EMERGENCY  USB.TEST 100
+routine define ROUTINE_NIGHT      Night
+routine append ROUTINE_NIGHT      Light off --trigger-person zach
 
 theme 'work day' ROUTINE_RESET 1:00
+theme 'work day' ROUTINE_NIGHT 2:00
 
 person zach zach.example aa:bb:cc:dd:ee:01
 tag    zach 'Zach'

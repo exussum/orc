@@ -805,11 +805,16 @@ class TestPresence:
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_not_called()
 
-    def test_skip_log_blames_absence(self, command_dispatch):
-        rule = self._routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
+    @pytest.mark.parametrize(
+        ("trigger", "detail"),
+        [(m.Weather(m.WeatherCondition.SUNNY), "nobody home"), (m.Present("cora"), "cora absent")],
+    )
+    def test_skip_log_blames_absence(self, command_dispatch, trigger, detail):
+        rule = self._routine("skip-r", trigger)
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_not_called()
-        assert "nobody home" in api.context().log.rows()[0].action
+        [row] = api.context().log.rows()
+        assert (row.action, [c.action for c in row.children]) == ("Running `skip-r`", [f"skipped: {detail}"])
 
     def test_iot_job_skip_log_lists_weather(self, command_dispatch):
         api.mark_present(["Alice"], api.local_now())
@@ -824,7 +829,9 @@ class TestPresence:
         ActiveTrigger.set(m.Scheduled("r", log_source=m.LogSource.ROUTINE))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once()
-        assert api.context().log.rows()[0].action == "weather: SUNNY"
+        row = api.context().log.rows()[0]
+        assert (row.action, [c.action for c in row.children]) == ("Running `sunny-r`", ["weather: SUNNY"])
+        assert api.context().log.last_action == "Running `sunny-r`"
 
     def test_same_named_routines_get_two_rows(self, ctx):
         rule = self._routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))

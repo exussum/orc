@@ -284,7 +284,7 @@ def run_action(
         action = _RunAction(lambda: plugins.execute_plugin(ctx, plugin, device), plugin.name, plugin.delay)
     elif id in config.schedule_routines:
         rule = config.schedule_routines[id]
-        action = _RunAction(lambda: run_schedule_routine(m.IotJob(rule, id), ctx=ctx, force=True), rule.name)
+        action = _RunAction(lambda: _run_rule(rule, {person.name for person in config.people}, force=True), rule.name)
     elif id in config.ad_hoc_routines:
         routine = config.ad_hoc_routines[id]
         if isinstance(trigger, m.Button) and routine.snapshot and not ctx.engine.snapshot_active(ORC_SYSTEM_SNAPSHOT):
@@ -750,16 +750,23 @@ def _sun_times(midnight: datetime, lat: float, long: float, sunset_lead_hours: i
     return sunrise, sunset
 
 
-def run_schedule_routine(payload: m.IotJob, *, ctx: m.AppContext, force: bool = False) -> None:
-    rule = payload.rule
-    pnames = {person.name for person in config.people} if force else present_names()
-    now = local_now()
-    if not (matched := _matching_items(rule, now, pnames)):
-        if not pnames:
+def run_schedule_routine(payload: m.IotJob, *, ctx: m.AppContext) -> None:
+    entry = ctx.log.write(f"Running `{payload.rule.name}`")
+    ctx.log.last_action = entry.action
+    with ctx.log.opened(entry):
+        _run_rule(payload.rule, present_names())
+
+
+def _run_rule(rule: m.Routine, pnames: set[str], *, force: bool = False) -> None:
+    if not (matched := _matching_items(rule, local_now(), pnames)):
+        tags = [step.command.tag for step in rule.steps if isinstance(step.command.tag, m.Present | m.Weather)]
+        people = sorted({tag.name for tag in tags if isinstance(tag, m.Present)})
+        if not pnames and not people:
             detail = "nobody home"
         else:
-            unmet = sorted({str(step.command.tag) for step in rule.steps if isinstance(step.command.tag, m.Present | m.Weather)})
-            detail = ", ".join(unmet) if unmet else "no conditions met"
+            absent = [f"{name} absent" for name in people if name not in pnames]
+            weather = sorted({str(tag) for tag in tags if isinstance(tag, m.Weather)})
+            detail = ", ".join([*absent, *weather]) or "no conditions met"
         context().log.write(Message.RULE_SKIPPED.format(detail=detail))
         return
     elif weather_triggers := {str(c.tag) for c in matched if isinstance(c.tag, m.Weather)}:

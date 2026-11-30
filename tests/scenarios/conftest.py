@@ -126,12 +126,14 @@ class Job(NamedTuple):
 
 
 class Jobs:
-    """Stands in for the Scheduler. Only ``now`` and ``once`` queue work; every other
-    scheduler call is a no-op because scenarios drive the house, not the timers. Like the
-    real scheduler, each job keeps the trigger that was active when it was queued."""
+    """Stands in for the Scheduler. Only ``now`` and ``once`` queue work. ``sync`` keeps the
+    routine schedule for ``House.run_scheduled`` without queueing it; every other scheduler
+    call is a no-op because scenarios drive the house, not the timers. Like the real
+    scheduler, each job keeps the trigger that was active when it was queued."""
 
     def __init__(self) -> None:
         self.pending: dict[str, Job] = {}
+        self.synced: dict[Any, list[Any]] = {}
         self._ids = itertools.count(1)
 
     def now(self, func: Any, payload: Any = None, *, name: str | None = None, queue: Any = None) -> None:
@@ -144,7 +146,9 @@ class Jobs:
 
     # The rest of the Scheduler surface the app calls. Scenarios drive the house, not the timers, so these do nothing.
     def cron(self, *args: Any, **kwargs: Any) -> None: ...
-    def sync(self, *args: Any, **kwargs: Any) -> None: ...
+    def sync(self, jobs: Any, queue: Any = None) -> None:
+        self.synced[queue] = list(jobs)
+
     def cancel(self, *args: Any, **kwargs: Any) -> None: ...
     def jobs(self, *args: Any, **kwargs: Any) -> tuple[()]:
         return ()
@@ -206,6 +210,13 @@ class House:
         """Run the jobs that are due now, leaving delayed ones (the cleanup) queued."""
         while ready := [k for k, job in self.jobs.pending.items() if job.when is None]:
             self._run(ready[0])
+
+    def run_scheduled(self, routine_id: str) -> None:
+        """Build the routine schedule and run routine_id's next job at its time, as the scheduler would."""
+        api.rebuild_iot_schedule()
+        job = min((j for j in self.jobs.synced[m.Queue.IOT] if j.payload.routine_id == routine_id), key=lambda j: j.run_at)
+        self.clock.move_to(job.run_at)
+        job.fn(job.payload, ctx=self.ctx)
 
     def drain_job_queue(self) -> None:
         """Run queued work in time order until none is left."""
