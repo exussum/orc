@@ -188,11 +188,6 @@ class House:
         finally:
             self.network.active = False
 
-    @property
-    def network_thread_calls(self) -> list[str]:
-        """Device calls made while a status was handled on the network thread; a passing scenario has none."""
-        return self.network.calls
-
     def _run(self, key: str) -> None:
         job = self.jobs.pending.pop(key)
         ActiveTrigger.set(job.trigger)
@@ -351,7 +346,5 @@ def house(monkeypatch, jobs_db):
             yield house_
             assert not network.calls, f"device calls made on the network thread: {network.calls}"
     finally:
-        broker.adapters.clear()
-        broker.status_listeners.clear()
         vars(config).clear()
         vars(config).update(saved)
