@@ -50,7 +50,7 @@ DEVICE_ENUMS = {"Light": Light, "AC": Ac, "Chromecast": Chromecast, "Sensor": Se
 def ctx(ctx, frozen_clock):
     ctx.engine = engine.Runtime(UTC)
     ctx.api.reader.return_value = _world_read(ctx)
-    ctx.api.squish.side_effect = lambda commands: api.squish(commands)
+    ctx.api.squish.side_effect = lambda commands, **kwargs: api.squish(commands, **kwargs)
     ctx.api.capture_acs.return_value = (m.AcStatus(Ac.living, m.AcState(power=m.OFF)),)
     ctx.config.registry = orc.config.registry
     ctx.api.dewpoint.side_effect = api.dewpoint

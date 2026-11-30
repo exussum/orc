@@ -558,6 +558,7 @@ def get_schedule() -> list[tuple[datetime, m.ThemeEntry]]:
 def squish(
     commands: Iterable[m.DeviceCommand],
     *,
+    log_conflicts: bool = False,
     state_override: Any = None,
 ) -> m.Commands:
     grouped: defaultdict[Any, list[m.DeviceCommand]] = defaultdict(list)
@@ -569,7 +570,7 @@ def squish(
     flattened: list[m.DeviceCommand] = []
     for what, items in grouped.items():
         squished = _squish(items)
-        if not isinstance(ActiveTrigger.get(), m.Manual) and {c.value for c in items} - {c.value for c in squished}:
+        if log_conflicts and {c.value for c in items} - {c.value for c in squished}:
             states = ", ".join(str(c.value) for c in items)
             context().log.write(Message.CONFLICTING_ARMS.format(device=what.name, states=states))
         flattened.extend(squished)
@@ -763,7 +764,7 @@ def run_schedule_routine(payload: m.IotJob, *, ctx: m.AppContext, force: bool = 
         return
     elif weather_triggers := {str(c.tag) for c in matched if isinstance(c.tag, m.Weather)}:
         context().log.write(Message.RULE_WEATHER.format(triggers=", ".join(sorted(weather_triggers))))
-    dispatch(squish(matched), force=force)
+    dispatch(squish(matched, log_conflicts=True), force=force)
 
 
 def _presence(rule: m.Routine) -> m.Routine:

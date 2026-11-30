@@ -1034,7 +1034,7 @@ def test_squish_logs_unsaid_field_conflict():
         em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
         em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON, level=50)),
     )
-    squished = api.squish(commands)
+    squished = api.squish(commands, log_conflicts=True)
     assert [c.value for c in squished] == [m.LightState(switch=m.ON, level=50)]
     assert [e.action for e in api.context().log.rows()] == [api.Message.CONFLICTING_ARMS.format(device=orc.Light.a.name, states="on, 50")]
 
@@ -1044,7 +1044,7 @@ def test_squish_conflict_worker_thread_unset():
         em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.OFF)),
         em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
     )
-    worker = threading.Thread(target=api.squish, args=(commands,))
+    worker = threading.Thread(target=api.squish, args=(commands,), kwargs={"log_conflicts": True})
     worker.start()
     worker.join()
     [entry] = api.context().log.rows()
@@ -1057,7 +1057,7 @@ def test_squish_conflict_no_trigger_system():
         em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.OFF)),
         em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
     )
-    api.squish(commands)
+    api.squish(commands, log_conflicts=True)
     [entry] = api.context().log.rows()
     assert (entry.trigger.name, entry.trigger.log_source) == ("unset", m.LogSource.SYSTEM)
 
