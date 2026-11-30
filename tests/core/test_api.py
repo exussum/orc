@@ -825,6 +825,16 @@ class TestPresence:
         command_dispatch.assert_called_once()
         assert api.context().log.rows()[0].action == "weather: SUNNY"
 
+    def test_same_named_routines_get_two_rows(self, ctx):
+        rule = self._routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
+        at = datetime(2026, 1, 5, 18, tzinfo=config.settings.tz)
+        entries = [(at, m.ThemeEntry(at.time(), rule, rid)) for rid in ("r1", "r2")]
+        with patch.object(api, "get_schedule", return_value=entries):
+            api.rebuild_iot_schedule()
+        for job in ctx.scheduler.sync.call_args.args[0]:
+            job.fn(job.payload, ctx=api.context())
+        assert len(api.context().log.rows()) == 2
+
     def test_replay_day_skips_absent_people(self, log_entry, command_dispatch, elapsed_schedule):
         partner = self._routine("partner-r", m.Present("Alice"))
         with elapsed_schedule(partner, "partner-r"):
