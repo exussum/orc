@@ -4,7 +4,7 @@ import threading
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import create_autospec, patch
+from unittest.mock import Mock, create_autospec, patch
 
 import orc_queue as oq
 import pytest
@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from orc_engine import model as em
 from orc_queue import Job, utcnow
+from pychromecast.error import RequestTimeout
 from pykeepass import create_database
 from pywebpush import WebPushException
 
@@ -71,34 +72,131 @@ def test_cast_read_skips_idle_media_query(running, queries):
     assert mc.update_status.call_count == queries
 
 
+def test_cast_play_reconnects_after_quit():
+    stale = _make_cast(app_id="CC1AD845")
+    fresh = _make_cast()
+    with _fake_cast(casts=[stale, fresh]):
+        _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3"), "song")
+    stale.quit_app.assert_called_once()
+    stale.media_controller.play_media.assert_not_called()
+    fresh.media_controller.play_media.assert_called_once()
+
+
+def test_cast_play_idle_skips_quit():
+    cast = _make_cast(app_id=None)
+    with _fake_cast(casts=[cast]):
+        _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3"), "song")
+    cast.quit_app.assert_not_called()
+
+
+def test_cast_play_load_error_raises():
+    with _fake_cast(casts=[_make_cast(player_state="IDLE", idle_reason="ERROR")]):
+        with pytest.raises(RuntimeError, match="failed to load 'song'"):
+            _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3"), "song")
+
+
+def test_cast_speak_retries_once():
+    cast = _make_cast()
+    _load_outcomes(cast.media_controller, ("IDLE", "ERROR"), ("PLAYING", None))
+    with _fake_cast(casts=[cast]):
+        _cast_dal().speak(orc.Chromecast.x, "hello")
+    assert cast.media_controller.play_media.call_count == 2
+
+
+def test_cast_speak_fails_after_two_tries():
+    cast = _make_cast()
+    _load_outcomes(cast.media_controller, ("IDLE", "ERROR"), ("IDLE", "ERROR"))
+    with _fake_cast(casts=[cast]):
+        with pytest.raises(RuntimeError, match="failed to load announcement"):
+            _cast_dal().speak(orc.Chromecast.x, "hello")
+    assert cast.media_controller.play_media.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "state, calls",
+    [("PLAYING", 1), ("BUFFERING", 1), ("PAUSED", 0), ("IDLE", 0)],
+    ids=["playing", "buffering", "paused", "idle"],
+)
+def test_cast_pause_acts_only_when_playing(state, calls):
+    cast = _make_cast(media_app_running=True, player_state=state)
+    with _fake_cast(casts=[cast]):
+        _cast_dal().pause(orc.Chromecast.x)
+    assert cast.media_controller.pause.call_count == calls
+
+
+@pytest.mark.parametrize(
+    "state, calls",
+    [("PAUSED", 1), ("PLAYING", 0)],
+    ids=["paused", "playing"],
+)
+def test_cast_resume_acts_only_when_paused(state, calls):
+    cast = _make_cast(media_app_running=True, player_state=state)
+    with _fake_cast(casts=[cast]):
+        _cast_dal().resume(orc.Chromecast.x)
+    assert cast.media_controller.play.call_count == calls
+
+
+def test_cast_pause_idle_never_queries():
+    cast = _make_cast(media_app_running=False)
+    with _fake_cast(casts=[cast]):
+        _cast_dal().pause(orc.Chromecast.x)
+    mc = cast.media_controller
+    mc.update_status.assert_not_called()
+    mc.pause.assert_not_called()
+
+
+def test_cast_read_timeout_reads_silent():
+    cast = _make_cast()
+    cast.wait = Mock(side_effect=RequestTimeout("connect", 1))
+    with _fake_cast(casts=[cast]):
+        assert _cast_dal().fetch_state(orc.Chromecast.x) == m.SoundState(what=orc.Chromecast.x, content=None, volume=0)
+
+
 def _cast_dal():
     from orc.dal.chromecast import pychromecast
 
     return pychromecast
 
 
-@contextmanager
-def _fake_cast(level=0.5, media_app_running=False):
-    import socket
+def _load_outcomes(mc, *outcomes):
+    """Each play_media call leaves the controller in the next (player_state, idle_reason) pair."""
 
+    def play_media(*args, **kwargs):
+        mc.status.player_state, mc.status.idle_reason = outcomes[mc.play_media.call_count - 1]
+
+    mc.play_media.side_effect = play_media
+
+
+def _make_cast(level=0.5, media_app_running=False, app_id=None, player_state="IDLE", idle_reason=None):
     from pychromecast.controllers.media import MediaController
 
     mc = create_autospec(MediaController, instance=True)
     mc.namespace = "urn:x-cast:com.google.cast.media"
-    mc.status = SimpleNamespace(player_state="IDLE")
+    mc.status = SimpleNamespace(player_state=player_state, idle_reason=idle_reason)
     mc.update_status.side_effect = lambda callback_function: callback_function(True, None)
-    cast = SimpleNamespace(
-        status=SimpleNamespace(volume_level=level),
+    return SimpleNamespace(
+        status=SimpleNamespace(volume_level=level, app_id=app_id),
         media_controller=mc,
+        quit_app=Mock(),
         socket_client=SimpleNamespace(app_namespaces=[mc.namespace] if media_app_running else []),
         wait=lambda timeout: None,
         disconnect=lambda timeout: None,
     )
+
+
+@contextmanager
+def _fake_cast(level=0.5, media_app_running=False, casts=None):
+    """Patch connections to return `casts` in order; one cast is reused for every connection."""
+    import socket
+
+    if casts is None:
+        casts = [_make_cast(level=level, media_app_running=media_app_running)]
+    connect = {"return_value": casts[0]} if len(casts) == 1 else {"side_effect": casts}
     with (
         patch.object(socket, "gethostbyname", return_value="10.0.0.9"),
-        patch.object(_cast_dal().pychromecast, "get_chromecast_from_host", return_value=cast),
+        patch.object(_cast_dal().pychromecast, "get_chromecast_from_host", **connect),
     ):
-        yield mc
+        yield casts[0].media_controller
 
 
 @pytest.mark.parametrize(
