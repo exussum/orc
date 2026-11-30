@@ -53,6 +53,30 @@ def test_unresolvable_cast_host_reads_silent():
 
 
 @pytest.mark.parametrize(
+    "level, volume",
+    [(0.009999999776482582, 1), (0.28999999165534973, 29), (1.0, 100)],
+    ids=["one", "twenty_nine", "full"],
+)
+def test_cast_volume_rounds_level(level, volume):
+    import socket
+
+    from orc.dal.chromecast import pychromecast
+
+    cast = SimpleNamespace(
+        status=SimpleNamespace(volume_level=level),
+        media_controller=SimpleNamespace(namespace="urn:x-cast:com.google.cast.media"),
+        socket_client=SimpleNamespace(app_namespaces=[]),
+        wait=lambda timeout: None,
+        disconnect=lambda timeout: None,
+    )
+    with (
+        patch.object(socket, "gethostbyname", return_value="10.0.0.9"),
+        patch.object(pychromecast.pychromecast, "get_chromecast_from_host", return_value=cast),
+    ):
+        assert pychromecast.fetch_state(orc.Chromecast.x).volume == volume
+
+
+@pytest.mark.parametrize(
     "url, expected",
     [
         (

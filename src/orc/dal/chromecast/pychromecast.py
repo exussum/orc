@@ -104,7 +104,7 @@ def _sound_state(device: m.DeviceEnum, cast: Any) -> m.SoundState:
     return m.SoundState(
         what=device,
         content=content,
-        volume=int(cast.status.volume_level * 100),
+        volume=round(cast.status.volume_level * 100),
         playback=playback,
     )
 
