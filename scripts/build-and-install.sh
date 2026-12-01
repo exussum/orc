@@ -15,9 +15,12 @@ done
 
 DEPLOY="${ORC_DEPLOY_USER:-root}@$ORC_DEPLOY_HOST"
 CTRL="-o ControlMaster=auto -o ControlPath=/tmp/orc-ssh-%r@%h:%p -o ControlPersist=60"
-sh scripts/upload.sh $FULL \
+REQS=$(mktemp)
+trap 'rm -f "$REQS"' EXIT
+# The registry serves the git and workspace packages, so they are pinned by version instead of by source.
+uv export --locked --no-emit-workspace --no-hashes --quiet | grep -v ' @ ' > "$REQS" \
+    && python3 -I -c 'import tomllib; [print(p["name"] + "==" + p["version"]) for p in tomllib.load(open("uv.lock", "rb"))["package"] if "registry" not in p["source"]]' >> "$REQS" \
+    && sh scripts/upload.sh $FULL \
     && ssh $CTRL "$DEPLOY" true \
-    && scp $CTRL pyproject.toml "$DEPLOY:/tmp/pyproject.toml" \
-    && scp $CTRL extras/pyproject.toml "$DEPLOY:/tmp/extras-pyproject.toml" \
-    && scp $CTRL data/pyproject.toml "$DEPLOY:/tmp/data-pyproject.toml" \
+    && scp $CTRL "$REQS" "$DEPLOY:/tmp/orc-requirements.txt" \
     && ssh $CTRL "$DEPLOY" "ORC_REGISTRY_URL='$ORC_REGISTRY_URL' ORC_TRUSTED_HOST='$ORC_TRUSTED_HOST' bash -s -- $NO_RESTART" < scripts/install.sh
