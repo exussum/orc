@@ -89,4 +89,3 @@ plugin Travel             orc_extras.travel --section scene
 group media 'Media'
 
 button AD_HOC_SILENCE media --stripe-from 21:00 --stripe-to 23:59
-

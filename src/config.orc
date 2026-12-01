@@ -103,4 +103,3 @@ button AD_HOC_ALL_LIGHTS_ON  lights
 button AD_HOC_ALL_LIGHTS_OFF lights
 button AD_HOC_SILENCE        media --stripe-from 21:00 --stripe-to 23:59
 button AD_HOC_DOG            media
-

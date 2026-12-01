@@ -8,6 +8,15 @@ repos:
       - id: ruff-check
       - id: ruff-format
 
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+        exclude: '^(src/orc/static/vendor/|data/)'
+      - id: trailing-whitespace
+        exclude: '^(src/orc/static/vendor/|data/)'
+
   - repo: local
     hooks:
       - id: opengrep
