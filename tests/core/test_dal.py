@@ -8,6 +8,7 @@ from unittest.mock import Mock, create_autospec, patch
 
 import orc_queue as oq
 import pytest
+import requests
 import time_machine
 from command_cfg import ConfigError
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -638,6 +639,17 @@ def test_forecast_refetched_once_per_hour():
         with time_machine.travel(datetime(2026, 11, 25, 10, 5, tzinfo=UTC), tick=False):
             open_meteo.fetch_temperature(asked, 1.0, 2.0)
             assert get.call_count == 2
+    open_meteo._forecast.cache_clear()
+
+
+def test_weather_empty_on_http_error():
+    open_meteo._forecast.cache_clear()
+    asked = datetime(2026, 11, 26, 15, 30, tzinfo=UTC)
+    with patch.object(open_meteo.requests, "get") as get:
+        get.return_value.raise_for_status.side_effect = requests.HTTPError("500")
+        with time_machine.travel(datetime(2026, 11, 25, 9, 5, tzinfo=UTC), tick=False):
+            assert open_meteo.fetch_weather(asked, 1.0, 2.0) == frozenset()
+            assert open_meteo.fetch_temperature(asked, 1.0, 2.0) is None
     open_meteo._forecast.cache_clear()
 
 

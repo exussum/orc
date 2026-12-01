@@ -19,12 +19,18 @@ class Hour(NamedTuple):
 
 
 def fetch_weather(now: datetime, lat: float, lon: float) -> frozenset[m.WeatherCondition]:
-    code = _hour_forecast(now, lat, lon).code
+    try:
+        code = _hour_forecast(now, lat, lon).code
+    except requests.RequestException:
+        return frozenset()
     return frozenset({m.WeatherCondition.SUNNY if code in _SUNNY_CODES else m.WeatherCondition.CLOUDY})
 
 
-def fetch_temperature(now: datetime, lat: float, lon: float) -> float:
-    return _hour_forecast(now, lat, lon).temperature
+def fetch_temperature(now: datetime, lat: float, lon: float) -> float | None:
+    try:
+        return _hour_forecast(now, lat, lon).temperature
+    except requests.RequestException:
+        return None
 
 
 def _hour_forecast(when: datetime, lat: float, lon: float) -> Hour:

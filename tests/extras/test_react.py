@@ -703,6 +703,15 @@ def test_crossed_waits_to_be_armed():
     assert _crossings(model.CrossedUp(m.OutsideTemperatureSubject(), 55, 52), [None, "x", 51, 56]) == [False, False, False, True]
 
 
+def test_crossed_down_skips_missing_reading():
+    down = model.CrossedDown(m.OutsideTemperatureSubject(), 55, 52)
+    assert _crossings(down, [57, None, 51, 57]) == [False, False, True, False]  # outage keeps the armed state
+
+
+def test_range_none_is_outside():
+    assert model.Range(m.OutsideTemperatureSubject(), 66, 120).holds(engine.Runtime(UTC).world(lambda subject: None)) is False
+
+
 def test_crossed_thresholds_any_order_not_equal():
     up = model.CrossedUp(m.OutsideTemperatureSubject(), 52, 55)
     assert (up.high, up.low) == (55, 52)
