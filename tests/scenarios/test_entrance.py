@@ -112,7 +112,7 @@ def test_two_sensor_triggers_make_two_log_rows(house):
             "Entrance sensor triggered",
             [
                 "Running `Entrance Off`",
-                "`ENTRANCE_SENSOR` inactive → off",
+                "Running `AC off on clear`",
                 "Trigger sensor off: applying OFF",
                 "Entrance motion with nobody tracked before or after",
             ],
@@ -152,7 +152,7 @@ def test_clear_during_visit_nests_under_same_row(house):
             [
                 "Applying `Day` rules",
                 "Running `Entrance Off`",
-                "`ENTRANCE_SENSOR` inactive → off",
+                "Running `AC off on clear`",
                 "Presence detected: `Alice`",
                 "Running `Silence`",
                 "Trigger sensor off: skip (people present)",
@@ -265,15 +265,15 @@ def test_sensor_drives_ac_react_lines_in_visit(house):
         "Entrance sensor triggered",
         [
             "Applying `Day` rules",
-            "`ENTRANCE_SENSOR` active → 💡 1",
-            "`ENTRANCE_SENSOR` active → 💡 1",
-            "`ENTRANCE_SENSOR` active → ❄️ low 75",
+            "Running `Lamp on at arrival`",
+            "Running `Living room on at arrival`",
+            "Running `AC cool on arrival`",
             "Running `Entrance Off`",
-            "`ENTRANCE_SENSOR` inactive → off",
+            "Running `AC off on clear`",
             "Applying `Day` rules",
-            "`ENTRANCE_SENSOR` active → 💡 1",
-            "`ENTRANCE_SENSOR` active → 💡 1",
-            "`ENTRANCE_SENSOR` active → ❄️ low 75",
+            "Running `Lamp on at arrival`",
+            "Running `Living room on at arrival`",
+            "Running `AC cool on arrival`",
         ],
     )
 

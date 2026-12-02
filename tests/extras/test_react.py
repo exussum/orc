@@ -169,7 +169,7 @@ def test_switch_on_scheds_reaction(ctx, react_rules, device_report):
     call = ctx.scheduler.once.call_args
     assert call.args[0] is plugins._run_react
     assert call.kwargs["id"].startswith("react-")
-    assert call.args[2][1] == m.Device("1", "lamp", "hubitat")
+    assert isinstance(call.args[2], em.Defer)
 
 
 def test_first_report_after_boot_not_transition(ctx, ruleset, device_report):
@@ -246,27 +246,6 @@ def test_other_dev_logs_other_trigger(ctx, ruleset, device_report):
 def test_untargeted_ac_cmd_targets_ac_set(ctx, react_rules):
     rules = react_rules
     assert rules[4].rule.steps[0].command.subject == m.Devices(Ac)
-
-
-class AC(DeviceEnum):  # kind "AC", as the loader names the type; Ac above is kind "Ac"
-    hall = "clip-2"
-
-
-@pytest.mark.parametrize(
-    ("subject", "value", "expected"),
-    [
-        (m.Devices(Light), m.ON, "💡 2"),
-        (m.Devices(Light), 0, "🌑 2"),
-        (m.Devices(Chromecast), m.STOP, "🔇 1"),
-        (m.Devices(Chromecast), m.YouTubeId("abc"), "🔊 1"),
-        (m.Devices(AC.hall), m.AcState(power=m.OFF), "off"),
-        (m.Devices(AC.hall), m.AcState(m.ON, m.AcMode.DRY, "low", 70), "💧 low 70"),
-        (m.Devices(AC.hall), m.AcState(power=m.ON), "❄️ on"),
-        (m.Devices((Light.lamp, Light.desk, Chromecast.tv)), m.OFF, "🌑 2 · set `tv` off"),
-    ],
-)
-def test_line_summary_emoji(subject, value, expected):
-    assert plugins._summary(em.Command(subject, value)) == expected
 
 
 def test_targeted_action_goes_to_target(ctx, ruleset, dispatches, device_report):

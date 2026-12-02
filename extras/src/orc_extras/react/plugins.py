@@ -1,4 +1,3 @@
-from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -9,7 +8,7 @@ import orc_extras.react
 from orc import model as m
 from orc.collections import partition
 from orc.log import ActiveTrigger
-from orc_extras.react.model import AcSubject, CastSubject, Device, FormulaSubject, Log, MqttDeviceSubject, State, Transition
+from orc_extras.react.model import AcSubject, CastSubject, Device, FormulaSubject, Log, MqttDeviceSubject, State
 
 JOB_ID = "react"
 
@@ -54,12 +53,6 @@ def cooling_until(state: State, name: str, now: datetime) -> datetime | None:
 def is_disabled(state: State, watch: em.Watch[Any], now: datetime) -> bool:
     name = state.name_of.get(watch)
     return bool(name and disabled_until(state, name, now))
-
-
-def _trigger_label(watch: em.Watch[Any], state: State) -> Any:
-    if isinstance(watch.condition, Transition):
-        return watch.condition.to
-    return state.name_of.get(watch, "")
 
 
 def _reader(ctx: m.AppContext) -> em.Read:
@@ -114,7 +107,7 @@ def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status
             case em.Defer(watch, when):
                 state.fired[watch] = now
                 state.delayed[watch] = when
-                ctx.scheduler.once(_run_react, when, (outcome, device), id=_job(watch), name=state.name_of[watch])
+                ctx.scheduler.once(_run_react, when, outcome, id=_job(watch), name=state.name_of[watch])
             case em.Report(em.Watch() as watch, commands) if commands:
                 state.fired[watch] = now
                 fired.append(watch)
@@ -124,9 +117,9 @@ def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status
         ctx.scheduler.once(_recheck, state.disabled[name], (ctx, sources, status, watch), id=f"{JOB_ID}-recheck-{name}", name=name)
 
     if fired:
-        _log(ctx, fired[0], device)
+        _log(ctx, fired[0])
         for watch in fired[1:]:
-            ctx.log.write(_line(ctx, watch, device))
+            ctx.log.write(_line(ctx, watch))
         ctx.api.dispatch(ctx.api.squish(map(_command, fired), log_conflicts=True))
 
 
@@ -139,64 +132,18 @@ def _job(watch: em.Watch[Any]) -> str:
     return f"{JOB_ID}-{hash(watch)}"
 
 
-_LIGHT_ON, _LIGHT_OFF, _SOUND_PLAY, _SOUND_PAUSE, _AC_COOL = "💡", "🌑", "🔊", "🔇", "❄️"
-_AC_MODES: dict[str, str] = {m.AcMode.COOL: _AC_COOL, m.AcMode.FAN_ONLY: "🌬️", m.AcMode.ECON: "🌿", m.AcMode.DRY: "💧"}
-
-
-def _emoji(kind: str, value: Any) -> tuple[str, bool] | None:
-    """The emoji label for one device's command, and whether the line counts those devices; None keeps the text form."""
-    match kind, value:
-        case _, bool():
-            return None
-        case "Light", m.OFF | 0 | m.LightState(switch=m.OFF):
-            return _LIGHT_OFF, True
-        case "Light", m.ON | int() | m.LightState():
-            return _LIGHT_ON, True
-        case "Chromecast", m.RESUME | m.YouTubeId():
-            return _SOUND_PLAY, True
-        case "Chromecast", m.PAUSE | m.STOP:
-            return _SOUND_PAUSE, True
-        case "AC", m.OFF | m.AcState(power=m.OFF):
-            return m.OFF, False
-        case "AC", m.AcState(mode=mode, fan_mode=fan, temperature=temperature):
-            settings = [str(s) for s in (fan, None if temperature is None else round(temperature)) if s is not None]
-            if mode is None:
-                settings.insert(0, m.ON)
-            return " ".join((_AC_MODES.get(mode or "", _AC_COOL), *settings)), False
-    return None
-
-
-def _summary(command: m.DeviceCommand) -> str:
-    counts: dict[tuple[str, bool], int] = {}
-    others: list[m.DeviceEnum] = []
-    for target in command.subject.all():
-        if (found := _emoji(target.kind, command.value)) is None:
-            others.append(target)
-        else:
-            counts[found] = counts.get(found, 0) + 1
-    parts = [f"{label} {count}" if counted else label for (label, counted), count in counts.items()]
-    if others:
-        parts.append(f"set {_targets(others)} {command.value}")
-    return " · ".join(parts)
-
-
-def _targets(what: Iterable[m.DeviceEnum]) -> str:
-    return ", ".join(f"`{d.label or d.name}`" for d in what)
-
-
-def _dispatch(ctx: m.AppContext, watch: em.Watch[m.Devices], device: m.Device) -> None:
-    _log(ctx, watch, device)
+def _dispatch(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> None:
+    _log(ctx, watch)
     ctx.api.dispatch((_command(watch),))
 
 
-def _log(ctx: m.AppContext, watch: em.Watch[m.Devices], device: m.Device) -> None:
+def _log(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> None:
     ActiveTrigger.update(log_source=Log.REACT)
-    ctx.log.write(_line(ctx, watch, device))
+    ctx.log.write(_line(ctx, watch))
 
 
-def _line(ctx: m.AppContext, watch: em.Watch[m.Devices], device: m.Device) -> str:
-    state = ctx.plugin_state[orc_extras.react]
-    return f"`{device.name}` {_trigger_label(watch, state)} → {_summary(watch.rule.steps[0].command)}"
+def _line(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> str:
+    return f"Running `{ctx.plugin_state[orc_extras.react].name_of[watch]}`"
 
 
 def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
@@ -204,10 +151,9 @@ def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
     return em.Command(command.subject, command.value, tag=em.Always())
 
 
-def _run_react(payload: tuple[em.Defer[m.Devices], m.Device], *, ctx: m.AppContext) -> None:
-    deferred, device = payload
+def _run_react(deferred: em.Defer[m.Devices], *, ctx: m.AppContext) -> None:
     ctx.plugin_state[orc_extras.react].delayed.pop(deferred.watch, None)
     match ctx.engine.evaluate((deferred,), read=_reader(ctx), force=True):
         case (em.Report(em.Watch() as watch, commands),) if commands:
             ctx.plugin_state[orc_extras.react].fired[watch] = ctx.api.local_now()
-            _dispatch(ctx, watch, device)
+            _dispatch(ctx, watch)
