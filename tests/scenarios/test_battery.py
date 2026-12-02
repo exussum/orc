@@ -36,9 +36,9 @@ def test_a_battery_report_during_a_walk_in_nests_and_flags_the_entry(house):
             "Entrance sensor triggered",
             [
                 "Applying `Day` rules",
-                "`ENTRANCE_SENSOR` active → set `BEDROOM_LAMP` on",
-                "`ENTRANCE_SENSOR` active → set `LIVING_ROOM` on",
-                "`ENTRANCE_SENSOR` active → set `LIVING_ROOM_AC` cool:low:75",
+                "`ENTRANCE_SENSOR` active → 💡 1",
+                "`ENTRANCE_SENSOR` active → 💡 1",
+                "`ENTRANCE_SENSOR` active → ❄️ low 75",
             ],
         ),
         (

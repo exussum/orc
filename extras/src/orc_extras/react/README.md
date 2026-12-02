@@ -110,8 +110,12 @@ react 'Cool the house when it gets warm'
 
 ## Behaviour
 
-- Each fired rule logs `` `<device>` <to or name> → set <targets> <action> ``
-  under the `react` source; a delayed rule logs when it runs.
+- Each fired rule logs `` `<device>` <to or name> → <what it does> ``
+  under the `react` source; a delayed rule logs when it runs. Lights and
+  Chromecasts show as counts (💡 on, 🌑 off, 🔊 play, 🔇 pause or stop, e.g.
+  `🔇 4`); an AC shows its mode emoji (❄️ cool, 🌬️ fan_only, 🌿 econ, 💧 dry)
+  with its fan and temperature (`❄️ low 75`), or just `off`. Anything
+  else keeps `` set <targets> <action> ``.
 - A rule won't fire twice within 10 seconds for the same device.
 - Two rules firing on one report are merged into a single dispatch; if they
   disagree about a device, the log says so.

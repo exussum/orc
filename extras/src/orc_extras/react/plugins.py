@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -138,8 +139,49 @@ def _job(watch: em.Watch[Any]) -> str:
     return f"{JOB_ID}-{hash(watch)}"
 
 
-def _targets(what: m.Devices) -> str:
-    return ", ".join(f"`{d.label or d.name}`" for d in what.all())
+_LIGHT_ON, _LIGHT_OFF, _SOUND_PLAY, _SOUND_PAUSE, _AC_COOL = "💡", "🌑", "🔊", "🔇", "❄️"
+_AC_MODES: dict[str, str] = {m.AcMode.COOL: _AC_COOL, m.AcMode.FAN_ONLY: "🌬️", m.AcMode.ECON: "🌿", m.AcMode.DRY: "💧"}
+
+
+def _emoji(kind: str, value: Any) -> tuple[str, bool] | None:
+    """The emoji label for one device's command, and whether the line counts those devices; None keeps the text form."""
+    match kind, value:
+        case _, bool():
+            return None
+        case "Light", m.OFF | 0 | m.LightState(switch=m.OFF):
+            return _LIGHT_OFF, True
+        case "Light", m.ON | int() | m.LightState():
+            return _LIGHT_ON, True
+        case "Chromecast", m.RESUME | m.YouTubeId():
+            return _SOUND_PLAY, True
+        case "Chromecast", m.PAUSE | m.STOP:
+            return _SOUND_PAUSE, True
+        case "AC", m.OFF | m.AcState(power=m.OFF):
+            return m.OFF, False
+        case "AC", m.AcState(mode=mode, fan_mode=fan, temperature=temperature):
+            settings = [str(s) for s in (fan, None if temperature is None else round(temperature)) if s is not None]
+            if mode is None:
+                settings.insert(0, m.ON)
+            return " ".join((_AC_MODES.get(mode or "", _AC_COOL), *settings)), False
+    return None
+
+
+def _summary(command: m.DeviceCommand) -> str:
+    counts: dict[tuple[str, bool], int] = {}
+    others: list[m.DeviceEnum] = []
+    for target in command.subject.all():
+        if (found := _emoji(target.kind, command.value)) is None:
+            others.append(target)
+        else:
+            counts[found] = counts.get(found, 0) + 1
+    parts = [f"{label} {count}" if counted else label for (label, counted), count in counts.items()]
+    if others:
+        parts.append(f"set {_targets(others)} {command.value}")
+    return " · ".join(parts)
+
+
+def _targets(what: Iterable[m.DeviceEnum]) -> str:
+    return ", ".join(f"`{d.label or d.name}`" for d in what)
 
 
 def _dispatch(ctx: m.AppContext, watch: em.Watch[m.Devices], device: m.Device) -> None:
@@ -154,8 +196,7 @@ def _log(ctx: m.AppContext, watch: em.Watch[m.Devices], device: m.Device) -> Non
 
 def _line(ctx: m.AppContext, watch: em.Watch[m.Devices], device: m.Device) -> str:
     state = ctx.plugin_state[orc_extras.react]
-    command = watch.rule.steps[0].command
-    return f"`{device.name}` {_trigger_label(watch, state)} → set {_targets(command.subject)} {command.value}"
+    return f"`{device.name}` {_trigger_label(watch, state)} → {_summary(watch.rule.steps[0].command)}"
 
 
 def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
