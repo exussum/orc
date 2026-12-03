@@ -18,3 +18,4 @@ src/orc/static/meet-in-chrome.sh
 
 plan.md
 .aider*
+node_modules/
