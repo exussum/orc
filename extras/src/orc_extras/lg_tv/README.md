@@ -40,3 +40,11 @@ code comes from the `broadlink_codes` JSON named in `config.orc`, at
 - The **TV** state section shows each TV as on or off by probing the port,
   and each row is the pairing button for that TV.
 - `--backend orc_extras.lg_tv.dal.stub` fakes the TV for a dev server.
+
+## Module summary
+
+LG WebOS TV integration.
+
+Registers the LGTV/WebOS device types, a dispatch handler (on/off via WebOS, with a
+BroadLink IR toggle to power on), a "TV" state row set, the pairing button's browser
+plugin (static/lg_tv.js), and a boot hook to create its DB table.

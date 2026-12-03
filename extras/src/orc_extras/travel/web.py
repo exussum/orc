@@ -13,7 +13,7 @@ travel_bp = Blueprint("travel", __name__)
 app = cast("OrcFlask", current_app)
 
 
-@travel_bp.route("/", methods=["GET"])
+@travel_bp.get("/")
 def upcoming() -> dict:
     jobs = sorted(app.orc.scheduler.jobs(plugins.QUEUE), key=lambda j: j.payload.arrive)
     return {
@@ -34,7 +34,7 @@ def upcoming() -> dict:
     }
 
 
-@travel_bp.route("/", methods=["POST"])
+@travel_bp.post("/")
 def create() -> tuple[dict, int]:
     ctx = app.orc
     data = request.get_json(silent=True) or {}
@@ -67,7 +67,7 @@ def create() -> tuple[dict, int]:
     }, 201
 
 
-@travel_bp.route("/<jid>", methods=["DELETE"])
+@travel_bp.delete("/<jid>")
 def delete(jid: str) -> tuple[dict | str, int]:
     if not app.orc.scheduler.cancel(jid, plugins.QUEUE):
         return {"error": "not found"}, 404

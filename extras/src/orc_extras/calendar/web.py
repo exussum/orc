@@ -14,14 +14,14 @@ from orc_extras.calendar.plugins import ALARM
 if TYPE_CHECKING:
     from orc.interfaces.web import OrcFlask
 
-choose = Blueprint("calendar", __name__, template_folder="templates")
+calendar_bp = Blueprint("calendar", __name__, template_folder="templates")
 app = cast("OrcFlask", current_app)
 MAP_URL = URL("https://www.google.com/maps")
 
 Card = tuple[str, str, str, str]
 
 
-@choose.get("/")
+@calendar_bp.get("/")
 def index() -> str:
     last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(app.orc.api.local_now().timestamp())]
     alarms = sorted(app.orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
@@ -34,7 +34,7 @@ def index() -> str:
     return render_template("calendar/choose.html", days=days, refresh=url_for("calendar.refresh"))
 
 
-@choose.get("/refresh")
+@calendar_bp.get("/refresh")
 def refresh() -> Response:
     app.orc.scheduler.once(
         plugins.schedule_events, app.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
@@ -44,7 +44,7 @@ def refresh() -> Response:
     return redirect(url_for("calendar.index"))
 
 
-@choose.get("/events")
+@calendar_bp.get("/events")
 def events() -> str:
     fields = zip(request.args.getlist("title"), request.args.getlist("url"), request.args.getlist("address"), strict=False)
     destinations = [EventDestination(title, url, address, api.glyph(title, url)) for title, url, address in fields]

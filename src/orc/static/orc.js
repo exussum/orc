@@ -117,6 +117,14 @@ export function wire(selector, event, handler) {
     document.querySelectorAll(selector).forEach((el) => el.addEventListener(event, (e) => handler(e.currentTarget, e)));
 }
 
+// Clone a <dialog> from a template holder, append it to the page, and wire its close button.
+export function dialogFor(templates, templateId, closeId) {
+    const dialog = templates.querySelector(`#${templateId}`).content.firstElementChild.cloneNode(true);
+    document.body.appendChild(dialog);
+    dialog.querySelector(`#${closeId}`).onclick = () => dialog.close();
+    return dialog;
+}
+
 wire(".orc-config-runner", "click", runAction);
 wire(".orc-runner", "click", runAction);
 

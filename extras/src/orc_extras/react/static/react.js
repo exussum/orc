@@ -10,20 +10,20 @@ const fmtTime = (iso) =>
 
 const TEMPLATES = `
 <template id="react-dialog-tpl">
-    <dialog id="react-dialog" class="orc-dialog w-96 max-w-full" style="top:2rem;translate:-50% 0;max-height:calc(100vh - 4rem);overflow-y:auto" autofocus>
-        <h2 class="text-xl font-semibold mb-3">React</h2>
+    <dialog id="react-dialog" class="orc-dialog orc-dialog-top overflow-y-auto w-96 max-w-full" autofocus>
+        <h2 class="orc-dialog-title">React</h2>
         <ul id="react-list" class="space-y-1 mb-4"></ul>
-        <p id="react-error" class="text-red-400 text-sm hidden"></p>
+        <p id="react-error" class="orc-error hidden"></p>
         <div class="flex justify-end">
             <button type="button" id="react-close" class="orc-btn">Close</button>
         </div>
     </dialog>
 </template>
 <template id="react-item-tpl">
-    <li class="flex items-center justify-between gap-3 border border-white/10 rounded px-2 py-1">
+    <li class="orc-row">
         <div class="flex flex-col min-w-0">
             <span data-name class="text-sm break-words"></span>
-            <span data-until class="text-gray-400 text-xs hidden"></span>
+            <span data-until class="orc-note hidden"></span>
         </div>
         <label class="inline-flex items-center cursor-pointer shrink-0">
             <input type="checkbox" class="sr-only peer">
@@ -49,9 +49,7 @@ function build() {
     const holder = document.createElement("div");
     holder.innerHTML = TEMPLATES;
     templates = holder;
-    dialog = clone("react-dialog-tpl");
-    document.body.appendChild(dialog);
-    dialog.querySelector("#react-close").onclick = () => dialog.close();
+    dialog = orc.dialogFor(templates, "react-dialog-tpl", "react-close");
 }
 
 function renderRules(rules) {

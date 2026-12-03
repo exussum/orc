@@ -193,7 +193,7 @@ def test_theme_skipped_alarm_not_recorded(ctx):
 def flask_client(ctx):
     app = Flask(__name__, template_folder=str(Path(orc.interfaces.web.__file__).parent.parent / "templates"))
     app.register_blueprint(orc.interfaces.web.bp)
-    app.register_blueprint(web.choose, url_prefix="/api/calendar/choose")
+    app.register_blueprint(web.calendar_bp, url_prefix="/api/calendar/choose")
     app.orc = ctx  # type: ignore[attr-defined]
     return app.test_client()
 

@@ -62,19 +62,19 @@ _SERIALIZERS = {"setting": scalar(Settings, types={"threshold_kb": engine_cast.f
 
 
 def declare(declarations: Any) -> None:
-    if not tracemalloc.is_tracing():
-        tracemalloc.start()
     declarations.declare(setup=[setup], blueprints={"memory": bp}, scripts=[Path(__file__).parent / "static" / "memleak.js"])
 
 
 def setup(ctx: AppContext) -> None:
+    if not tracemalloc.is_tracing():
+        tracemalloc.start()
     settings = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS).setting
     state = State(settings, deque([sample(ctx.api.local_now())], maxlen=HISTORY))
     ctx.plugin_state[orc_extras.memleak] = state
     ctx.scheduler.cron(_snapshot, f"{settings.snapshot_minute} * * * *", id=CRON_ID, name="Memory Cron")
 
 
-@bp.route("/")
+@bp.get("/")
 def memory() -> dict[str, Any]:
     now = app.orc.api.local_now()
     state = app.orc.plugin_state[orc_extras.memleak]

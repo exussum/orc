@@ -3,19 +3,19 @@ const fmtTime = (iso) => new Date(iso).toLocaleString([], { month: "short", day:
 
 const TEMPLATES = `
 <template id="memleak-dialog-tpl">
-    <dialog id="memleak-dialog" class="orc-dialog max-w-full" style="top:2rem;translate:-50% 0;max-height:calc(100vh - 4rem);overflow-y:auto;width:48rem" autofocus>
-        <h2 class="text-xl font-semibold mb-1">Memory</h2>
-        <p id="memleak-since" class="text-gray-400 text-xs mb-1"></p>
-        <p id="memleak-totals" class="text-gray-400 text-xs mb-3"></p>
+    <dialog id="memleak-dialog" class="orc-dialog orc-dialog-top overflow-y-auto w-[48rem] max-w-full" autofocus>
+        <h2 class="orc-dialog-title">Memory</h2>
+        <p id="memleak-since" class="orc-note mb-1"></p>
+        <p id="memleak-totals" class="orc-note mb-3"></p>
         <div class="overflow-x-auto mb-4">
             <table class="text-sm w-full">
                 <thead class="text-gray-400 text-left">
-                    <tr><th class="pr-3">Location</th><th class="pr-3 text-right">KB</th><th class="pr-3 text-right">KB/h</th><th class="pr-3 text-right">Grown</th><th class="text-right">Since boot</th></tr>
+                    <tr><th class="orc-th">Location</th><th class="orc-th text-right">KB</th><th class="orc-th text-right">KB/h</th><th class="orc-th text-right">Grown</th><th class="orc-th text-right">Since boot</th></tr>
                 </thead>
                 <tbody id="memleak-rows"></tbody>
             </table>
         </div>
-        <p id="memleak-error" class="text-red-400 text-sm hidden"></p>
+        <p id="memleak-error" class="orc-error hidden"></p>
         <div class="flex justify-end">
             <button type="button" id="memleak-close" class="orc-btn">Close</button>
         </div>
@@ -33,14 +33,12 @@ function fail(message) {
 function build() {
     const holder = document.createElement("div");
     holder.innerHTML = TEMPLATES;
-    dialog = holder.querySelector("#memleak-dialog-tpl").content.firstElementChild.cloneNode(true);
-    document.body.appendChild(dialog);
-    dialog.querySelector("#memleak-close").onclick = () => dialog.close();
+    dialog = orc.dialogFor(holder, "memleak-dialog-tpl", "memleak-close");
 }
 
 function cell(text, right) {
     const td = document.createElement("td");
-    td.className = right ? "pr-3 text-right whitespace-nowrap" : "pr-3 break-all";
+    td.className = right ? "orc-td-right" : "orc-td break-all";
     td.textContent = text;
     return td;
 }

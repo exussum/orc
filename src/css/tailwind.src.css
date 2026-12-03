@@ -261,6 +261,36 @@
     }
 }
 
+@utility orc-dialog-top {
+    top: 2rem;
+    translate: -50% 0;
+    max-height: calc(100vh - 4rem);
+}
+
+@utility orc-dialog-title {
+    @apply text-xl font-semibold mb-3;
+}
+
+@utility orc-card-title {
+    @apply px-4 pt-3 pb-0 text-sm font-semibold;
+}
+
+@utility orc-note {
+    @apply text-gray-400 text-xs;
+}
+
+@utility orc-error {
+    @apply text-red-400 text-sm;
+}
+
+@utility orc-row {
+    @apply flex items-center justify-between gap-3 border border-white/10 rounded px-2 py-1;
+}
+
+@utility orc-td-right {
+    @apply orc-td text-right whitespace-nowrap;
+}
+
 /* dropup menu: a popover anchored above its opener; popover="auto" light-dismisses */
 @utility orc-dropup {
     anchor-name: --orc-dropup;

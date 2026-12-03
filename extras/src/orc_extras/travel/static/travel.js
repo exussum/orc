@@ -26,8 +26,8 @@ async function post(url, el, { method = "POST", body } = {}, onFailure = () => {
 
 const TEMPLATES = `
 <template id="travel-dialog-tpl">
-    <dialog id="travel-dialog" class="orc-dialog w-96" style="top:2rem;translate:-50% 0;max-height:calc(100vh - 4rem);overflow:visible" autofocus>
-        <h2 class="text-xl font-semibold mb-3">Travel</h2>
+    <dialog id="travel-dialog" class="orc-dialog orc-dialog-top w-96 max-w-full" autofocus>
+        <h2 class="orc-dialog-title">Travel</h2>
         <ul id="travel-list" class="space-y-1 mb-4"></ul>
         <form id="travel-form" class="flex flex-col gap-2">
             <div class="relative">
@@ -39,7 +39,7 @@ const TEMPLATES = `
                 <summary class="cursor-pointer mb-1">Extras</summary>
                 <div id="travel-extras" class="flex flex-col gap-1"></div>
             </details>
-            <p id="travel-error" class="text-red-400 text-sm hidden"></p>
+            <p id="travel-error" class="orc-error hidden"></p>
             <div class="flex justify-end gap-2">
                 <button type="button" id="travel-close" class="orc-btn">Close</button>
                 <button id="travel-add" class="orc-btn">Add trip</button>
@@ -48,7 +48,7 @@ const TEMPLATES = `
     </dialog>
 </template>
 <template id="travel-item-tpl">
-    <li class="flex items-center justify-between border border-white/10 rounded px-2 py-1">
+    <li class="orc-row">
         <div data-summary class="flex flex-col"></div>
         <button type="button" data-del class="text-red-400 ml-2" aria-label="Delete">
             <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2m-9 0v14a2 2 0 002 2h6a2 2 0 002-2V6"/></svg>
@@ -83,9 +83,7 @@ function build() {
     const holder = document.createElement("div");
     holder.innerHTML = TEMPLATES;
     templates = holder;
-    dialog = clone("travel-dialog-tpl");
-    document.body.appendChild(dialog);
-    dialog.querySelector("#travel-close").onclick = () => dialog.close();
+    dialog = orc.dialogFor(templates, "travel-dialog-tpl", "travel-close");
     dialog.querySelector("#travel-form").addEventListener("submit", submit);
     const target = dialog.querySelector("[name=target]");
     target.addEventListener("input", showPlaces);

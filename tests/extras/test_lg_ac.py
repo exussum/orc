@@ -213,7 +213,7 @@ def flask_client():
     app = Flask(__name__)
     ac = DeviceEnum("AC", {"LIVING": (DEVICE_ID, frozenset(), None, "Living AC")}, module="orc")  # type: ignore[call-arg,arg-type]
     app.orc = _orc(ac.LIVING)  # type: ignore[attr-defined]
-    app.register_blueprint(web.enroll)
+    app.register_blueprint(web.lg_ac_bp)
     return app.test_client()
 
 

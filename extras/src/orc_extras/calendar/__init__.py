@@ -14,7 +14,7 @@ def declare(declarations: Any) -> None:
     declarations.declare(
         setup=[setup],
         secrets={feed.secret: cast.url for feed in feeds},
-        blueprints={"choose": web.choose},
+        blueprints={"choose": web.calendar_bp},
         scripts=[Path(__file__).parent / "static" / "calendar.js"],
     )
 

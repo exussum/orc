@@ -4,7 +4,7 @@
     {% for label, cards in days %}
         <div class="orc-surface mb-2">
             {% if label or (refresh and loop.first) %}
-                <div class="px-4 pt-3 pb-0 flex items-center justify-between text-sm font-semibold">
+                <div class="orc-card-title flex items-center justify-between">
                     <span>{% if label %}{{ label }}{% endif %}</span>
                     {% if refresh and loop.first %}
                         <a class="orc-btn orc-btn-sm" href="{{ refresh }}" title="Refresh">{{ icon_svg("arrow-path") }}</a>

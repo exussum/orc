@@ -17,7 +17,7 @@ Tracks where the process's memory grows, hour by hour.
 
 ## What it does
 
-- Turns on `tracemalloc` at declare time and takes a snapshot at boot and once an hour, keeping the last 48.
+- Turns on `tracemalloc` at setup and takes a snapshot at boot and once an hour, keeping the last 48.
 - Groups allocations by file and line, folding the import machinery (`importlib`, `abc`, `enum`, `dataclasses`, `re`) into one row.
 - Ranks rows by how many hourly intervals they grew in, then by KB per hour, and drops rows under the threshold since boot. A one-time import grows in one interval; a leak grows in most of them.
 

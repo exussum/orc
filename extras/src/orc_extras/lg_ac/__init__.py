@@ -73,7 +73,7 @@ def setup(ctx: AppContext) -> None:
 def declare(declarations: Any) -> None:
     declarations.declare(
         setup=[setup],
-        blueprints={"enroll": web.enroll},
+        blueprints={"enroll": web.lg_ac_bp},
         secrets={
             _SECRET_CA_CERT: cast.pem_cert,
             _SECRET_CA_KEY: cast.pem_key,

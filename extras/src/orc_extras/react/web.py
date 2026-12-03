@@ -15,7 +15,7 @@ react_bp = Blueprint("react", __name__)
 app = cast("OrcFlask", current_app)
 
 
-@react_bp.route("/", methods=["GET"])
+@react_bp.get("/")
 def rules() -> dict:
     ctx = app.orc
     state = ctx.plugin_state[orc_extras.react]
@@ -33,7 +33,7 @@ def rules() -> dict:
     }
 
 
-@react_bp.route("/<path:name>/sleep")
+@react_bp.get("/<path:name>/sleep")
 def sleep(name: str) -> dict:
     ActiveTrigger.set(m.Manual("react", log_source=Log.REACT))
     if request.args.get("sleeping") == "1":
