@@ -96,7 +96,7 @@ repos:
 
       - id: js-tests
         name: js tests
-        entry: npm --prefix tests/js test --silent
+        entry: bash -c 'test -d tests/js/node_modules || npm --prefix tests/js ci --silent; npm --prefix tests/js test --silent'
         language: system
         pass_filenames: false
         files: ^(src/orc/static/.*\.js|tests/js/.*)$
