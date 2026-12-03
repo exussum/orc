@@ -1,4 +1,4 @@
-class Hooks {
+export class Hooks {
     constructor() {
         this.plugins = [];
         this.ensures = [];

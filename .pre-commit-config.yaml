@@ -93,3 +93,10 @@ repos:
         language: system
         pass_filenames: false
         files: \.py$
+
+      - id: js-tests
+        name: js tests
+        entry: npm --prefix tests/js test --silent
+        language: system
+        pass_filenames: false
+        files: ^(src/orc/static/.*\.js|tests/js/.*)$
