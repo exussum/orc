@@ -84,4 +84,5 @@ jobs:
         name: Tests
         path: "pytest-report.xml,js-report.xml"
         reporter: java-junit
+        use-actions-summary: false
         fail-on-error: false
