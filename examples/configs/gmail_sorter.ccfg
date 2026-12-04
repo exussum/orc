@@ -1,0 +1,5 @@
+account alice GMAIL_ADDRESS GMAIL_APP_PASSWORD
+
+rule alice "*@linkedin.com"        LinkedIn
+rule alice "*@americanexpress.com" Amex
+rule alice "*@chase.com"           Notices

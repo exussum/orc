@@ -1,0 +1,4 @@
+account spence GMAIL_ADDRESS GMAIL_APP_PASSWORD
+
+rule spence "*@linkedin.com" LinkedIn
+rule spence "*ameriprise*"   Ameriprise
