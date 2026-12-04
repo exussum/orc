@@ -1,0 +1,64 @@
+# orc compared with Google Home
+
+- **Things orc does that Google Home can't**
+  - **Open source:** you can read, change and fork all of it, and nobody can withdraw a feature or change how it behaves.
+  - **Extensible:** plugins add device types, config syntax, buttons, pages and background jobs.
+  - **Swappable backends:** every integration sits behind a provider that can be replaced.
+  - **Testable without hardware:** stub devices, a local dev server, scenario tests and opt-in live tests.
+  - **Day plans:**
+    - Themes are whole-day timetables built from reusable routines.
+    - The day's theme is picked from the calendar and holidays, or set by hand for a date range.
+    - Steps inside a routine can depend on who's home or on the weather.
+    - Schedules are rebuilt daily and survive restarts.
+    - The house can be brought back to where the plan says it should be right now.
+    - Individual jobs can be paused, cancelled or run early.
+  - **Snapshots:**
+    - A scene can save the house's current state and restore it later.
+    - Scheduled changes that happen in the meantime are folded into the restore.
+    - Media is paused and resumed rather than stopped.
+  - **Arrival handling:**
+    - Motion at the door applies a scene that depends on the time of day.
+    - Once the house settles, orc checks who's actually home and keeps the change, rolls it back, or shuts the house down so it can be restored on the next arrival.
+    - Scheduled jobs wait until the visit is over.
+  - **Computed conditions:**
+    - values derived from several sensors
+    - dead bands, so readings near a threshold don't keep re-triggering
+    - appliance modes and outdoor weather
+    - named conditions reused across rules
+  - **Calendar:** feeds trigger spoken warnings and meeting-link notifications, and there's a picker for overlapping events.
+  - **Travel:** leave-by times from live flight and traffic data, with saved places and add-on time.
+  - **Conflict merging:** commands sent to the same device at the same time are reconciled before they go out.
+  - **Ops visibility:** the day's resolved schedule, device reliability stats, host health, and self-tests for lights and audio.
+
+- **Things both do, but orc does better**
+  - **Presence:** per person, from any of their devices or Bluetooth tags, plus manual check-ins.
+  - **Physical buttons:** different press types run different scenes, including restoring a saved state.
+  - **Rule timing:** cooldowns, pauses that can be ended early, and precise delays.
+  - **Delayed actions:** you confirm before they're queued, can skip the delay, and pressing again replaces the pending run instead of stacking another.
+  - **Notifications:**
+    - routed by severity to different speakers and devices
+    - newer alerts replace older ones, and every alert links to its context
+    - failures and device faults are reported too
+  - **Speech:** local text-to-speech on any speaker, not just smart speakers.
+  - **Emergency mode:** whole-house lights, volume and visual alerts on displays.
+  - **Media:** any stream on any set of speakers, with per-speaker volume in one step.
+  - **TV control:** mixes IR and network control so every power state is covered.
+  - **Remote UI:**
+    - scene buttons grouped and highlighted by time of day
+    - confirmation for late-night actions
+    - progress shown from measured run times
+    - a status summary of the house
+  - **History:** an activity log grouped by cause, including changes made outside the system.
+  - **Configuration:** a text format with reuse, exclusions, versioning and validation on load, kept in version control.
+  - **API:** local HTTP endpoints for scenes, speech, presence, schedules and devices.
+  - **Reliability:** device control runs on the local network and keeps working without the internet.
+
+- **Things Google Home does better than orc**
+  - **Voice:** spoken control and starters, broadcast and intercom, and timers, alarms and reminders.
+  - **Plain-language automations:** AI-built automations and suggestions.
+  - **Device coverage:** broad support across brands and standards, including locks, security, climate, blinds, vacuums and appliances.
+  - **Cameras and doorbells:** starters from what the camera recognises, including plain-language descriptions.
+  - **Geofenced presence:** phones act as you approach or leave, not only once they're home.
+  - **Music by name** from streaming services.
+  - **Native apps:** phone, widget and watch apps that anyone in the household can pick up.
+  - **No upkeep or fragility:** nothing to host or maintain, and official integrations instead of reverse-engineered ones.
