@@ -1,4 +1,4 @@
-version 3
+version 4
 
 setting base_url         http://orc.test
 setting lan_domain       orc.test
@@ -30,3 +30,4 @@ theme 'day off'  ROUTINE_DEFAULT sunset
 
 person Alice host9 aa:bb
 group media 'Media'
+button AD_HOC_X media

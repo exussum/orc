@@ -10,8 +10,8 @@ arrival time through live traffic, your extras and a buffer, then says
 1. Get a TomTom API key (routing and geocoding) and an AeroDataBox key
    (RapidAPI), and store them in the secrets provider under the names the
    settings give them.
-2. Add `plugin Travel orc_extras.travel --section system` to `config.orc`.
-3. Create `plugins/orc_extras/travel.orc` (below).
+2. Add `plugin Travel orc_extras.travel --section system` to `config.ccfg`.
+3. Create `plugins/orc_extras/travel.ccfg` (below).
 4. Restart orc. The System page's **Travel** button opens the dialog: the
    next three trips, a form for a new one, and a delete per trip.
 
@@ -38,7 +38,7 @@ extra <name> <minutes>
 | `http_timeout`       | Seconds to wait for either API.                                                     |
 | `buffer_minutes`     | Minutes added to every lead time (default 10).                                      |
 
-The drive origin is `config.orc`'s `lat`/`long`.
+The drive origin is `config.ccfg`'s `lat`/`long`.
 
 ## Example
 

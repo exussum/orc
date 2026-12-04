@@ -8,9 +8,9 @@ now empty, and runs the matching routine.
 ## Quick start
 
 1. Declare the motion sensor and a door contact as `Sensor` devices in
-   `config.orc`, and the ad hoc routines the plugin will run.
-2. Add `plugin 'Entrance Sensor' orc_extras.entrance_sensor` to `config.orc`.
-3. Create `plugins/orc_extras/entrance_sensor.orc` (below).
+   `config.ccfg`, and the ad hoc routines the plugin will run.
+2. Add `plugin 'Entrance Sensor' orc_extras.entrance_sensor` to `config.ccfg`.
+3. Create `plugins/orc_extras/entrance_sensor.ccfg` (below).
 4. Restart orc.
 
 ## Grammar

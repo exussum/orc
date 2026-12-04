@@ -1,0 +1,60 @@
+from types import SimpleNamespace
+
+import pytest
+from orc_extras import gmail_sorter
+from orc_extras.gmail_sorter import api, plugins
+from orc_extras.gmail_sorter.api import Rule
+
+from orc import model as m
+from orc.kernel.declarations import Declarations
+
+from .conftest import plugin_config
+
+
+@pytest.fixture
+def config_text():
+    return plugin_config(gmail_sorter, "gmail_sorter")[gmail_sorter.CONFIG]
+
+
+def test_load_reads_accounts_and_rules(config_text):
+    accounts, rules = gmail_sorter.load(SimpleNamespace(plugin_configs={gmail_sorter.CONFIG: config_text}))
+
+    assert accounts == [gmail_sorter.Account("spence", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")]
+    assert rules == [Rule("spence", "*@linkedin.com", "LinkedIn"), Rule("spence", "*ameriprise*", "Ameriprise")]
+
+
+def test_load_rejects_rule_for_unknown_account():
+    text = 'account spence A B\nrule nobody "*@x.test" Label\n'
+
+    with pytest.raises(ValueError, match="Unknown account 'nobody'"):
+        gmail_sorter.load(SimpleNamespace(plugin_configs={gmail_sorter.CONFIG: text}))
+
+
+def test_declare_requests_address_and_password_secrets(config_text):
+    declarations = Declarations()
+    declarations.plugin_configs = {gmail_sorter.CONFIG: config_text}
+
+    gmail_sorter.declare(declarations)
+
+    assert set(declarations.secrets) == {"GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"}
+
+
+def test_cron_run_sorts_each_account_with_its_own_rules(ctx, monkeypatch, config_text):
+    cycles = []
+    monkeypatch.setattr(api, "cycle", lambda login, rules, report: cycles.append((login, rules)))
+    ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
+    ctx.config.secrets.other = {"GMAIL_ADDRESS": "me@gmail.test", "GMAIL_APP_PASSWORD": "placeholder"}
+
+    plugins._run_cycle(ctx=ctx)
+
+    [(login, rules)] = cycles
+    assert login == plugins.Login("spence", "me@gmail.test", "placeholder")
+    assert [r.label for r in rules] == ["LinkedIn", "Ameriprise"]
+
+
+def test_cron_is_registered_every_fifteen_minutes(ctx):
+    plugins.schedule_cron(ctx)
+
+    ctx.scheduler.cron.assert_called_once_with(
+        plugins._run_cycle, "*/15 * * * *", id="gmail-sorter-cron", name="Gmail Sorter", queue=m.Queue.FETCH
+    )

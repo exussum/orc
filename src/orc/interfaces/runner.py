@@ -66,7 +66,7 @@ def secrets() -> None:
         "every secret a selected provider, plugin or tag line declares must be set and well-formed. "
         "BWS_ACCESS_TOKEN is the Bitwarden machine token itself, not a URL.",
     )
-    parser.add_argument("config", type=Path, help="config.orc, or the directory holding it")
+    parser.add_argument("config", type=Path, help="config.ccfg, or the directory holding it")
     path = parser.parse_args().config
     os.environ["ORC_CONFIG_DIR"] = str(path.parent if path.is_file() else path)
     if token := os.environ.get("BWS_ACCESS_TOKEN"):

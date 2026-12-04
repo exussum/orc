@@ -1,0 +1,51 @@
+# `gmail_sorter` plugin
+
+Sorts Gmail inboxes and reports unread counts per label. Every 15 minutes it:
+
+1. Files each inbox message under a label, using the sender `rule` lines first
+   and then a Naive Bayes classifier trained on the account's existing labels.
+2. Logs a line per label with its unread count.
+
+Messages already carrying the `skimmer/ack` label are left alone.
+
+## Quick start
+
+1. Add `plugin Gmail Sorter orc_extras.gmail_sorter` to `config.ccfg`.
+2. Create `plugins/orc_extras/gmail_sorter.ccfg` with one `account` line and any
+   `rule` lines (see below).
+3. Store the account's address and a Gmail app password in the secrets provider
+   under the names the `account` line gives.
+4. Restart orc.
+
+## Grammar
+
+```
+account <name> <address_secret> <password_secret>
+rule <account> <sender> <label>
+```
+
+| Part              | Meaning                                                                     |
+| ----------------- | --------------------------------------------------------------------------- |
+| `<name>`          | Account name; `rule` lines refer to it.                                     |
+| `<address_secret>` | Secret holding the Gmail address. Required, non-blank.                     |
+| `<password_secret>` | Secret holding the Gmail app password. Required, non-blank.               |
+| `<sender>`        | Case-insensitive glob matched against the sender address; quote if it has spaces. |
+| `<label>`         | Gmail label to file matching mail under. Parent labels are added too.      |
+
+## Example
+
+```
+account spence GMAIL_ADDRESS GMAIL_APP_PASSWORD
+
+rule spence "*@linkedin.com"        LinkedIn
+rule spence "*@americanexpress.com" Amex
+```
+
+## Behaviour
+
+- The cron runs every 15 minutes on the fetch queue. Each account is processed
+  in turn; a failure in one stops the run for that cycle.
+- A `rule` match wins over the classifier. The classifier only files mail it is
+  at least 80% sure of.
+- Mail already labelled with a user label keeps it; the plugin only adds parent
+  labels and removes `\Inbox` when it files a message.

@@ -20,13 +20,13 @@ example/
 
 ## Activation
 
-A plugin runs only when the **main** config (`src/config.orc`) names it:
+A plugin runs only when the **main** config (`src/config.ccfg`) names it:
 
 ```
 plugin Example example
 ```
 
-Its own `.orc` (under `src/plugins/**`) is separate — read into
+Its own `.ccfg` (under `src/plugins/**`) is separate — read into
 `config.plugin_configs`, consumed lazily by `load_plugin_config` in `setup()`.
 No `plugin` line ⇒ the module is never imported (why `example` is inert).
 
@@ -69,7 +69,7 @@ differ only in where the backend is declared.
 **A — `setting backend` in the plugin's own config** (`example`, `calendar`,
 `travel`): one setting per capability, resolved in `setup()`.
 ```
-# example.orc
+# example.ccfg
 setting foo_backend  example.dal.foo.acme
 # setup(): cast.module(s.foo_backend) -> stored on Runtime, typed FooService
 ```

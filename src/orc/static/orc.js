@@ -101,7 +101,7 @@ async function runAction(el) {
     if ("noFunc" in el.dataset) {
         alert(
             `"${el.dataset.id}" does nothing: its plugin has no server action, and no browser hook handled the press.\n\n` +
-                `Give it a --function on its plugin line in config.orc, or register a hook for it — orc.hooks.register({ onPress(name) { ... } }).`,
+                `Give it a --function on its plugin line in config.ccfg, or register a hook for it — orc.hooks.register({ onPress(name) { ... } }).`,
         );
         return;
     }

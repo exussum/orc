@@ -12,7 +12,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 CN = "common.lgthinq.com"
 HOSTNAMES = (CN, "aic-common.lgthinq.com", "common.iot.aic.lgthinq.com")
 CERTS = Path("certs/lg_ac")
-_CONFIG = Path(os.environ.get("ORC_CONFIG_DIR", "src")) / "plugins" / "orc_extras" / "lg_ac.orc"
+_CONFIG = Path(os.environ.get("ORC_CONFIG_DIR", "src")) / "plugins" / "orc_extras" / "lg_ac.ccfg"
 _FROM = datetime.datetime(2026, 6, 1, tzinfo=datetime.UTC)
 _TO = datetime.datetime(2036, 6, 1, tzinfo=datetime.UTC)
 

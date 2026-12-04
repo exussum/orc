@@ -1,16 +1,16 @@
-version 3
+version 4
 
 setting base_url         http://orc.test
 setting lan_domain       orc.test
 setting jobs_db          /tmp/jobs.sqlite
-setting lat              70.0
+setting lat              40.7143
 setting long             -74.0060
 setting broadlink_codes  /etc/orc/codes.json
 setting mqtt_host        hub.test
 setting warning_device   USB.AUDIO
 setting attention_device USB.AUDIO
 setting emergency_device USB.AUDIO
-setting emergency_routine ROUTINE_RESET
+setting emergency_routine ROUTINE_EMERGENCY
 
 provider secrets    orc.dal.secrets.stub
 provider weather    orc.dal.weather.stub

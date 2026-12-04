@@ -4,8 +4,8 @@ Tracks where the process's memory grows, hour by hour.
 
 ## Setup
 
-1. Add `plugin 'Memory Leak' orc_extras.memleak --section system` to `config.orc`.
-2. Copy `examples/configs/memleak.orc` to `plugins/orc_extras/memleak.orc` beside it.
+1. Add `plugin 'Memory Leak' orc_extras.memleak --section system` to `config.ccfg`.
+2. Copy `examples/configs/memleak.ccfg` to `plugins/orc_extras/memleak.ccfg` beside it.
 3. Open the System page and press **Memory Leak**.
 
 ## Settings

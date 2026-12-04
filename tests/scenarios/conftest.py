@@ -1,4 +1,4 @@
-"""Scenario harness: boots orc's real loader from this directory's config.orc, routes
+"""Scenario harness: boots orc's real loader from this directory's config.ccfg, routes
 sensor messages through the broker's receive path, and records the light commands
 that reach the adapter. Queued jobs are held until ``House.drain_job_queue()`` runs them.
 """
@@ -29,7 +29,7 @@ from orc.log import ActiveTrigger
 from orc.security import FMDN_SERVICE_UUID
 
 HERE = Path(__file__).parent
-# Device targets from config.orc mapped to fixed ids; a target missing here is a virtual device.
+# Device targets from config.ccfg mapped to fixed ids; a target missing here is a virtual device.
 ZIGBEE = {
     target: (device_id, frozenset())
     for target, device_id in {

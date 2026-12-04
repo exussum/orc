@@ -56,7 +56,7 @@ def states_for(leak_devices: Any) -> State:
 
 def start(ctx: m.AppContext, backend: CloudBackend, on_transition: TransitionCallback) -> None:
     if not len(_leak_devices(ctx)):
-        _log.info("yolink: no Leak devices in config.orc, skipping")
+        _log.info("yolink: no Leak devices in config.ccfg, skipping")
         return
     ctx.scheduler.service(partial(_run, ctx, backend, on_transition), name="yolink-mqtt")
 

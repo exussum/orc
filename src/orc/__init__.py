@@ -46,9 +46,9 @@ class Config:
         self.config_dir = os.getenv("ORC_CONFIG_DIR", "src")
         self.secrets = secrets
         plugins_dir = Path(self.config_dir) / "plugins"
-        self.plugin_configs = {p.relative_to(plugins_dir).with_suffix("").as_posix(): p.read_text() for p in plugins_dir.glob("**/*.orc")}
+        self.plugin_configs = {p.relative_to(plugins_dir).with_suffix("").as_posix(): p.read_text() for p in plugins_dir.glob("**/*.ccfg")}
 
-        parsed = parse_config((Path(self.config_dir) / "config.orc").read_text(), zigbee_config)
+        parsed = parse_config((Path(self.config_dir) / "config.ccfg").read_text(), zigbee_config)
         validate(parsed)
         self._install(parsed)
 

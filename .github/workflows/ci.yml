@@ -1,4 +1,4 @@
-name: Python package
+name: CI
 
 on:
   push:
@@ -9,6 +9,9 @@ on:
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
     steps:
     - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
       with:
@@ -31,7 +34,7 @@ jobs:
         path: |
           ~/.local
           ~/.opengrep
-        key: tools-${{ runner.os }}-${{ steps.week.outputs.week }}-${{ hashFiles('.github/workflows/python-package.yml') }}
+        key: tools-${{ runner.os }}-${{ steps.week.outputs.week }}-${{ hashFiles('.github/workflows/ci.yml') }}
     - name: Add local bin to PATH
       run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
     - name: Install uv
@@ -58,3 +61,28 @@ jobs:
         key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
     - name: Run pre-commit
       run: uvx pre-commit@4.7.0 run --all-files --show-diff-on-failure
+    - name: Run pytest with JUnit report
+      if: always()
+      run: uv run --extra test pytest -n 8 --junitxml=pytest-report.xml
+    - name: Run JS tests with JUnit report
+      if: always()
+      run: |
+        npm --prefix tests/js ci
+        npm --prefix tests/js exec -- node --test --test-reporter=junit --test-reporter-destination=js-report.xml tests/js/*.test.js
+    - name: Upload test reports
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      with:
+        name: test-reports
+        path: |
+          pytest-report.xml
+          js-report.xml
+    - name: Publish test results
+      if: always()
+      uses: dorny/test-reporter@df6247429542221bc30d46a036ee47af1102c451  # v2
+      with:
+        name: Tests
+        path: "pytest-report.xml,js-report.xml"
+        reporter: java-junit
+        use-actions-summary: false
+        fail-on-error: false

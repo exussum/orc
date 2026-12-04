@@ -42,12 +42,12 @@ uv run orc-dev
 
 Open <http://localhost:8000>. The scene, device, schedule, presence, and
 log pages are live, driven by the sample config in
-[`src/config.orc`](src/config.orc). To run the tests, use
+[`src/config.ccfg`](src/config.ccfg). To run the tests, use
 `uv run pytest && uv run pytest extras`.
 
 ## How it works
 
-Everything starts from one config file, `config.orc`. These are the words
+Everything starts from one config file, `config.ccfg`. These are the words
 you'll meet:
 
 - A **device** is something orc can command or read: a `Light`, a
@@ -85,7 +85,7 @@ To run orc against real devices, you need the following:
 - A secrets provider: a Bitwarden Secrets Manager account, which is the
   default, or a KeePass file. See [Secrets](#secrets-bitwarden).
 
-Everything else is optional; a device that isn't in `config.orc` is never
+Everything else is optional; a device that isn't in `config.ccfg` is never
 touched.
 
 1. **Install the packages.** Clone the repo and let uv build the
@@ -112,7 +112,7 @@ touched.
    - [yolink](extras/src/orc_extras/yolink): YoLink leak sensors
 
 2. **Create a config directory**, such as `/etc/orc`, and copy
-   [`src/config.orc`](src/config.orc) into it. Devices, people, routines,
+   [`src/config.ccfg`](src/config.ccfg) into it. Devices, people, routines,
    themes, rooms, and plugins are all defined there. The sample covers every
    command except `person` and `tag`, left out so a stub-backed dev run
    never attempts a privileged presence scan. Plugin configs go in a
@@ -129,7 +129,7 @@ touched.
    export BWS_ACCESS_TOKEN=file:///etc/orc/bws_access_token
    ```
 
-   Everything else is a `setting` line in `config.orc`; see
+   Everything else is a `setting` line in `config.ccfg`; see
    [Configuration](#configuration).
 
 5. **Run `orc`.** The `.venv/bin/orc` script starts gunicorn on
@@ -140,8 +140,8 @@ touched.
 
 Two config surfaces:
 
-1. **Line-based config** at `ORC_CONFIG_DIR/config.orc` (the in-repo sample
-   is [`src/config.orc`](src/config.orc)). Defines settings, devices,
+1. **Line-based config** at `ORC_CONFIG_DIR/config.ccfg` (the in-repo sample
+   is [`src/config.ccfg`](src/config.ccfg)). Defines settings, devices,
    people, routines, themes, room configs, ad-hoc routines, plugins, button
    highlights, and the secrets and weather providers. One command per line
    with shell-style quoting and `#` comments; a `.` repeats the token in the
@@ -200,7 +200,7 @@ Two config surfaces:
 
    | Var                | Purpose                                      | Default                           |
    | ------------------ | -------------------------------------------- | --------------------------------- |
-   | `ORC_CONFIG_DIR`   | Directory containing `config.orc`            | `src`                             |
+   | `ORC_CONFIG_DIR`   | Directory containing `config.ccfg`            | `src`                             |
    | `BWS_ACCESS_TOKEN` | URL whose body is the Bitwarden access token | required by `orc.dal.secrets.bws` |
 
    `BWS_ACCESS_TOKEN` is a URL (for example, `data:` or `file://`), not the
@@ -214,7 +214,7 @@ Two config surfaces:
    alone, `BWS_ACCESS_TOKEN` is the token itself, not a URL:
 
    ```sh
-   env BWS_ACCESS_TOKEN=0.abc... orc-secrets /etc/orc/config.orc
+   env BWS_ACCESS_TOKEN=0.abc... orc-secrets /etc/orc/config.ccfg
    ```
 
 ## Secrets (Bitwarden)
@@ -244,7 +244,7 @@ wherever a secret is read.
 ### Secrets in a KeePass database (`orc.dal.secrets.keepass`)
 
 `provider secrets orc.dal.secrets.keepass` reads the same names from
-`secrets.kdbx` beside `config.orc` instead of Bitwarden: one entry per
+`secrets.kdbx` beside `config.ccfg` instead of Bitwarden: one entry per
 secret, the name as the entry title and the value as its password. Any
 KeePass app edits the file. Startup reads the master password from the
 terminal with echo off, so orc has to be started by hand.
@@ -385,7 +385,7 @@ Three backends are for development against a real house:
 
 ### Layout
 
-- `src/`: the `orc` package and the sample `config.orc` the dev server runs against
+- `src/`: the `orc` package and the sample `config.ccfg` the dev server runs against
 - `extras/`: optional `orc_extras` plugin package
 - `data/`: sibling `orc_data` package (piper voice model and ephemeris)
 - `examples/`: copyable per-plugin config samples and an example plugin

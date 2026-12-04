@@ -1,0 +1,55 @@
+from collections.abc import Callable
+from typing import Any, NamedTuple
+
+from command_cfg import array
+from orc_engine import cast
+
+from orc.kernel.loader import load_plugin_config
+from orc.model import AppContext
+from orc_extras.gmail_sorter import plugins
+from orc_extras.gmail_sorter.api import Rule
+
+CONFIG = "orc_extras/gmail_sorter"
+GRAMMAR = """
+account <name> <address_secret> <password_secret>
+rule <account> <sender> <label>
+"""
+
+
+class Account(NamedTuple):
+    name: str
+    address_secret: str
+    password_secret: str
+
+
+SERIALIZERS = {
+    "account": array(Account),
+    "rule": array(Rule),
+}
+
+
+def load(config: Any) -> tuple[list[Account], list[Rule]]:
+    parsed = load_plugin_config(CONFIG, config, GRAMMAR, SERIALIZERS)
+    accounts, rules = list(parsed.account), list(parsed.rule)
+    names = {account.name for account in accounts}
+    for rule in rules:
+        if rule.account not in names:
+            raise ValueError(f"Unknown account {rule.account!r}: expected one of {sorted(names)}")
+    return accounts, rules
+
+
+def secret_checks(accounts: list[Account]) -> dict[str, Callable[[str], Any]]:
+    checks: dict[str, Callable[[str], Any]] = {}
+    for account in accounts:
+        checks[account.address_secret] = cast.nonblank
+        checks[account.password_secret] = cast.nonblank
+    return checks
+
+
+def declare(declarations: Any) -> None:
+    accounts, _ = load(declarations)
+    declarations.declare(setup=[setup], secrets=secret_checks(accounts))
+
+
+def setup(ctx: AppContext) -> None:
+    plugins.schedule_cron(ctx)

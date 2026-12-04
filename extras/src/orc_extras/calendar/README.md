@@ -7,8 +7,8 @@ meeting link. A feed with a `theme` fires only while that theme is active.
 
 ## Quick start
 
-1. Add `plugin Calendar orc_extras.calendar --section scene` to `config.orc`.
-2. Create `plugins/orc_extras/calendar.orc` with the settings block and one
+1. Add `plugin Calendar orc_extras.calendar --section scene` to `config.ccfg`.
+2. Create `plugins/orc_extras/calendar.ccfg` with the settings block and one
    `feed` line per calendar (see below).
 3. Store each feed's secret iCal URL in the secrets provider under the name
    the `feed` line gives it.

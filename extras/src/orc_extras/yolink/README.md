@@ -9,7 +9,7 @@ battery, weak signal, going offline) is an `ATTENTION` alert.
 
 1. In the YoLink app, create a User Access Credential and store its id and
    secret in the secrets provider as `YOLINK_ID` and `YOLINK_SECRET`.
-2. Declare each sensor in `config.orc` with its YoLink device id as the
+2. Declare each sensor in `config.ccfg` with its YoLink device id as the
    target.
 3. Add the plugin line:
    `plugin 'Test Leak Sensor' orc_extras.yolink test_sensor --section device --backend orc_extras.yolink.dal.yosmart`.

@@ -21,7 +21,7 @@ orc.config.load(m.Secrets(), {})
 
 
 def plugin_config(plugin, name):
-    return {plugin.CONFIG: (FIXTURE / f"{name}.orc").read_text()}
+    return {plugin.CONFIG: (FIXTURE / f"{name}.ccfg").read_text()}
 
 
 @pytest.fixture(autouse=True)
