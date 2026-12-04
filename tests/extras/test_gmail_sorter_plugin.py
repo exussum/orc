@@ -65,6 +65,16 @@ def test_cron_pushes_unread_count_under_one_tag(ctx, monkeypatch, config_text):
     ctx.log.write.assert_not_called()
 
 
+def test_cron_skips_push_when_zero_unread(ctx, monkeypatch, config_text):
+    monkeypatch.setattr(api, "cycle", lambda login, rules: 0)
+    ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
+    ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
+
+    plugins._run_cycle(ctx=ctx)
+
+    ctx.api.notify.assert_not_called()
+
+
 def test_cron_logs_a_failed_cycle_and_skips_the_push(ctx, monkeypatch, config_text):
     def fail(login, rules):
         raise OSError("boom")

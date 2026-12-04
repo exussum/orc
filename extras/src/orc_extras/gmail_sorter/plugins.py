@@ -44,5 +44,7 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
 
 
 def _notify_unread(ctx: m.AppContext, login: Login, unread: int) -> None:
+    if unread == 0:
+        return
     ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL_SORTER))
     ctx.api.notify(f"{unread} unread", m.Notification(("gmail-unread", login.name), "/log/"))
