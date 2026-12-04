@@ -15,7 +15,7 @@ class Login(NamedTuple):
 ACCOUNT = Login("me@gmail-sorter.test", "placeholder")
 
 
-LABELS = ["Application", "Interview", "Recruiter", "Work", "Rejection", "Ameriprise"]
+LABELS = ["Application", "Interview", "Interviewing", "Interviewing/Recruiter", "Recruiter", "Work", "Rejection", "Ameriprise"]
 
 
 def msg(msgid: str, subject: str, excerpt: str, labels: set[str], sender: str = "a@gmail-sorter.test") -> imap.InboxMessage:
@@ -134,10 +134,18 @@ def test_a_sender_rule_overrides_the_recommended_label(calls: Calls) -> None:
     assert calls.applied == [("4", ("LinkedIn",), ("\\Inbox",))]
 
 
-def test_a_child_label_also_applies_its_parent(calls: Calls) -> None:
+def test_a_child_label_applies_only_the_child(calls: Calls) -> None:
     calls.inbox = [msg("5", "hello", "hi there", {"\\Inbox"}, sender="jobs@linkedin.com")]
     rules = [Rule("spence", "*@linkedin.com", "Interviewing/Recruiter")]
 
     api.sort_inbox(ACCOUNT, rules)
 
-    assert calls.applied == [("5", ("Interviewing", "Interviewing/Recruiter"), ("\\Inbox",))]
+    assert calls.applied == [("5", ("Interviewing/Recruiter",), ("\\Inbox",))]
+
+
+def test_child_label_is_kept_over_its_parent(calls: Calls) -> None:
+    calls.inbox = [msg("6", "x", "y", {"\\Inbox", "Interviewing", "Interviewing/Recruiter"})]
+
+    api.sort_inbox(ACCOUNT)
+
+    assert calls.applied == [("6", (), ("Interviewing", "\\Inbox"))]

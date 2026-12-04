@@ -30,7 +30,7 @@ rule <account> <sender> <label>
 | `<address>`       | The Gmail address, written out in the config. Required.
 | `<password_secret>` | Secret holding the Gmail app password. Required, non-blank.               |
 | `<sender>`        | Case-insensitive glob matched against the sender address; quote if it has spaces. |
-| `<label>`         | Gmail label to file matching mail under. Parent labels are added too.      |
+| `<label>`         | Gmail label to file matching mail under. Parent labels are not added.      |
 
 ## Example
 
@@ -47,5 +47,5 @@ rule spence "*@americanexpress.com" Amex
   in turn; a failure in one stops the run for that cycle.
 - A `rule` match wins over the classifier. The classifier only files mail it is
   at least 80% sure of.
-- Mail already labelled with a user label keeps it; the plugin only adds parent
-  labels and removes `\Inbox` when it files a message.
+- Mail already labelled with a user label keeps it; the plugin files mail under
+  its one label and removes `\Inbox` when it files a message.

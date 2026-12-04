@@ -62,12 +62,6 @@ def _predict(model: Pipeline | None, messages: Sequence[imap.InboxMessage]) -> l
     return [str(model.classes_[b]) if c >= GENERAL_THRESHOLD else None for b, c in zip(best, confidence, strict=True)]
 
 
-def _with_parents(label: str) -> list[str]:
-    """'Interviewing/Interview' -> ['Interviewing', 'Interviewing/Interview']."""
-    parts = label.split("/")
-    return ["/".join(parts[: i + 1]) for i in range(len(parts))]
-
-
 def _rule_label(rules: Sequence[Rule], message: imap.InboxMessage) -> str | None:
     address = parseaddr(message.sender)[1]
     return next((rule.label for rule in rules if rule.matches(address)), None)
@@ -83,9 +77,10 @@ def sort_inbox(account: imap.Credentials, rules: Sequence[Rule] = ()) -> None:
     predicted = {m.id: _rule_label(rules, m) or guess for m, guess in zip(unlabelled, recommended, strict=True)}
 
     for message in inbox:
-        current = next((name for name in names if name in message.labels), None)
+        # Longest match first, so a child label is kept over its parent when both are on the message.
+        current = max((name for name in names if name in message.labels), key=len, default=None)
         target = current if current is not None else predicted.get(message.id)
-        wanted = _with_parents(target) if target else []
+        wanted = [target] if target else []
         add = tuple(dict.fromkeys(name for name in wanted if name not in message.labels))
         remove = tuple(name for name in names if name in message.labels and name not in wanted)
         if target and "\\Inbox" in message.labels:
