@@ -51,6 +51,7 @@ test = [
     "time-machine==3.6.0",
 ]
 lint = [
+    "import-linter==2.17",
     "mypy==2.4.1",
     "ruff==0.17.6",
 ]
@@ -88,6 +89,28 @@ minversion = "9.0"
 pythonpath = [ "src", "data/src", "extras/src" ]
 testpaths = [ "tests" ]
 markers = [ "plugins(*modules): plugin packages a scenario boots" ]
+
+[tool.importlinter]
+root_packages = ["orc", "orc_extras"]
+
+[[tool.importlinter.contracts]]
+name = "Plugins are independent"
+type = "independence"
+modules = ["orc_extras.*"]
+
+[[tool.importlinter.contracts]]
+name = "Core never imports plugins"
+type = "forbidden"
+source_modules = ["orc"]
+forbidden_modules = ["orc_extras"]
+
+[[tool.importlinter.contracts]]
+name = "Interfaces reach the dal only through api"
+type = "forbidden"
+source_modules = ["orc.interfaces"]
+forbidden_modules = ["orc.dal"]
+allow_indirect_imports = true
+ignore_imports = ["orc.interfaces.runner -> orc.dal.*"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/orc"]

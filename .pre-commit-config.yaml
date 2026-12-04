@@ -100,3 +100,10 @@ repos:
         language: system
         pass_filenames: false
         files: ^(src/orc/static/.*\.js|tests/js/.*)$
+
+      - id: import-linter
+        name: import contracts
+        entry: uv run --extra lint lint-imports
+        language: system
+        pass_filenames: false
+        files: \.py$
