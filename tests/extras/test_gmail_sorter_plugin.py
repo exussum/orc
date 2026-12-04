@@ -19,7 +19,7 @@ def config_text():
 def test_load_reads_accounts_and_rules(config_text):
     accounts, rules = gmail_sorter.load(SimpleNamespace(plugin_configs={gmail_sorter.CONFIG: config_text}))
 
-    assert accounts == [gmail_sorter.Account("spence", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")]
+    assert accounts == [gmail_sorter.Account("spence", "me@gmail.test", "GMAIL_APP_PASSWORD")]
     assert rules == [Rule("spence", "*@linkedin.com", "LinkedIn"), Rule("spence", "*ameriprise*", "Ameriprise")]
 
 
@@ -36,14 +36,14 @@ def test_declare_requests_address_and_password_secrets(config_text):
 
     gmail_sorter.declare(declarations)
 
-    assert set(declarations.secrets) == {"GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"}
+    assert set(declarations.secrets) == {"GMAIL_APP_PASSWORD"}
 
 
 def test_cron_run_sorts_each_account_with_its_own_rules(ctx, monkeypatch, config_text):
     cycles = []
     monkeypatch.setattr(api, "cycle", lambda login, rules, report: cycles.append((login, rules)))
     ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
-    ctx.config.secrets.other = {"GMAIL_ADDRESS": "me@gmail.test", "GMAIL_APP_PASSWORD": "placeholder"}
+    ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
 
     plugins._run_cycle(ctx=ctx)
 

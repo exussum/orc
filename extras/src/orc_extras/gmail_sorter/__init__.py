@@ -11,14 +11,14 @@ from orc_extras.gmail_sorter.api import Rule
 
 CONFIG = "orc_extras/gmail_sorter"
 GRAMMAR = """
-account <name> <address_secret> <password_secret>
+account <name> <address> <password_secret>
 rule <account> <sender> <label>
 """
 
 
 class Account(NamedTuple):
     name: str
-    address_secret: str
+    address: str
     password_secret: str
 
 
@@ -39,11 +39,7 @@ def load(config: Any) -> tuple[list[Account], list[Rule]]:
 
 
 def secret_checks(accounts: list[Account]) -> dict[str, Callable[[str], Any]]:
-    checks: dict[str, Callable[[str], Any]] = {}
-    for account in accounts:
-        checks[account.address_secret] = cast.nonblank
-        checks[account.password_secret] = cast.nonblank
-    return checks
+    return {account.password_secret: cast.nonblank for account in accounts}
 
 
 def declare(declarations: Any) -> None:

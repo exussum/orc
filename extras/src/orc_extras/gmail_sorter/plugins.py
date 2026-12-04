@@ -33,7 +33,7 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
     accounts, rules = load(ctx.config)
     secrets = ctx.config.secrets.other
     for account in accounts:
-        login = Login(account.name, secrets[account.address_secret], secrets[account.password_secret])
+        login = Login(account.name, account.address, secrets[account.password_secret])
         account_rules = [rule for rule in rules if rule.account == account.name]
         api.cycle(login, account_rules, _report(ctx, login))
 
