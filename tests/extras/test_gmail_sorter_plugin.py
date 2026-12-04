@@ -89,9 +89,15 @@ def test_cron_logs_a_failed_cycle_and_skips_the_push(ctx, monkeypatch, config_te
     ctx.api.notify.assert_not_called()
 
 
-def test_cron_is_registered_every_fifteen_minutes(ctx):
-    plugins.schedule_cron(ctx)
+def test_load_settings_reads_cron(config_text):
+    settings = gmail_sorter.load_settings(SimpleNamespace(plugin_configs={gmail_sorter.CONFIG: config_text}))
+
+    assert settings == gmail_sorter.Settings("*/15 * * * *")
+
+
+def test_cron_is_registered_with_configured_crontab(ctx):
+    plugins.schedule_cron(ctx, "0 9-17 * * 1-5")
 
     ctx.scheduler.cron.assert_called_once_with(
-        plugins._run_cycle, "*/15 * * * *", id="gmail-sorter-cron", name="Gmail Sorter", queue=m.Queue.FETCH
+        plugins._run_cycle, "0 9-17 * * 1-5", id="gmail-sorter-cron", name="Gmail Sorter", queue=m.Queue.FETCH
     )

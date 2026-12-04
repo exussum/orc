@@ -6,7 +6,6 @@ from orc_extras.gmail_sorter import api
 
 CRON_ID = "gmail-sorter-cron"
 CRON_NAME = "Gmail Sorter"
-CRONTAB = "*/15 * * * *"
 
 
 class Log(m.LogSourceEnum):
@@ -21,8 +20,8 @@ class Login(NamedTuple):
     password: str
 
 
-def schedule_cron(ctx: m.AppContext) -> None:
-    ctx.scheduler.cron(_run_cycle, CRONTAB, id=CRON_ID, name=CRON_NAME, queue=m.Queue.FETCH)
+def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
+    ctx.scheduler.cron(_run_cycle, crontab, id=CRON_ID, name=CRON_NAME, queue=m.Queue.FETCH)
 
 
 def _run_cycle(*, ctx: m.AppContext) -> None:

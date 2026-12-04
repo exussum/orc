@@ -1,3 +1,5 @@
+setting cron '*/15 * * * *'
+
 account spence me@gmail.test GMAIL_APP_PASSWORD
 
 rule spence "*@linkedin.com" LinkedIn

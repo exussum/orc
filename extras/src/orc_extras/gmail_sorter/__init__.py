@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-from command_cfg import array
+from command_cfg import array, scalar
 from orc_engine import cast
 
 from orc.kernel.loader import load_plugin_config
@@ -11,9 +11,14 @@ from orc_extras.gmail_sorter.api import Rule
 
 CONFIG = "orc_extras/gmail_sorter"
 GRAMMAR = """
+setting <key> <value>
 account <name> <address> <password_secret>
 rule <account> <sender> <label>
 """
+
+
+class Settings(NamedTuple):
+    cron: str
 
 
 class Account(NamedTuple):
@@ -23,9 +28,14 @@ class Account(NamedTuple):
 
 
 SERIALIZERS = {
+    "setting": scalar(Settings),
     "account": array(Account),
     "rule": array(Rule),
 }
+
+
+def load_settings(config: Any) -> Settings:
+    return load_plugin_config(CONFIG, config, GRAMMAR, SERIALIZERS).setting
 
 
 def load(config: Any) -> tuple[list[Account], list[Rule]]:
@@ -48,4 +58,4 @@ def declare(declarations: Any) -> None:
 
 
 def setup(ctx: AppContext) -> None:
-    plugins.schedule_cron(ctx)
+    plugins.schedule_cron(ctx, load_settings(ctx.config).cron)

@@ -20,12 +20,14 @@ Messages already carrying the `skimmer/ack` label are left alone.
 ## Grammar
 
 ```
+setting <key> <value>
 account <name> <address> <password_secret>
 rule <account> <sender> <label>
 ```
 
 | Part              | Meaning                                                                     |
 | ----------------- | --------------------------------------------------------------------------- |
+| `setting cron`    | When to sort, as five cron fields in `tz`. Required; e.g. `'*/15 * * * *'`. |
 | `<name>`          | Account name; `rule` lines refer to it.                                     |
 | `<address>`       | The Gmail address, written out in the config. Required.
 | `<password_secret>` | Secret holding the Gmail app password. Required, non-blank.               |
@@ -43,7 +45,7 @@ rule spence "*@americanexpress.com" Amex
 
 ## Behaviour
 
-- The cron runs every 15 minutes on the fetch queue. Each account is processed
+- The cron runs on the `setting cron` schedule on the fetch queue. Each account is processed
   in turn. A failure is written to the activity log and the next account still runs.
 - A `rule` match wins over the classifier. The classifier only files mail it is
   at least 80% sure of.
