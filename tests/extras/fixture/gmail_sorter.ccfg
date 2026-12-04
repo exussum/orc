@@ -1,4 +1,5 @@
-setting cron '*/15 * * * *'
+setting cron      '*/15 * * * *'
+setting wait_days 7
 
 account spence me@gmail.test GMAIL_APP_PASSWORD
 

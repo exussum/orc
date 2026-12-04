@@ -20,7 +20,7 @@ INBOX_QUERY = '"in:inbox"'
 TRAINING_LIMIT = 200
 SKIPPED_LABEL_PREFIXES = ("[Gmail]", "skimmer/", "INBOX")
 HEAD_BYTES = 8192
-FETCH_QUERY = f"(X-GM-MSGID X-GM-LABELS BODY.PEEK[]<0.{HEAD_BYTES}>)"
+FETCH_QUERY = f"(X-GM-MSGID X-GM-LABELS FLAGS BODY.PEEK[]<0.{HEAD_BYTES}>)"
 FETCH_BATCH = 50
 
 
@@ -46,6 +46,7 @@ class InboxMessage(NamedTuple):
     subject: str
     excerpt: str
     labels: set[str]
+    seen: bool
 
 
 def connect(address: str, app_password: str) -> ImapConnection:
@@ -127,9 +128,10 @@ UNDATED = datetime(1970, 1, 1, tzinfo=UTC)
 
 def _sent(message: EmailMessage) -> datetime:
     try:
-        return parsedate_to_datetime(str(message.get("Date", "")))
+        sent = parsedate_to_datetime(str(message.get("Date", "")))
     except TypeError, ValueError:
         return UNDATED
+    return sent if sent.tzinfo else sent.replace(tzinfo=UTC)
 
 
 def _excerpt(message: EmailMessage) -> str:
@@ -151,6 +153,7 @@ def _parse_message(head: tuple[bytes, bytes]) -> InboxMessage:
         str(message.get("Subject", "")),
         _excerpt(message),
         _label_names(_match(r"X-GM-LABELS \(([^)]*)\)", prefix)),
+        SEEN_FLAG in _match(r"(?<![-\w])FLAGS \(([^)]*)\)", prefix).split(),
     )
 
 

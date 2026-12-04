@@ -1,8 +1,9 @@
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
 import pytest
+import time_machine
 from orc_extras.gmail_sorter import api, imap
 from orc_extras.gmail_sorter.api import Rule
 
@@ -18,8 +19,20 @@ ACCOUNT = Login("me@gmail-sorter.test", "placeholder")
 LABELS = ["Application", "Interview", "Interviewing", "Interviewing/Recruiter", "Recruiter", "Work", "Rejection", "Ameriprise"]
 
 
-def msg(msgid: str, subject: str, excerpt: str, labels: set[str], sender: str = "a@gmail-sorter.test") -> imap.InboxMessage:
-    return imap.InboxMessage(msgid, datetime(2026, 12, 1, 10), sender, subject, excerpt, labels)
+NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
+WEEK = timedelta(days=7)
+
+
+def msg(
+    msgid: str,
+    subject: str,
+    excerpt: str,
+    labels: set[str],
+    sender: str = "a@gmail-sorter.test",
+    sent: datetime = datetime(2026, 12, 1, 10, tzinfo=UTC),
+    seen: bool = False,
+) -> imap.InboxMessage:
+    return imap.InboxMessage(msgid, sent, sender, subject, excerpt, labels, seen)
 
 
 @dataclass
@@ -114,7 +127,7 @@ def test_cycle_returns_unread_summed_across_labels(calls: Calls, monkeypatch: py
     unread = {"Work": [msg("u1", "a", "b", {"Work"}), msg("u2", "a", "b", {"Work"})], "Recruiter": [msg("u3", "a", "b", {"Recruiter"})]}
     monkeypatch.setattr(imap, "list_unread", lambda channel_id, name: unread.get(name, []))
 
-    assert api.cycle(ACCOUNT, []) == 3
+    assert api.cycle(ACCOUNT, [], timedelta()) == 3
 
 
 def test_training_reads_at_most_the_cap_per_label(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -150,9 +163,65 @@ def test_a_child_label_applies_only_the_child(calls: Calls) -> None:
     assert calls.applied == [("5", ("Interviewing/Recruiter",), ("\\Inbox",))]
 
 
+def test_earlier_rule_label_beats_longer(calls: Calls) -> None:
+    calls.inbox = [msg("7", "x", "y", {"\\Inbox", "Work", "Recruiter"})]
+    rules = [Rule("spence", "*@work.test", "Work"), Rule("spence", "*@recruiter.test", "Recruiter")]
+
+    api.sort_inbox(ACCOUNT, rules)
+
+    assert calls.applied == [("7", (), ("Recruiter", "\\Inbox"))]
+
+
+def test_ruled_label_beats_unruled_child(calls: Calls) -> None:
+    calls.inbox = [msg("8", "x", "y", {"\\Inbox", "Work", "Interviewing/Recruiter"})]
+
+    api.sort_inbox(ACCOUNT, [Rule("spence", "*@work.test", "Work")])
+
+    assert calls.applied == [("8", (), ("Interviewing/Recruiter", "\\Inbox"))]
+
+
 def test_child_label_is_kept_over_its_parent(calls: Calls) -> None:
     calls.inbox = [msg("6", "x", "y", {"\\Inbox", "Interviewing", "Interviewing/Recruiter"})]
 
     api.sort_inbox(ACCOUNT)
 
     assert calls.applied == [("6", (), ("Interviewing", "\\Inbox"))]
+
+
+def test_read_mail_is_never_moved(calls: Calls) -> None:
+    calls.inbox = [
+        msg("9", "quarterly report", "quarterly report numbers", {"\\Inbox"}, seen=True),
+        msg("10", "hi", "hi", {"\\Inbox"}, sender="jobs@linkedin.com", seen=True),
+        msg("11", "x", "y", {"\\Inbox", "Work"}, seen=True),
+    ]
+
+    api.sort_inbox(ACCOUNT, [Rule("spence", "*@linkedin.com", "LinkedIn")])
+
+    assert calls.applied == []
+
+
+@time_machine.travel(NOW, tick=False)
+def test_young_unread_mail_waits(calls: Calls) -> None:
+    calls.inbox = [msg("12", "quarterly report", "quarterly report numbers", {"\\Inbox"}, sent=NOW - timedelta(days=6))]
+
+    api.sort_inbox(ACCOUNT, wait=WEEK)
+
+    assert calls.applied == []
+
+
+@time_machine.travel(NOW, tick=False)
+def test_unread_mail_past_wait_is_classified(calls: Calls) -> None:
+    calls.inbox = [msg("13", "quarterly report", "quarterly report numbers", {"\\Inbox"}, sent=NOW - timedelta(days=8))]
+
+    api.sort_inbox(ACCOUNT, wait=WEEK)
+
+    assert calls.applied == [("13", ("Work",), ("\\Inbox",))]
+
+
+@time_machine.travel(NOW, tick=False)
+def test_rule_files_young_mail_at_once(calls: Calls) -> None:
+    calls.inbox = [msg("14", "hi", "hi", {"\\Inbox"}, sender="jobs@linkedin.com", sent=NOW - timedelta(hours=1))]
+
+    api.sort_inbox(ACCOUNT, [Rule("spence", "*@linkedin.com", "LinkedIn")], WEEK)
+
+    assert calls.applied == [("14", ("LinkedIn",), ("\\Inbox",))]

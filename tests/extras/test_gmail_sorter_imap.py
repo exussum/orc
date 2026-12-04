@@ -48,8 +48,8 @@ def html_only_message() -> bytes:
     ).encode()
 
 
-def fetch_response(uid: int, msgid: int, labels: str, body: bytes) -> ImapResult:
-    prefix = f"{uid} (X-GM-MSGID {msgid} X-GM-LABELS ({labels}) UID {uid} BODY[] {{{len(body)}}}".encode()
+def fetch_response(uid: int, msgid: int, labels: str, body: bytes, flags: str = "") -> ImapResult:
+    prefix = f"{uid} (X-GM-MSGID {msgid} X-GM-LABELS ({labels}) FLAGS ({flags}) UID {uid} BODY[] {{{len(body)}}}".encode()
     data: ImapData = [(prefix, body), b")"]
     return "OK", data
 
@@ -130,6 +130,24 @@ def test_fetch_inbox_message_reads_id_labels_and_headers() -> None:
     assert message.subject == "statement"
     assert message.excerpt == "balance statement ready"
     assert message.sent == datetime(2026, 12, 1, 10, 0, tzinfo=message.sent.tzinfo)
+    assert message.seen is False
+
+
+def test_fetch_reads_the_seen_flag() -> None:
+    conn = FakeConn(fetches={"7": fetch_response(7, 1278, "\\Inbox", plain_message("x"), flags="\\Seen \\Flagged")})
+
+    (message,) = imap._fetch_all(conn, [b"7"])
+
+    assert message.seen is True
+
+
+def test_minus_zero_date_reads_as_utc() -> None:
+    body = b"From: a@gmail-sorter.test\r\nSubject: s\r\nDate: Mon, 01 Dec 2026 10:00:00 -0000\r\n\r\nhi"
+    conn = FakeConn(fetches={"9": fetch_response(9, 1, "\\Inbox", body)})
+
+    (message,) = imap._fetch_all(conn, [b"9"])
+
+    assert message.sent == datetime(2026, 12, 1, 10, tzinfo=UTC)
 
 
 def test_list_inbox_fetches_every_inbox_message(connected: Callable[[FakeConn], FakeConn]) -> None:

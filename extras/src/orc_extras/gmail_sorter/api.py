@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
 from fnmatch import fnmatchcase
 from typing import NamedTuple
@@ -62,23 +63,30 @@ def _predict(model: Pipeline | None, messages: Sequence[imap.InboxMessage]) -> l
     return [str(model.classes_[b]) if c >= GENERAL_THRESHOLD else None for b, c in zip(best, confidence, strict=True)]
 
 
+def _kept_label(rules: Sequence[Rule], names: Sequence[str], labels: set[str]) -> str | None:
+    order = list(dict.fromkeys(rule.label for rule in rules))
+    held = [name for name in names if name in labels]
+    return min(held, key=lambda name: (order.index(name) if name in order else len(order), -len(name)), default=None)
+
+
 def _rule_label(rules: Sequence[Rule], message: imap.InboxMessage) -> str | None:
     address = parseaddr(message.sender)[1]
     return next((rule.label for rule in rules if rule.matches(address)), None)
 
 
 @imap.shared_connections
-def sort_inbox(account: imap.Credentials, rules: Sequence[Rule] = ()) -> None:
+def sort_inbox(account: imap.Credentials, rules: Sequence[Rule] = (), wait: timedelta = timedelta()) -> None:
     names = imap.user_labels(account)
     model = _train(account, names)
-    inbox = [m for m in imap.list_inbox(account) if ACK_LABEL not in m.labels]
+    inbox = [m for m in imap.list_inbox(account) if ACK_LABEL not in m.labels and not m.seen]
     unlabelled = [m for m in inbox if not (m.labels & set(names))]
-    recommended = _predict(model, unlabelled)
-    predicted = {m.id: _rule_label(rules, m) or guess for m, guess in zip(unlabelled, recommended, strict=True)}
+    predicted = {m.id: _rule_label(rules, m) for m in unlabelled}
+    cutoff = datetime.now(UTC) - wait
+    waited = [m for m in unlabelled if predicted[m.id] is None and m.sent <= cutoff]
+    predicted.update(zip((m.id for m in waited), _predict(model, waited), strict=True))
 
     for message in inbox:
-        # Longest match first, so a child label is kept over its parent when both are on the message.
-        current = max((name for name in names if name in message.labels), key=len, default=None)
+        current = _kept_label(rules, names, message.labels)
         target = current if current is not None else predicted.get(message.id)
         wanted = [target] if target else []
         add = tuple(dict.fromkeys(name for name in wanted if name not in message.labels))
@@ -100,7 +108,7 @@ def unread_by_label(account: imap.Credentials) -> dict[str, list[imap.InboxMessa
     return found
 
 
-def cycle(account: imap.Credentials, rules: Sequence[Rule]) -> int:
+def cycle(account: imap.Credentials, rules: Sequence[Rule], wait: timedelta) -> int:
     """Sort the inbox by sender rules and classifier, then return the unread count across user labels."""
-    sort_inbox(account, rules)
+    sort_inbox(account, rules, wait)
     return sum(len(messages) for messages in unread_by_label(account).values())

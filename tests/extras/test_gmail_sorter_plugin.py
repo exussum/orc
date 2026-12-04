@@ -1,3 +1,4 @@
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -41,19 +42,20 @@ def test_declare_requests_address_and_password_secrets(config_text):
 
 def test_cron_run_sorts_each_account_with_its_own_rules(ctx, monkeypatch, config_text):
     cycles = []
-    monkeypatch.setattr(api, "cycle", lambda login, rules: cycles.append((login, rules)) or 0)
+    monkeypatch.setattr(api, "cycle", lambda login, rules, wait: cycles.append((login, rules, wait)) or 0)
     ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
     ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
 
     plugins._run_cycle(ctx=ctx)
 
-    [(login, rules)] = cycles
+    [(login, rules, wait)] = cycles
     assert login == plugins.Login("spence", "me@gmail.test", "placeholder")
     assert [r.label for r in rules] == ["LinkedIn", "Ameriprise"]
+    assert wait == timedelta(days=7)
 
 
 def test_cron_pushes_unread_count_under_one_tag(ctx, monkeypatch, config_text):
-    monkeypatch.setattr(api, "cycle", lambda login, rules: 7)
+    monkeypatch.setattr(api, "cycle", lambda login, rules, wait: 7)
     ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
     ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
 
@@ -66,7 +68,7 @@ def test_cron_pushes_unread_count_under_one_tag(ctx, monkeypatch, config_text):
 
 
 def test_cron_skips_push_when_zero_unread(ctx, monkeypatch, config_text):
-    monkeypatch.setattr(api, "cycle", lambda login, rules: 0)
+    monkeypatch.setattr(api, "cycle", lambda login, rules, wait: 0)
     ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
     ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
 
@@ -76,7 +78,7 @@ def test_cron_skips_push_when_zero_unread(ctx, monkeypatch, config_text):
 
 
 def test_cron_logs_a_failed_cycle_and_skips_the_push(ctx, monkeypatch, config_text):
-    def fail(login, rules):
+    def fail(login, rules, wait):
         raise OSError("boom")
 
     monkeypatch.setattr(api, "cycle", fail)
@@ -89,10 +91,10 @@ def test_cron_logs_a_failed_cycle_and_skips_the_push(ctx, monkeypatch, config_te
     ctx.api.notify.assert_not_called()
 
 
-def test_load_settings_reads_cron(config_text):
+def test_load_settings_reads_cron_and_wait(config_text):
     settings = gmail_sorter.load_settings(SimpleNamespace(plugin_configs={gmail_sorter.CONFIG: config_text}))
 
-    assert settings == gmail_sorter.Settings("*/15 * * * *")
+    assert settings == gmail_sorter.Settings("*/15 * * * *", 7)
 
 
 def test_cron_is_registered_with_configured_crontab(ctx):

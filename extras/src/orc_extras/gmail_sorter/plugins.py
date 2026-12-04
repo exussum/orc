@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import NamedTuple
 
 from orc import model as m
@@ -26,16 +27,17 @@ def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
 
 def _run_cycle(*, ctx: m.AppContext) -> None:
     # Imported here: the package __init__ imports this module, so a top-level import would be circular.
-    from orc_extras.gmail_sorter import load
+    from orc_extras.gmail_sorter import load, load_settings
 
     accounts, rules = load(ctx.config)
+    wait = timedelta(days=load_settings(ctx.config).wait_days)
     secrets = ctx.config.secrets.other
     for account in accounts:
         login = Login(account.name, account.address, secrets[account.password_secret])
         account_rules = [rule for rule in rules if rule.account == account.name]
         ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL))
         try:
-            unread = api.cycle(login, account_rules)
+            unread = api.cycle(login, account_rules, wait)
         except Exception as exc:
             ctx.log.write(f"Failed: {exc}")
             continue

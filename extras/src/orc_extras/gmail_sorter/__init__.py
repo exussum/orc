@@ -19,6 +19,7 @@ rule <account> <sender> <label>
 
 class Settings(NamedTuple):
     cron: str
+    wait_days: int
 
 
 class Account(NamedTuple):
@@ -28,7 +29,7 @@ class Account(NamedTuple):
 
 
 SERIALIZERS = {
-    "setting": scalar(Settings),
+    "setting": scalar(Settings, types={"wait_days": cast.int}),
     "account": array(Account),
     "rule": array(Rule),
 }
