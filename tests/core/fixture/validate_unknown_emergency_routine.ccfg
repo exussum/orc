@@ -1,4 +1,4 @@
-version 3
+version 4
 
 setting base_url         http://orc.test
 setting lan_domain       orc.test

@@ -401,7 +401,7 @@ def _condition(person=None, weather=None):
 
 
 def test_validate_requires_version():
-    with pytest.raises(ConfigError, match="Missing required line: version 3"):
+    with pytest.raises(ConfigError, match=f"Missing required line: version {CONFIG_VERSION}"):
         validate(parse_config(""))
 
 
@@ -409,7 +409,7 @@ def test_version_accepted():
     assert parse_config(f"version {CONFIG_VERSION}").version == CONFIG_VERSION
 
 
-@pytest.mark.parametrize("text", ["version 99", "version 3\nversion 3", "version abc"])
+@pytest.mark.parametrize("text", ["version 99", "version 4\nversion 4", "version abc"])
 def test_version_rejected(text):
     with pytest.raises(ConfigError):
         parse_config(text)
