@@ -11,9 +11,9 @@ export UV_PUBLISH_PASSWORD=a
 export UV_PUBLISH_URL="$ORC_REGISTRY_URL"
 
 git checkout src/orc/_build.py
-rm -rf src/orc/static/tailwind.min.css dist
+rm -rf src/orc/static/generated/tailwind.min.css dist
 
-tailwindcss -i src/css/tailwind.src.css -o src/orc/static/tailwind.min.css --minify
+tailwindcss -i src/css/tailwind.src.css -o src/orc/static/generated/tailwind.min.css --minify
 
 if [ -n "$(git status --porcelain)" ]; then
     echo "Error: uncommitted changes present" >&2

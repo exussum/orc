@@ -1,7 +1,7 @@
 from pathlib import Path
 
 SOURCE = Path("src/mac")
-OUTPUT = Path("src/orc/static/meet-in-chrome.sh")
+OUTPUT = Path("src/orc/static/generated/meet-in-chrome.sh")
 
 
 def build() -> Path:
