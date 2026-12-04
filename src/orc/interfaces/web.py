@@ -551,7 +551,7 @@ def _hooks_bundle(scripts: tuple[tuple[str, Path], ...]) -> str:
 
 @cache
 def _config_text(config_dir: str) -> str:
-    return (Path(config_dir) / "config.orc").read_text()
+    return (Path(config_dir) / "config.ccfg").read_text()
 
 
 def _with_dewpoint(attributes: dict[str, Any]) -> dict[str, Any]:

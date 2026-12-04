@@ -156,14 +156,14 @@
                 <div class="p-2">
                     <details>
                         <summary class="orc-accordion-summary">
-                            config.orc
+                            config.ccfg
                         </summary>
                         <div class="orc-config p-4 font-mono overflow-x-auto">{{ html|safe }}</div>
                     </details>
                     {% for name, plugin_html in plugin_htmls.items() %}
                         <details>
                             <summary class="orc-accordion-summary">
-                                {{ name }}.orc
+                                {{ name }}.ccfg
                             </summary>
                             <div class="orc-config p-4 font-mono overflow-x-auto">{{ plugin_html|safe }}</div>
                         </details>

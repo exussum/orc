@@ -43,9 +43,9 @@ repos:
     hooks:
       - id: protect-sample-config
         name: sample config staged
-        entry: bash -c 'git diff --cached --quiet -- src/config.orc || { echo "sample config — commit with SKIP=protect-sample-config"; exit 1; }'
+        entry: bash -c 'git diff --cached --quiet -- src/config.ccfg || { echo "sample config — commit with SKIP=protect-sample-config"; exit 1; }'
         language: system
-        files: ^src/config\.orc$
+        files: ^src/config\.ccfg$
         pass_filenames: false
 
       - id: betterleaks-config

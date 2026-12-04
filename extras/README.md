@@ -8,7 +8,7 @@ devices, secrets, environment), see the [main README](../README.md).
 
 A plugin is a separate pip-installable package that depends on `orc` and
 exposes one or more plain functions. orc discovers them by dotted path from
-`plugin` lines in `config.orc` — there is no entry-point registration.
+`plugin` lines in `config.ccfg` — there is no entry-point registration.
 
 ```
 extras/
@@ -78,7 +78,7 @@ directly:
 | Field              | What it is              | What it provides                                                                                                                                                              |
 | ------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ctx.api`          | `orc.api` module        | The verbs of the system. Everything a plugin does to the outside world goes through this module.                                                                              |
-| `ctx.config`       | runtime configuration   | What the operator decided. The parsed `config.orc` plus environment settings.                                                                                                 |
+| `ctx.config`       | runtime configuration   | What the operator decided. The parsed `config.ccfg` plus environment settings.                                                                                                 |
 | `ctx.engine`       | `orc_engine` `Runtime`  | The rule evaluator. `ctx.engine.evaluate(...)` answers rules and watches against live reads; scene snapshots go through `ctx.api.override_scene` and `ctx.api.restore_scene`. |
 | `ctx.scheduler`    | `Scheduler` protocol    | Deferred work. `once`, `now`, `cron`, and `cancel` let a plugin queue a follow-up job to run at a later time instead of acting immediately.                                   |
 | `ctx.orc`          | top-level `orc` package | The devices themselves. The enums used to say which device a config applies to.                                                                                               |
@@ -88,9 +88,9 @@ For work scheduled to run later (this plugin queues a follow-up job with
 `ctx.scheduler.once`), give the job function a `ctx` keyword parameter —
 the scheduler passes the context to it at run time.
 
-## 2. Register it in config.orc
+## 2. Register it in config.ccfg
 
-Add a `plugin` line to `$ORC_CONFIG_DIR/config.orc`: a display name, the
+Add a `plugin` line to `$ORC_CONFIG_DIR/config.ccfg`: a display name, the
 plugin's package, an optional function name (imported from the package
 itself, so it must be re-exported there — for example
 `from orc_extras.lg_tv.plugins import pair_tv` makes the bare name `pair_tv`
@@ -111,7 +111,7 @@ pip install ./extras            # alongside: pip install ./data .
 
 (For development, `pip install -e ./extras`.)
 
-Restart orc; the function is imported when `config.orc` is parsed at startup.
+Restart orc; the function is imported when `config.ccfg` is parsed at startup.
 A bad dotted path fails fast with a config error at that point, not at
 trigger time.
 
@@ -188,7 +188,7 @@ ids, `<start>`/`<stop>` parsed into times) does that conversion itself, as
   `Rules(**sensor.rules)` — so a missing or misspelled trigger also fails at
   load.
 
-Each `rules` line names an ad_hoc by id from the main `config.orc`, run exactly
+Each `rules` line names an ad_hoc by id from the main `config.ccfg`, run exactly
 as tapping it in the UI would, `--delay` and reset included; `shutdown` is
 the exception, dispatched under the plugin's own snapshot. Each `timed` line
 names an ad_hoc id or a routine id, resolved to commands at load and dispatched
@@ -210,7 +210,7 @@ Because this package is outside the `orc` package, the config name is
 namespaced as `<package>/<name>`, so the file lives at:
 
 ```
-$ORC_CONFIG_DIR/plugins/orc_extras/entrance_sensor.orc
+$ORC_CONFIG_DIR/plugins/orc_extras/entrance_sensor.ccfg
 ```
 
 For example:

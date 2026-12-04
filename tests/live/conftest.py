@@ -16,8 +16,8 @@ def live_dir(request):
     if (value := request.config.getoption("--live")) is None:
         pytest.skip("live test: run with --live CONFIG_DIR")
     path = Path(value).expanduser()
-    if not (path / "config.orc").is_file():
-        pytest.fail(f"--live {value}: no config.orc there")
+    if not (path / "config.ccfg").is_file():
+        pytest.fail(f"--live {value}: no config.ccfg there")
     return path
 
 

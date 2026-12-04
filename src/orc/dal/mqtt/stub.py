@@ -61,7 +61,7 @@ class _EveryLight(dict[str, Any]):
 def discover(messages: Sequence[m.Message]) -> dict[str, tuple[str, frozenset[m.Capability]]]:
     from orc.kernel.loader import parse_config
 
-    text = (Path(os.environ["ORC_CONFIG_DIR"]) / "config.orc").read_text()
+    text = (Path(os.environ["ORC_CONFIG_DIR"]) / "config.ccfg").read_text()
     lights = parse_config(text, _EveryLight()).enums.get("Light", ())
     return {light.value: (light.value, _capabilities(n)) for n, light in enumerate(lights)}
 

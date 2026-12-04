@@ -11,8 +11,8 @@ one-time calibration (last section).
 
 ## Quick start
 
-1. Add `plugin 'LG AC' orc_extras.lg_ac` to `config.orc` and create
-   `plugins/orc_extras/lg_ac.orc` (below) with `fqdn` set to this server's
+1. Add `plugin 'LG AC' orc_extras.lg_ac` to `config.ccfg` and create
+   `plugins/orc_extras/lg_ac.ccfg` (below) with `fqdn` set to this server's
    real name.
 2. Generate the certificates and store the four PEMs as secrets
    ([Certificates](#certificates)).
@@ -162,7 +162,7 @@ Field maps live in `fieldmap/<MODEL>.json`, keyed on the model the AC
 reports at enrollment. On connect the matching map loads; an unknown model
 logs a warning and runs capture-only (state won't decode) until a map exists.
 
-1. Set `capture True` in `lg_ac.orc` and restart. Recent frames are at
+1. Set `capture True` in `lg_ac.ccfg` and restart. Recent frames are at
    `GET /api/lg_ac/enroll/capture`.
 2. With the plugin up and the AC enrolled, run `lg-ac-calibrate` on the
    broker's host; it subscribes on the plain loopback listener. It walks

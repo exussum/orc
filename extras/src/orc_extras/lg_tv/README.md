@@ -7,7 +7,7 @@ from the UI.
 
 ## Quick start
 
-1. Declare the TV three times in `config.orc`, under the same member name:
+1. Declare the TV three times in `config.ccfg`, under the same member name:
    the `LGTV` device orc commands, the `WebOS` device holding the TV's
    hostname, and the `BroadLink` device holding the blaster's IP.
 2. Add the pairing button:
@@ -27,7 +27,7 @@ device only BroadLink living 192.168.1.40
 The `LGTV` member is what routines and react rules name (`LGTV.living off`).
 Its `WebOS` namesake is the host the webOS client connects to on port 3000,
 and its `BroadLink` namesake is the blaster that sends the toggle. The IR
-code comes from the `broadlink_codes` JSON named in `config.orc`, at
+code comes from the `broadlink_codes` JSON named in `config.ccfg`, at
 `tv.commands.toggle`.
 
 ## Behaviour

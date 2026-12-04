@@ -2,13 +2,13 @@
 
 Event-driven rules: when a Hubitat device reports a change, a `react` rule
 can set other devices, after an optional delay and under an optional
-condition. Rules live in `$ORC_CONFIG_DIR/plugins/orc_extras/react.orc` and
+condition. Rules live in `$ORC_CONFIG_DIR/plugins/orc_extras/react.ccfg` and
 load once at startup.
 
 ## Quick start
 
-1. Add `plugin React orc_extras.react --section system` to `config.orc`.
-2. Create `plugins/orc_extras/react.orc` with one rule per line (see below).
+1. Add `plugin React orc_extras.react --section system` to `config.ccfg`.
+2. Create `plugins/orc_extras/react.ccfg` with one rule per line (see below).
 3. Restart orc. The System page's **React** button lists every rule name
    with a switch that puts it to sleep for its `--pause`.
 

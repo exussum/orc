@@ -58,7 +58,7 @@ def setup(ctx: AppContext) -> None:
     )
     s = cfg.setting
     if s.fqdn.endswith(".example"):
-        raise RuntimeError("lg_ac: set 'fqdn' in lg_ac.orc to this server's real FQDN (still the .example placeholder)")
+        raise RuntimeError("lg_ac: set 'fqdn' in lg_ac.ccfg to this server's real FQDN (still the .example placeholder)")
     capture = Capture()
     adapter = Thinq(
         {str(device.value): device.label or device.name for device in ctx.config.devices.AC}, capture.record if s.capture else None
