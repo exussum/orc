@@ -8,6 +8,8 @@ from orc_engine import engine
 from orc_engine import model as em
 from orc_extras import react
 from orc_extras.react import model, plugins, web
+from orc_queue import Job
+from orc_queue import api as queue_api
 
 import orc
 from orc import api
@@ -209,6 +211,17 @@ def test_run_react_dispatches_action(ctx, ruleset, dispatches, deferred_run, dev
     device_report("1", {"switch": m.ON}, m.OFF)
     ctx.frozen.move_to(ctx.scheduler.once.call_args.args[1])
     deferred_run()
+    assert dispatches() == [(Light.lamp, m.OFF)]
+
+
+def test_queued_run_react_job_dispatches(ctx, ruleset, dispatches, device_report):
+    # Regression: the queue passes only `ctx` and `payload` by name, so _run_react must name its payload `payload`.
+    ruleset(_make(m.Devices(Light.lamp), "switch", m.ON, m.OFF, delay=10), {"1": Light.lamp})
+    device_report("1", {"switch": m.ON}, m.OFF)
+    call = ctx.scheduler.once.call_args
+    ctx.frozen.move_to(call.args[1])
+    job = Job(run_at=call.args[1], expires_at=None, fn=call.args[0], payload=call.args[2], context=ctx)
+    queue_api.run(job)
     assert dispatches() == [(Light.lamp, m.OFF)]
 
 

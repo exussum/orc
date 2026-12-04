@@ -123,7 +123,8 @@ def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status
         ctx.api.dispatch(ctx.api.squish(map(_command, fired), log_conflicts=True))
 
 
-def _recheck(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status, watch: em.Watch[m.Devices]) -> None:
+def _recheck(payload: tuple[m.AppContext, dict[str, m.DeviceEnum], m.Status, em.Watch[m.Devices]]) -> None:
+    ctx, sources, status, watch = payload
     current = _reader(ctx)(MqttDeviceSubject(sources[status.device.id], status.attribute))
     _react(ctx, sources, replace(status, new=current), [watch])
 
@@ -151,9 +152,9 @@ def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
     return em.Command(command.subject, command.value, tag=em.Always())
 
 
-def _run_react(deferred: em.Defer[m.Devices], *, ctx: m.AppContext) -> None:
-    ctx.plugin_state[orc_extras.react].delayed.pop(deferred.watch, None)
-    match ctx.engine.evaluate((deferred,), read=_reader(ctx), force=True):
+def _run_react(payload: em.Defer[m.Devices], *, ctx: m.AppContext) -> None:
+    ctx.plugin_state[orc_extras.react].delayed.pop(payload.watch, None)
+    match ctx.engine.evaluate((payload,), read=_reader(ctx), force=True):
         case (em.Report(em.Watch() as watch, commands),) if commands:
             ctx.plugin_state[orc_extras.react].fired[watch] = ctx.api.local_now()
             _dispatch(ctx, watch)
