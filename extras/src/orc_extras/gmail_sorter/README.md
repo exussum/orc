@@ -13,21 +13,21 @@ Messages already carrying the `skimmer/ack` label are left alone.
 1. Add `plugin Gmail Sorter orc_extras.gmail_sorter` to `config.ccfg`.
 2. Create `plugins/orc_extras/gmail_sorter.ccfg` with one `account` line and any
    `rule` lines (see below).
-3. Store the account's address and a Gmail app password in the secrets provider
+3. Store the account's Gmail app password in the secrets provider
    under the names the `account` line gives.
 4. Restart orc.
 
 ## Grammar
 
 ```
-account <name> <address_secret> <password_secret>
+account <name> <address> <password_secret>
 rule <account> <sender> <label>
 ```
 
 | Part              | Meaning                                                                     |
 | ----------------- | --------------------------------------------------------------------------- |
 | `<name>`          | Account name; `rule` lines refer to it.                                     |
-| `<address_secret>` | Secret holding the Gmail address. Required, non-blank.                     |
+| `<address>`       | The Gmail address, written out in the config. Required.
 | `<password_secret>` | Secret holding the Gmail app password. Required, non-blank.               |
 | `<sender>`        | Case-insensitive glob matched against the sender address; quote if it has spaces. |
 | `<label>`         | Gmail label to file matching mail under. Parent labels are added too.      |
@@ -35,7 +35,7 @@ rule <account> <sender> <label>
 ## Example
 
 ```
-account spence GMAIL_ADDRESS GMAIL_APP_PASSWORD
+account alice alice@gmail.test GMAIL_APP_PASSWORD
 
 rule spence "*@linkedin.com"        LinkedIn
 rule spence "*@americanexpress.com" Amex
