@@ -110,6 +110,13 @@ def test_sent_mail_is_classified_too(calls: Calls) -> None:
     assert calls.applied == [("8", ("Work",), ("\\Inbox",))]
 
 
+def test_cycle_returns_unread_summed_across_labels(calls: Calls, monkeypatch: pytest.MonkeyPatch) -> None:
+    unread = {"Work": [msg("u1", "a", "b", {"Work"}), msg("u2", "a", "b", {"Work"})], "Recruiter": [msg("u3", "a", "b", {"Recruiter"})]}
+    monkeypatch.setattr(imap, "list_unread", lambda channel_id, name: unread.get(name, []))
+
+    assert api.cycle(ACCOUNT, []) == 3
+
+
 def test_training_reads_at_most_the_cap_per_label(monkeypatch: pytest.MonkeyPatch) -> None:
     limits: list[int] = []
 

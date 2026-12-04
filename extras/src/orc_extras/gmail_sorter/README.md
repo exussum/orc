@@ -44,7 +44,7 @@ rule spence "*@americanexpress.com" Amex
 ## Behaviour
 
 - The cron runs every 15 minutes on the fetch queue. Each account is processed
-  in turn; a failure in one stops the run for that cycle.
+  in turn. A failure is written to the activity log and the next account still runs.
 - A `rule` match wins over the classifier. The classifier only files mail it is
   at least 80% sure of.
 - Mail already labelled with a user label keeps it; the plugin files mail under

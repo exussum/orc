@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from email.utils import parseaddr
 from fnmatch import fnmatchcase
 from typing import NamedTuple
@@ -100,17 +100,7 @@ def unread_by_label(account: imap.Credentials) -> dict[str, list[imap.InboxMessa
     return found
 
 
-def cycle(account: imap.Credentials, rules: Sequence[Rule], report: Callable[[str], None]) -> int:
-    """Sort the inbox by sender rules and classifier, then report unread counts per label.
-
-    Returns the unread count in the inbox after sorting.
-    """
+def cycle(account: imap.Credentials, rules: Sequence[Rule]) -> int:
+    """Sort the inbox by sender rules and classifier, then return the unread count across user labels."""
     sort_inbox(account, rules)
-    for label, messages in sorted(unread_by_label(account).items()):
-        report(f"{label}: {len(messages)} unread")
-    return unread_inbox(account)
-
-
-@imap.shared_connections
-def unread_inbox(account: imap.Credentials) -> int:
-    return imap.count_unread(account)
+    return sum(len(messages) for messages in unread_by_label(account).values())
