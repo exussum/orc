@@ -9,7 +9,7 @@ CRON_NAME = "Gmail Sorter"
 
 
 class Log(m.LogSourceEnum):
-    GMAIL_SORTER = "gmail_sorter"
+    GMAIL = "gmail"
 
 
 class Login(NamedTuple):
@@ -33,7 +33,7 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
     for account in accounts:
         login = Login(account.name, account.address, secrets[account.password_secret])
         account_rules = [rule for rule in rules if rule.account == account.name]
-        ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL_SORTER))
+        ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL))
         try:
             unread = api.cycle(login, account_rules)
         except Exception as exc:
@@ -45,5 +45,5 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
 def _notify_unread(ctx: m.AppContext, login: Login, unread: int) -> None:
     if unread == 0:
         return
-    ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL_SORTER))
+    ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL))
     ctx.api.notify(f"{unread} unread", m.Notification(("gmail-unread", login.name), "/log/"))
