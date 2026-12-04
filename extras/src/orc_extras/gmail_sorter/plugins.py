@@ -35,7 +35,8 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
     for account in accounts:
         login = Login(account.name, account.address, secrets[account.password_secret])
         account_rules = [rule for rule in rules if rule.account == account.name]
-        api.cycle(login, account_rules, _report(ctx, login))
+        unread = api.cycle(login, account_rules, _report(ctx, login))
+        _notify_unread(ctx, login, unread)
 
 
 def _report(ctx: m.AppContext, login: Login) -> Callable[[str], None]:
@@ -44,3 +45,9 @@ def _report(ctx: m.AppContext, login: Login) -> Callable[[str], None]:
         ctx.log.write(line)
 
     return report
+
+
+def _notify_unread(ctx: m.AppContext, login: Login, unread: int) -> None:
+    """One push per account, tagged so each cycle replaces the last instead of stacking. No log row."""
+    ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL_SORTER))
+    ctx.api.notify(f"{unread} unread", m.Notification(("gmail-unread", login.name), "/log/"))

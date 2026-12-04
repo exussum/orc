@@ -41,7 +41,7 @@ def test_declare_requests_address_and_password_secrets(config_text):
 
 def test_cron_run_sorts_each_account_with_its_own_rules(ctx, monkeypatch, config_text):
     cycles = []
-    monkeypatch.setattr(api, "cycle", lambda login, rules, report: cycles.append((login, rules)))
+    monkeypatch.setattr(api, "cycle", lambda login, rules, report: cycles.append((login, rules)) or 0)
     ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
     ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
 
@@ -50,6 +50,19 @@ def test_cron_run_sorts_each_account_with_its_own_rules(ctx, monkeypatch, config
     [(login, rules)] = cycles
     assert login == plugins.Login("spence", "me@gmail.test", "placeholder")
     assert [r.label for r in rules] == ["LinkedIn", "Ameriprise"]
+
+
+def test_cron_pushes_unread_count_under_one_tag(ctx, monkeypatch, config_text):
+    monkeypatch.setattr(api, "cycle", lambda login, rules, report: 7)
+    ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
+    ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
+
+    plugins._run_cycle(ctx=ctx)
+    plugins._run_cycle(ctx=ctx)
+
+    sent = [c.args for c in ctx.api.notify.call_args_list]
+    assert sent == [("7 unread", m.Notification(("gmail-unread", "spence"), "/log/"))] * 2
+    ctx.log.write.assert_not_called()
 
 
 def test_cron_is_registered_every_fifteen_minutes(ctx):

@@ -232,3 +232,10 @@ def list_unread(conn: ImapConnection, name: str) -> list[InboxMessage]:
     conn.select(ALL_MAIL, readonly=True)
     _, data = conn.uid("SEARCH", "X-GM-RAW", f'"label:{name} is:unread"')
     return _fetch_all(conn, _search_uids(data))
+
+
+@remote_call
+def count_unread(conn: ImapConnection) -> int:
+    conn.select(ALL_MAIL, readonly=True)
+    _, data = conn.uid("SEARCH", "X-GM-RAW", '"in:inbox is:unread"')
+    return len(_search_uids(data))
