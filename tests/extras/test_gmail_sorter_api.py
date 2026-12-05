@@ -4,8 +4,8 @@ from typing import NamedTuple
 
 import pytest
 import time_machine
-from orc_extras.gmail_sorter import api, imap
-from orc_extras.gmail_sorter.api import Rule
+from orc_extras.gmail_sorter import api, imap, sqlite
+from orc_extras.gmail_sorter.api import Classify, Rule
 
 
 class Login(NamedTuple):
@@ -21,6 +21,7 @@ LABELS = ["Application", "Interview", "Interviewing", "Interviewing/Recruiter", 
 
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
 WEEK = timedelta(days=7)
+ALL = [Classify("spence", label) for label in LABELS]
 
 
 def msg(
@@ -30,9 +31,8 @@ def msg(
     labels: set[str],
     sender: str = "a@gmail-sorter.test",
     sent: datetime = datetime(2026, 12, 1, 10, tzinfo=UTC),
-    seen: bool = False,
 ) -> imap.InboxMessage:
-    return imap.InboxMessage(msgid, sent, sender, subject, excerpt, labels, seen)
+    return imap.InboxMessage(msgid, sent, sender, subject, excerpt, labels)
 
 
 @dataclass
@@ -63,45 +63,32 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> Calls:
     monkeypatch.setattr(imap, "list_label", list_label)
     monkeypatch.setattr(imap, "list_inbox", lambda channel_id: state.inbox)
     monkeypatch.setattr(imap, "apply", apply)
+    sqlite.init_db()
     return state
 
 
-def test_unlabelled_mail_gets_the_group_it_is_predicted_into(calls: Calls) -> None:
+@time_machine.travel(NOW, tick=False)
+def test_guess_is_labelled_and_stays_in_inbox(calls: Calls) -> None:
     calls.inbox = [msg("1", "quarterly report", "quarterly report numbers", {"\\Inbox"})]
 
-    api.sort_inbox(ACCOUNT)
+    api.sort_inbox(ACCOUNT, classify=ALL, archive_after=WEEK)
 
-    assert calls.applied == [("1", ("Work",), ("\\Inbox",))]
+    assert calls.applied == [("1", ("Work",), ())]
+    assert sqlite.fetch_labelled(ACCOUNT.address) == {"1": sqlite.Labelled("Work", NOW, False)}
 
 
 def test_low_confidence_mail_stays_put(calls: Calls) -> None:
     calls.inbox = [msg("2", "zzz", "qqq", {"\\Inbox"})]
 
-    api.sort_inbox(ACCOUNT)
+    api.sort_inbox(ACCOUNT, classify=ALL)
 
     assert calls.applied == []
 
 
-def test_a_group_label_already_on_the_message_is_kept(calls: Calls) -> None:
-    calls.inbox = [msg("3", "pizza night", "pizza dinner", {"\\Inbox", "Recruiter"})]
+def test_mail_you_labelled_is_untouched(calls: Calls) -> None:
+    calls.inbox = [msg("3", "quarterly report", "quarterly report numbers", {"\\Inbox", "Recruiter"})]
 
-    api.sort_inbox(ACCOUNT)
-
-    assert calls.applied == [("3", (), ("\\Inbox",))]
-
-
-def test_a_message_already_in_its_group_only_leaves_the_inbox(calls: Calls) -> None:
-    calls.inbox = [msg("4", "x", "y", {"\\Inbox", "Work"})]
-
-    api.sort_inbox(ACCOUNT)
-
-    assert calls.applied == [("4", (), ("\\Inbox",))]
-
-
-def test_acknowledged_mail_is_left_alone(calls: Calls) -> None:
-    calls.inbox = [msg("5", "quarterly report", "quarterly report numbers", {"\\Inbox", "skimmer/ack"})]
-
-    api.sort_inbox(ACCOUNT)
+    api.sort_inbox(ACCOUNT, classify=ALL)
 
     assert calls.applied == []
 
@@ -109,25 +96,127 @@ def test_acknowledged_mail_is_left_alone(calls: Calls) -> None:
 def test_sorting_never_marks_mail_read(calls: Calls) -> None:
     calls.inbox = [msg("7", "quarterly report", "quarterly report numbers", {"\\Inbox"})]
 
-    api.sort_inbox(ACCOUNT)
+    api.sort_inbox(ACCOUNT, classify=ALL)
 
     assert calls.applied
     assert calls.seen == [False] * len(calls.applied)
 
 
-def test_sent_mail_is_classified_too(calls: Calls) -> None:
-    calls.inbox = [msg("8", "quarterly report", "quarterly report numbers", {"\\Inbox"}, sender="sender@gmail-sorter.test")]
+def test_rule_beats_the_guess(calls: Calls) -> None:
+    calls.inbox = [msg("4", "quarterly report", "quarterly report numbers", {"\\Inbox"}, sender="Jobs <jobs@linkedin.com>")]
+
+    api.sort_inbox(ACCOUNT, [Rule("spence", "*@linkedin.com", "LinkedIn")], ALL)
+
+    assert calls.applied == [("4", ("LinkedIn",), ())]
+
+
+def test_first_matching_rule_wins(calls: Calls) -> None:
+    calls.inbox = [msg("5", "hi", "hi", {"\\Inbox"}, sender="felix@felix.test")]
+    rules = [Rule("spence", "felix@*", "Felix"), Rule("spence", "*@felix.test", "Co-op")]
+
+    api.sort_inbox(ACCOUNT, rules, ALL)
+
+    assert calls.applied == [("5", ("Felix",), ())]
+
+
+def test_label_kept_past_wait_is_archived(calls: Calls) -> None:
+    sqlite.insert_labelled(ACCOUNT.address, "6", "Work", NOW - WEEK)
+    calls.inbox = [msg("6", "x", "y", {"\\Inbox", "Work"})]
+
+    with time_machine.travel(NOW, tick=False):
+        api.sort_inbox(ACCOUNT, classify=ALL, archive_after=WEEK)
+
+    assert calls.applied == [("6", (), ("\\Inbox",))]
+    assert sqlite.fetch_labelled(ACCOUNT.address) == {}
+
+
+def test_label_inside_wait_stays_in_inbox(calls: Calls) -> None:
+    sqlite.insert_labelled(ACCOUNT.address, "8", "Work", NOW - timedelta(days=6))
+    calls.inbox = [msg("8", "x", "y", {"\\Inbox", "Work"})]
+
+    with time_machine.travel(NOW, tick=False):
+        api.sort_inbox(ACCOUNT, classify=ALL, archive_after=WEEK)
+
+    assert calls.applied == []
+
+
+def test_removed_label_is_never_redone(calls: Calls) -> None:
+    sqlite.insert_labelled(ACCOUNT.address, "9", "Work", NOW - timedelta(days=1))
+    calls.inbox = [msg("9", "quarterly report", "quarterly report numbers", {"\\Inbox"})]
+
+    with time_machine.travel(NOW, tick=False):
+        api.sort_inbox(ACCOUNT, classify=ALL, archive_after=WEEK)
+    with time_machine.travel(NOW + timedelta(days=30), tick=False):
+        api.sort_inbox(ACCOUNT, classify=ALL, archive_after=WEEK)
+
+    assert calls.applied == []
+    assert sqlite.fetch_labelled(ACCOUNT.address)["9"].rejected
+
+
+def test_changed_label_counts_as_rejected(calls: Calls) -> None:
+    sqlite.insert_labelled(ACCOUNT.address, "10", "Work", NOW - WEEK)
+    calls.inbox = [msg("10", "x", "y", {"\\Inbox", "Recruiter"})]
+
+    with time_machine.travel(NOW, tick=False):
+        api.sort_inbox(ACCOUNT, classify=ALL, archive_after=WEEK)
+
+    assert calls.applied == []
+    assert sqlite.fetch_labelled(ACCOUNT.address)["10"].rejected
+
+
+def test_rows_leave_with_the_inbox(calls: Calls) -> None:
+    sqlite.insert_labelled(ACCOUNT.address, "11", "Work", NOW)
+    sqlite.reject(ACCOUNT.address, "11")
+
+    api.sort_inbox(ACCOUNT, classify=ALL)
+
+    assert sqlite.fetch_labelled(ACCOUNT.address) == {}
+
+
+def test_pending_guesses_do_not_train(calls: Calls) -> None:
+    calls.examples["Recruiter"] = [msg(f"p{i}", "quarterly report", "quarterly report numbers", {"Recruiter"}) for i in range(8)]
+    for i in range(8):
+        sqlite.insert_labelled(ACCOUNT.address, f"p{i}", "Recruiter", NOW)
+    calls.inbox = [msg(f"p{i}", "x", "y", {"\\Inbox", "Recruiter"}) for i in range(8)]
+    calls.inbox.append(msg("12", "quarterly report", "quarterly report numbers", {"\\Inbox"}))
+    calls.examples["Application"] = [msg(f"a{i}", "pizza night", "pizza dinner with friends", {"Application"}) for i in range(4)]
+
+    with time_machine.travel(NOW, tick=False):
+        api.sort_inbox(ACCOUNT, classify=ALL, archive_after=WEEK)
+
+    assert calls.applied == [("12", ("Work",), ())]
+
+
+def test_guess_outside_classify_is_dropped(calls: Calls) -> None:
+    calls.inbox = [msg("13", "quarterly report", "quarterly report numbers", {"\\Inbox"})]
+
+    api.sort_inbox(ACCOUNT, classify=[Classify("spence", "Recruiter")])
+
+    assert calls.applied == []
+
+
+def test_classified_label_guess_is_used(calls: Calls) -> None:
+    calls.inbox = [msg("14", "pizza night", "pizza dinner with friends", {"\\Inbox"})]
+
+    api.sort_inbox(ACCOUNT, classify=[Classify("spence", "Recruiter")])
+
+    assert calls.applied == [("14", ("Recruiter",), ())]
+
+
+def test_no_classify_skips_training(calls: Calls, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(imap, "list_label", lambda channel_id, name, limit=0: pytest.fail("trained without classify"))
+    calls.inbox = [msg("15", "quarterly report", "quarterly report numbers", {"\\Inbox"})]
 
     api.sort_inbox(ACCOUNT)
 
-    assert calls.applied == [("8", ("Work",), ("\\Inbox",))]
+    assert calls.applied == []
 
 
 def test_cycle_returns_unread_summed_across_labels(calls: Calls, monkeypatch: pytest.MonkeyPatch) -> None:
     unread = {"Work": [msg("u1", "a", "b", {"Work"}), msg("u2", "a", "b", {"Work"})], "Recruiter": [msg("u3", "a", "b", {"Recruiter"})]}
     monkeypatch.setattr(imap, "list_unread", lambda channel_id, name: unread.get(name, []))
 
-    assert api.cycle(ACCOUNT, [], timedelta()) == 3
+    assert api.cycle(ACCOUNT, [], [], timedelta()) == 3
 
 
 def test_training_reads_at_most_the_cap_per_label(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,88 +229,22 @@ def test_training_reads_at_most_the_cap_per_label(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(imap, "user_labels", lambda channel_id: LABELS)
     monkeypatch.setattr(imap, "list_label", record)
     monkeypatch.setattr(imap, "list_inbox", lambda channel_id: [])
-    api.sort_inbox(ACCOUNT)
+    sqlite.init_db()
+    api.sort_inbox(ACCOUNT, classify=ALL)
 
     assert limits and all(limit == api.TRAINING_CAP for limit in limits)
 
 
-def test_a_sender_rule_overrides_the_recommended_label(calls: Calls) -> None:
-    calls.inbox = [msg("4", "quarterly report", "quarterly report numbers", {"\\Inbox"}, sender="Jobs <jobs@linkedin.com>")]
-    rules = [Rule("spence", "*@linkedin.com", "LinkedIn")]
+def test_archive_rules_label_old_mail(calls: Calls, monkeypatch: pytest.MonkeyPatch) -> None:
+    found = [imap.Sender("20", "Jobs <jobs@linkedin.com>"), imap.Sender("21", "someone@else.test")]
+    monkeypatch.setattr(imap, "list_archived_senders", lambda channel_id: found)
 
-    api.sort_inbox(ACCOUNT, rules)
+    api.label_archive(ACCOUNT, [Rule("spence", "*@linkedin.com", "LinkedIn")])
 
-    assert calls.applied == [("4", ("LinkedIn",), ("\\Inbox",))]
-
-
-def test_a_child_label_applies_only_the_child(calls: Calls) -> None:
-    calls.inbox = [msg("5", "hello", "hi there", {"\\Inbox"}, sender="jobs@linkedin.com")]
-    rules = [Rule("spence", "*@linkedin.com", "Interviewing/Recruiter")]
-
-    api.sort_inbox(ACCOUNT, rules)
-
-    assert calls.applied == [("5", ("Interviewing/Recruiter",), ("\\Inbox",))]
+    assert calls.applied == [("20", ("LinkedIn",), ())]
 
 
-def test_earlier_rule_label_beats_longer(calls: Calls) -> None:
-    calls.inbox = [msg("7", "x", "y", {"\\Inbox", "Work", "Recruiter"})]
-    rules = [Rule("spence", "*@work.test", "Work"), Rule("spence", "*@recruiter.test", "Recruiter")]
+def test_archive_pass_skipped_without_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(imap, "list_archived_senders", lambda channel_id: pytest.fail("fetched without rules"))
 
-    api.sort_inbox(ACCOUNT, rules)
-
-    assert calls.applied == [("7", (), ("Recruiter", "\\Inbox"))]
-
-
-def test_ruled_label_beats_unruled_child(calls: Calls) -> None:
-    calls.inbox = [msg("8", "x", "y", {"\\Inbox", "Work", "Interviewing/Recruiter"})]
-
-    api.sort_inbox(ACCOUNT, [Rule("spence", "*@work.test", "Work")])
-
-    assert calls.applied == [("8", (), ("Interviewing/Recruiter", "\\Inbox"))]
-
-
-def test_child_label_is_kept_over_its_parent(calls: Calls) -> None:
-    calls.inbox = [msg("6", "x", "y", {"\\Inbox", "Interviewing", "Interviewing/Recruiter"})]
-
-    api.sort_inbox(ACCOUNT)
-
-    assert calls.applied == [("6", (), ("Interviewing", "\\Inbox"))]
-
-
-def test_read_mail_is_never_moved(calls: Calls) -> None:
-    calls.inbox = [
-        msg("9", "quarterly report", "quarterly report numbers", {"\\Inbox"}, seen=True),
-        msg("10", "hi", "hi", {"\\Inbox"}, sender="jobs@linkedin.com", seen=True),
-        msg("11", "x", "y", {"\\Inbox", "Work"}, seen=True),
-    ]
-
-    api.sort_inbox(ACCOUNT, [Rule("spence", "*@linkedin.com", "LinkedIn")])
-
-    assert calls.applied == []
-
-
-@time_machine.travel(NOW, tick=False)
-def test_young_unread_mail_waits(calls: Calls) -> None:
-    calls.inbox = [msg("12", "quarterly report", "quarterly report numbers", {"\\Inbox"}, sent=NOW - timedelta(days=6))]
-
-    api.sort_inbox(ACCOUNT, wait=WEEK)
-
-    assert calls.applied == []
-
-
-@time_machine.travel(NOW, tick=False)
-def test_unread_mail_past_wait_is_classified(calls: Calls) -> None:
-    calls.inbox = [msg("13", "quarterly report", "quarterly report numbers", {"\\Inbox"}, sent=NOW - timedelta(days=8))]
-
-    api.sort_inbox(ACCOUNT, wait=WEEK)
-
-    assert calls.applied == [("13", ("Work",), ("\\Inbox",))]
-
-
-@time_machine.travel(NOW, tick=False)
-def test_rule_files_young_mail_at_once(calls: Calls) -> None:
-    calls.inbox = [msg("14", "hi", "hi", {"\\Inbox"}, sender="jobs@linkedin.com", sent=NOW - timedelta(hours=1))]
-
-    api.sort_inbox(ACCOUNT, [Rule("spence", "*@linkedin.com", "LinkedIn")], WEEK)
-
-    assert calls.applied == [("14", ("LinkedIn",), ("\\Inbox",))]
+    api.label_archive(ACCOUNT, [])

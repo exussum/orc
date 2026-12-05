@@ -1,8 +1,11 @@
-setting cron      '*/15 * * * *'
-setting wait_days 7
+setting cron               '*/15 * * * *'
+setting archive_after_days 7
 
 account alice alice@gmail.test GMAIL_APP_PASSWORD
 
 rule alice "*@linkedin.com"        LinkedIn
 rule alice "*@americanexpress.com" Amex
 rule alice "*@chase.com"           Notices
+
+classify alice Notices
+classify alice Interviewing/Recruiter

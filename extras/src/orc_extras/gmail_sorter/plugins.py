@@ -29,15 +29,16 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
     # Imported here: the package __init__ imports this module, so a top-level import would be circular.
     from orc_extras.gmail_sorter import load, load_settings
 
-    accounts, rules = load(ctx.config)
-    wait = timedelta(days=load_settings(ctx.config).wait_days)
+    accounts, rules, classify = load(ctx.config)
+    archive_after = timedelta(days=load_settings(ctx.config).archive_after_days)
     secrets = ctx.config.secrets.other
     for account in accounts:
         login = Login(account.name, account.address, secrets[account.password_secret])
         account_rules = [rule for rule in rules if rule.account == account.name]
+        account_classify = [line for line in classify if line.account == account.name]
         ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL))
         try:
-            unread = api.cycle(login, account_rules, wait)
+            unread = api.cycle(login, account_rules, account_classify, archive_after)
         except Exception as exc:
             ctx.log.write(f"Failed: {exc}")
             continue

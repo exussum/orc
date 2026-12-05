@@ -48,8 +48,8 @@ def html_only_message() -> bytes:
     ).encode()
 
 
-def fetch_response(uid: int, msgid: int, labels: str, body: bytes, flags: str = "") -> ImapResult:
-    prefix = f"{uid} (X-GM-MSGID {msgid} X-GM-LABELS ({labels}) FLAGS ({flags}) UID {uid} BODY[] {{{len(body)}}}".encode()
+def fetch_response(uid: int, msgid: int, labels: str, body: bytes) -> ImapResult:
+    prefix = f"{uid} (X-GM-MSGID {msgid} X-GM-LABELS ({labels}) UID {uid} BODY[] {{{len(body)}}}".encode()
     data: ImapData = [(prefix, body), b")"]
     return "OK", data
 
@@ -130,15 +130,6 @@ def test_fetch_inbox_message_reads_id_labels_and_headers() -> None:
     assert message.subject == "statement"
     assert message.excerpt == "balance statement ready"
     assert message.sent == datetime(2026, 12, 1, 10, 0, tzinfo=message.sent.tzinfo)
-    assert message.seen is False
-
-
-def test_fetch_reads_the_seen_flag() -> None:
-    conn = FakeConn(fetches={"7": fetch_response(7, 1278, "\\Inbox", plain_message("x"), flags="\\Seen \\Flagged")})
-
-    (message,) = imap._fetch_all(conn, [b"7"])
-
-    assert message.seen is True
 
 
 def test_minus_zero_date_reads_as_utc() -> None:
@@ -259,3 +250,16 @@ def test_user_labels_skips_system_folders_and_unselectable_ones() -> None:
     ]
 
     assert imap._user_label_names(lines) == ["Amex", "Work Stuff"]
+
+
+def test_archived_senders_read_id_and_from(connected: Callable[[FakeConn], FakeConn]) -> None:
+    head = b"From: Bank <bank@gmail-sorter.test>\r\n\r\n"
+    conn = connected(
+        FakeConn(
+            search_results={imap.ARCHIVED_UNLABELLED_QUERY: b"3"},
+            fetches={"3": ("OK", [(b"3 (X-GM-MSGID 77 BODY[HEADER.FIELDS (FROM)] {40}", head), b")"])},
+        )
+    )
+
+    assert imap.list_archived_senders(ACCOUNT) == [imap.Sender("77", "Bank <bank@gmail-sorter.test>")]
+    assert conn.selected == imap.ALL_MAIL

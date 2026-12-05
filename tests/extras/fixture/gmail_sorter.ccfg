@@ -1,7 +1,10 @@
-setting cron      '*/15 * * * *'
-setting wait_days 7
+setting cron               '*/15 * * * *'
+setting archive_after_days 7
 
 account spence me@gmail.test GMAIL_APP_PASSWORD
 
 rule spence "*@linkedin.com" LinkedIn
 rule spence "*ameriprise*"   Ameriprise
+
+classify spence Notices
+classify spence Interviewing/Recruiter

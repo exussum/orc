@@ -8,7 +8,7 @@ from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
 
-from orc_extras.gmail_sorter import imap
+from orc_extras.gmail_sorter import imap, sqlite
 
 
 class Rule(NamedTuple):
@@ -22,8 +22,13 @@ class Rule(NamedTuple):
         return fnmatchcase(sender.casefold(), self.sender.casefold())
 
 
-# The Gmail label names stay as they were in skimmer so existing mail keeps its labels.
-ACK_LABEL = "skimmer/ack"
+class Classify(NamedTuple):
+    """`classify <account> <label>`: a label the classifier may file mail under."""
+
+    account: str
+    label: str
+
+
 GENERAL_THRESHOLD = 0.8
 ALPHA = 0.1
 MIN_CLASSES = 2
@@ -34,11 +39,13 @@ def _text(message: imap.InboxMessage) -> str:
     return f"{message.sender} {message.subject} {message.excerpt}"
 
 
-def _train(account: imap.Credentials, names: Sequence[str]) -> Pipeline | None:
+def _train(account: imap.Credentials, names: Sequence[str], pending: set[str]) -> Pipeline | None:
     docs: list[str] = []
     labels: list[str] = []
     for name in names:
         for message in imap.list_label(account, name, limit=TRAINING_CAP):
+            if message.id in pending:
+                continue
             docs.append(_text(message))
             labels.append(name)
     if len(set(labels)) < MIN_CLASSES:
@@ -63,38 +70,53 @@ def _predict(model: Pipeline | None, messages: Sequence[imap.InboxMessage]) -> l
     return [str(model.classes_[b]) if c >= GENERAL_THRESHOLD else None for b, c in zip(best, confidence, strict=True)]
 
 
-def _kept_label(rules: Sequence[Rule], names: Sequence[str], labels: set[str]) -> str | None:
-    order = list(dict.fromkeys(rule.label for rule in rules))
-    held = [name for name in names if name in labels]
-    return min(held, key=lambda name: (order.index(name) if name in order else len(order), -len(name)), default=None)
-
-
-def _rule_label(rules: Sequence[Rule], message: imap.InboxMessage) -> str | None:
-    address = parseaddr(message.sender)[1]
+def rule_label(rules: Sequence[Rule], sender: str) -> str | None:
+    address = parseaddr(sender)[1]
     return next((rule.label for rule in rules if rule.matches(address)), None)
 
 
 @imap.shared_connections
-def sort_inbox(account: imap.Credentials, rules: Sequence[Rule] = (), wait: timedelta = timedelta()) -> None:
+def sort_inbox(
+    account: imap.Credentials,
+    rules: Sequence[Rule] = (),
+    classify: Sequence[Classify] = (),
+    archive_after: timedelta = timedelta(),
+) -> None:
+    now = datetime.now(UTC)
     names = imap.user_labels(account)
-    model = _train(account, names)
-    inbox = [m for m in imap.list_inbox(account) if ACK_LABEL not in m.labels and not m.seen]
-    unlabelled = [m for m in inbox if not (m.labels & set(names))]
-    predicted = {m.id: _rule_label(rules, m) for m in unlabelled}
-    cutoff = datetime.now(UTC) - wait
-    waited = [m for m in unlabelled if predicted[m.id] is None and m.sent <= cutoff]
-    predicted.update(zip((m.id for m in waited), _predict(model, waited), strict=True))
+    inbox = imap.list_inbox(account)
+    labelled = sqlite.fetch_labelled(account.address)
+    done = set(labelled) - {m.id for m in inbox}
 
     for message in inbox:
-        current = _kept_label(rules, names, message.labels)
-        target = current if current is not None else predicted.get(message.id)
-        wanted = [target] if target else []
-        add = tuple(dict.fromkeys(name for name in wanted if name not in message.labels))
-        remove = tuple(name for name in names if name in message.labels and name not in wanted)
-        if target and "\\Inbox" in message.labels:
-            remove = (*remove, "\\Inbox")
-        if add or remove:
-            imap.apply(account, message.id, add=add, remove=remove)
+        row = labelled.get(message.id)
+        if row is None or row.rejected:
+            continue
+        if row.label not in message.labels:
+            sqlite.reject(account.address, message.id)
+        elif now - row.at >= archive_after:
+            imap.apply(account, message.id, remove=("\\Inbox",))
+            done.add(message.id)
+    sqlite.delete_labelled(account.address, done)
+
+    fresh = [m for m in inbox if m.id not in labelled and not (m.labels & set(names))]
+    pending = {msgid for msgid, row in labelled.items() if not row.rejected}
+    allowed = {line.label for line in classify}
+    guesses = _predict(_train(account, names, pending) if allowed else None, fresh)
+    for message, guess in zip(fresh, guesses, strict=True):
+        target = rule_label(rules, message.sender) or (guess if guess in allowed else None)
+        if target:
+            imap.apply(account, message.id, add=(target,))
+            sqlite.insert_labelled(account.address, message.id, target, now)
+
+
+@imap.shared_connections
+def label_archive(account: imap.Credentials, rules: Sequence[Rule]) -> None:
+    if not rules:
+        return
+    for found in imap.list_archived_senders(account):
+        if label := rule_label(rules, found.sender):
+            imap.apply(account, found.id, add=(label,))
 
 
 @imap.shared_connections
@@ -108,7 +130,8 @@ def unread_by_label(account: imap.Credentials) -> dict[str, list[imap.InboxMessa
     return found
 
 
-def cycle(account: imap.Credentials, rules: Sequence[Rule], wait: timedelta) -> int:
+def cycle(account: imap.Credentials, rules: Sequence[Rule], classify: Sequence[Classify], archive_after: timedelta) -> int:
     """Sort the inbox by sender rules and classifier, then return the unread count across user labels."""
-    sort_inbox(account, rules, wait)
+    sort_inbox(account, rules, classify, archive_after)
+    label_archive(account, rules)
     return sum(len(messages) for messages in unread_by_label(account).values())
