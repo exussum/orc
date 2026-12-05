@@ -2,10 +2,11 @@ const GMAIL_RULES = `
 <form method="dialog" class="flex flex-col gap-3">
     <div class="text-base font-semibold">How Gmail Sorter labels mail</div>
     <ul class="list-disc pl-5 flex flex-col gap-2">
-        <li><b>Rules</b> label any unlabelled inbox mail, read or unread. The first matching sender rule wins. Old archived mail gets a rule label too, and stays archived.</li>
+        <li><b>Only new mail is labelled.</b> Inbox mail older than <code>archive_after_days</code>, counted from when it arrived, never gets a label.</li>
+        <li><b>Rules</b> label unlabelled inbox mail, read or unread. The first matching sender rule wins. Old archived mail gets a rule label too, and stays archived.</li>
         <li><b>The classifier</b> labels only unread inbox mail, only with labels on its classify list, and only when it is at least 80% sure.</li>
-        <li><b>Labelled inbox mail</b> stays in the inbox for <code>archive_after_days</code>, then is archived. Until then it does not train the classifier.</li>
-        <li><b>Your labels win.</b> Mail you labelled, or whose label you removed or changed, is never touched.</li>
+        <li><b>Any labelled inbox mail</b> is archived once it is <code>archive_after_days</code> old, whoever labelled it. Until then a sorter label does not train the classifier.</li>
+        <li><b>Remove a label to keep mail.</b> The sorter won't put it back, and unlabelled mail is never archived.</li>
     </ul>
     <div class="flex justify-end">
         <button class="orc-btn" value="ok">OK</button>

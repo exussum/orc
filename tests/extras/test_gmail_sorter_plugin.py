@@ -1,88 +1,80 @@
-from datetime import timedelta
-from types import SimpleNamespace
+from datetime import UTC, datetime, timedelta
 
+import orc_extras.gmail_sorter
 import pytest
-from orc_extras import gmail_sorter
-from orc_extras.gmail_sorter import api, plugins
-from orc_extras.gmail_sorter.api import Classify, Rule
+from orc_extras.gmail_sorter import model, plugins
+from orc_extras.gmail_sorter.model import Classify, Rule
 
 from orc import model as m
 from orc.kernel.declarations import Declarations
 
 from .conftest import plugin_config
 
+NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
+
 
 @pytest.fixture
-def config_text():
-    return plugin_config(gmail_sorter, "gmail_sorter")[gmail_sorter.CONFIG]
+def state(ctx) -> model.State:
+    ctx.config.plugin_configs = plugin_config(orc_extras.gmail_sorter, "gmail_sorter")
+    ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
+    ctx.api.local_now.return_value = NOW
+    ctx.plugin_state = {}
+    orc_extras.gmail_sorter.setup(ctx)
+    return ctx.plugin_state[orc_extras.gmail_sorter]
 
 
-def test_load_reads_accounts_and_rules(config_text):
-    accounts, rules, classify = gmail_sorter.load(SimpleNamespace(plugin_configs={gmail_sorter.CONFIG: config_text}))
-
-    assert accounts == [gmail_sorter.Account("spence", "me@gmail.test", "GMAIL_APP_PASSWORD")]
-    assert rules == [Rule("spence", "*@linkedin.com", "LinkedIn"), Rule("spence", "*ameriprise*", "Ameriprise")]
-    assert classify == [Classify("spence", "Notices"), Classify("spence", "Interviewing/Recruiter")]
+def test_load_reads_accounts_and_rules(state: model.State) -> None:
+    assert state.accounts == [model.Account("spence", "me@gmail.test", "GMAIL_APP_PASSWORD")]
+    assert state.rules == [Rule("spence", "*@linkedin.com", "LinkedIn"), Rule("spence", "*ameriprise*", "Ameriprise")]
+    assert state.classify == [Classify("spence", "Notices"), Classify("spence", "Interviewing/Recruiter")]
 
 
-def test_declare_requests_password_secrets(config_text):
+def test_declare_requests_password_secrets() -> None:
     declarations = Declarations()
-    declarations.plugin_configs = {gmail_sorter.CONFIG: config_text}
+    declarations.plugin_configs = plugin_config(orc_extras.gmail_sorter, "gmail_sorter")
 
-    gmail_sorter.declare(declarations)
+    orc_extras.gmail_sorter.declare(declarations)
 
     assert set(declarations.secrets) == {"GMAIL_APP_PASSWORD"}
 
 
-def test_cron_sorts_with_own_rules(ctx, monkeypatch, config_text):
+def test_cron_sorts_with_own_rules(ctx, state, monkeypatch) -> None:
     cycles = []
-    monkeypatch.setattr(api, "cycle", lambda *args: cycles.append(args) or 0)
-    ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
-    ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
+    monkeypatch.setattr(plugins.api, "cycle", lambda *args: cycles.append(args) or 0)
 
     plugins._run_cycle(ctx=ctx)
 
-    [(login, rules, classify, archive_after)] = cycles
-    assert login == plugins.Login("spence", "me@gmail.test", "placeholder")
-    assert [r.label for r in rules] == ["LinkedIn", "Ameriprise"]
-    assert [c.label for c in classify] == ["Notices", "Interviewing/Recruiter"]
-    assert archive_after == timedelta(days=7)
+    [(address, password, rules, classify, cutoff, scanned)] = cycles
+    assert (address, password) == ("me@gmail.test", "placeholder")
+    assert (rules, classify) == (state.rules, state.classify)
+    assert cutoff == NOW - timedelta(days=7)
+    assert scanned is state.scanned["me@gmail.test"]
 
 
-def test_cron_pushes_unread_count(ctx, monkeypatch, config_text):
-    monkeypatch.setattr(api, "cycle", lambda login, rules, classify, archive_after: 7)
-    ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
-    ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
+def test_cron_pushes_unread_count(ctx, state, monkeypatch) -> None:
+    monkeypatch.setattr(plugins.api, "cycle", lambda *args: 7)
 
     plugins._run_cycle(ctx=ctx)
-    plugins._run_cycle(ctx=ctx)
 
-    sent = [c.args for c in ctx.api.notify.call_args_list]
-    assert sent == [("7 unread", m.Notification(("gmail-unread", "spence"), "/log/"))] * 2
+    assert [c.args for c in ctx.api.notify.call_args_list] == [("7 unread", m.Notification(("gmail-unread", "spence"), "/log/"))]
 
 
-def test_failed_cycle_is_logged(ctx, monkeypatch, config_text):
-    def fail(login, rules, classify, archive_after):
+def test_failed_cycle_is_logged(ctx, state, monkeypatch) -> None:
+    def fail(*args):
         raise OSError("boom")
 
-    monkeypatch.setattr(api, "cycle", fail)
-    ctx.config.plugin_configs = {gmail_sorter.CONFIG: config_text}
-    ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
+    monkeypatch.setattr(plugins.api, "cycle", fail)
 
     plugins._run_cycle(ctx=ctx)
 
     ctx.log.write.assert_called_once_with("Failed: boom")
 
 
-def test_load_settings_reads_cron_and_archive(config_text):
-    settings = gmail_sorter.load_settings(SimpleNamespace(plugin_configs={gmail_sorter.CONFIG: config_text}))
-
-    assert settings == gmail_sorter.Settings("*/15 * * * *", 7)
+def test_load_settings_reads_cron_and_archive(state: model.State) -> None:
+    assert state.settings == model.Settings("*/15 * * * *", 7)
 
 
-def test_cron_registered_with_crontab(ctx):
-    plugins.schedule_cron(ctx, "0 9-17 * * 1-5")
-
+def test_cron_registered_with_crontab(ctx, state) -> None:
     ctx.scheduler.cron.assert_called_once_with(
-        plugins._run_cycle, "0 9-17 * * 1-5", id="gmail-sorter-cron", name="Gmail Sorter", queue=m.Queue.FETCH
+        plugins._run_cycle, "*/15 * * * *", id="gmail-sorter-cron", name="Gmail Sorter", queue=m.Queue.FETCH
     )

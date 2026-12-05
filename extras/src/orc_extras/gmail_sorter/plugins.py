@@ -1,24 +1,13 @@
 from datetime import timedelta
-from typing import NamedTuple
 
+import orc_extras.gmail_sorter
 from orc import model as m
 from orc.log import ActiveTrigger
 from orc_extras.gmail_sorter import api
+from orc_extras.gmail_sorter.model import Account, Log, State
 
 CRON_ID = "gmail-sorter-cron"
 CRON_NAME = "Gmail Sorter"
-
-
-class Log(m.LogSourceEnum):
-    GMAIL = "gmail"
-
-
-class Login(NamedTuple):
-    """A configured account with its secrets resolved; what the IMAP calls take."""
-
-    name: str
-    address: str
-    password: str
 
 
 def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
@@ -26,26 +15,26 @@ def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
 
 
 def _run_cycle(*, ctx: m.AppContext) -> None:
-    # Imported here: the package __init__ imports this module, so a top-level import would be circular.
-    from orc_extras.gmail_sorter import load, load_settings
-
-    accounts, rules, classify = load(ctx.config)
-    archive_after = timedelta(days=load_settings(ctx.config).archive_after_days)
-    secrets = ctx.config.secrets.other
-    for account in accounts:
-        login = Login(account.name, account.address, secrets[account.password_secret])
-        account_rules = [rule for rule in rules if rule.account == account.name]
-        account_classify = [line for line in classify if line.account == account.name]
-        ActiveTrigger.set(m.Integration(login.name, log_source=Log.GMAIL))
+    state: State = ctx.plugin_state[orc_extras.gmail_sorter]
+    cutoff = ctx.api.local_now() - timedelta(days=state.settings.archive_after_days)
+    for account in state.accounts:
+        ActiveTrigger.set(m.Integration(account.name, log_source=Log.GMAIL))
         try:
-            unread = api.cycle(login, account_rules, account_classify, archive_after)
+            unread = api.cycle(
+                account.address,
+                ctx.config.secrets.other[account.password_secret],
+                [rule for rule in state.rules if rule.account == account.name],
+                [line for line in state.classify if line.account == account.name],
+                cutoff,
+                state.scanned.setdefault(account.address, set()),
+            )
         except Exception as exc:
             ctx.log.write(f"Failed: {exc}")
             continue
-        _notify_unread(ctx, login, unread)
+        _notify_unread(ctx, account, unread)
 
 
-def _notify_unread(ctx: m.AppContext, login: Login, unread: int) -> None:
+def _notify_unread(ctx: m.AppContext, account: Account, unread: int) -> None:
     if unread == 0:
         return
-    ctx.api.notify(f"{unread} unread", m.Notification(("gmail-unread", login.name), "/log/"))
+    ctx.api.notify(f"{unread} unread", m.Notification(("gmail-unread", account.name), "/log/"))

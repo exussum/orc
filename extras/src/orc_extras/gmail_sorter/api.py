@@ -1,33 +1,15 @@
-from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from collections import defaultdict
+from collections.abc import Collection, Sequence
+from datetime import datetime
 from email.utils import parseaddr
-from fnmatch import fnmatchcase
-from typing import NamedTuple
-
-from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
-from sklearn.naive_bayes import MultinomialNB
-from sklearn.pipeline import Pipeline
+from typing import TYPE_CHECKING
 
 from orc_extras.gmail_sorter import imap, sqlite
+from orc_extras.gmail_sorter.imap import Head, InboxMessage, Mailbox
+from orc_extras.gmail_sorter.model import Classify, Rule
 
-
-class Rule(NamedTuple):
-    """`rule <account> <sender> <label>`: a sender glob that files mail under a label."""
-
-    account: str
-    sender: str
-    label: str
-
-    def matches(self, sender: str) -> bool:
-        return fnmatchcase(sender.casefold(), self.sender.casefold())
-
-
-class Classify(NamedTuple):
-    """`classify <account> <label>`: a label the classifier may file mail under."""
-
-    account: str
-    label: str
-
+if TYPE_CHECKING:
+    from sklearn.pipeline import Pipeline
 
 GENERAL_THRESHOLD = 0.8
 ALPHA = 0.1
@@ -35,39 +17,31 @@ MIN_CLASSES = 2
 TRAINING_CAP = 100
 
 
-def _text(message: imap.InboxMessage) -> str:
-    return f"{message.sender} {message.subject} {message.excerpt}"
+def _text(head: Head) -> str:
+    return f"{head.sender} {head.subject} {head.excerpt}"
 
 
-def _train(account: imap.Credentials, names: Sequence[str], pending: set[str]) -> Pipeline | None:
-    docs: list[str] = []
-    labels: list[str] = []
-    for name in names:
-        for message in imap.list_label(account, name, limit=TRAINING_CAP):
-            if message.id in pending:
-                continue
-            docs.append(_text(message))
-            labels.append(name)
-    if len(set(labels)) < MIN_CLASSES:
+def _train(box: Mailbox, labels: Sequence[str], pending: Collection[str]) -> Pipeline | None:
+    # sklearn takes seconds to import on the Pi: load it at the first training, not at boot.
+    from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
+    from sklearn.naive_bayes import MultinomialNB
+    from sklearn.pipeline import Pipeline
+
+    examples = {label: [uid for uid in box.list_label(label, TRAINING_CAP) if uid not in pending] for label in labels}
+    texts = box.heads(list(dict.fromkeys(uid for uids in examples.values() for uid in uids)))
+    pairs = [(_text(texts[uid]), label) for label, uids in examples.items() for uid in uids if uid in texts]
+    if len({label for _, label in pairs}) < MIN_CLASSES:
         return None
-    model = Pipeline(
-        [
-            ("vect", CountVectorizer()),
-            ("tfidf", TfidfTransformer()),
-            ("class", MultinomialNB(alpha=ALPHA)),
-        ]
-    )
-    model.fit(docs, labels)
+    model = Pipeline([("vect", CountVectorizer()), ("tfidf", TfidfTransformer()), ("class", MultinomialNB(alpha=ALPHA))])
+    model.fit([doc for doc, _ in pairs], [label for _, label in pairs])
     return model
 
 
-def _predict(model: Pipeline | None, messages: Sequence[imap.InboxMessage]) -> list[str | None]:
-    if model is None or not messages:
-        return [None] * len(messages)
-    proba = model.predict_proba([_text(m) for m in messages])
-    best = proba.argmax(axis=1)
-    confidence = proba.max(axis=1)
-    return [str(model.classes_[b]) if c >= GENERAL_THRESHOLD else None for b, c in zip(best, confidence, strict=True)]
+def _predict(model: Pipeline | None, heads: Sequence[Head]) -> list[str | None]:
+    if model is None:
+        return [None] * len(heads)
+    proba = model.predict_proba([_text(head) for head in heads])
+    return [str(model.classes_[row.argmax()]) if row.max() >= GENERAL_THRESHOLD else None for row in proba]
 
 
 def rule_label(rules: Sequence[Rule], sender: str) -> str | None:
@@ -75,64 +49,67 @@ def rule_label(rules: Sequence[Rule], sender: str) -> str | None:
     return next((rule.label for rule in rules if rule.matches(address)), None)
 
 
-@imap.shared_connections
+def _targets(
+    box: Mailbox,
+    fresh: Sequence[InboxMessage],
+    labels: Sequence[str],
+    rules: Sequence[Rule],
+    classify: Sequence[Classify],
+    pending: Collection[str],
+) -> dict[str, list[InboxMessage]]:
+    heads = box.heads([m.uid for m in fresh])
+    targets: dict[str, list[InboxMessage]] = defaultdict(list)
+    unmatched: list[InboxMessage] = []
+    for message in (m for m in fresh if m.uid in heads):
+        if label := rule_label(rules, heads[message.uid].sender):
+            targets[label].append(message)
+        elif message.unread:
+            unmatched.append(message)
+    allowed = {line.label for line in classify}
+    if unmatched and allowed:
+        guesses = _predict(_train(box, labels, pending), [heads[m.uid] for m in unmatched])
+        for message, guess in zip(unmatched, guesses, strict=True):
+            if guess in allowed:
+                targets[guess].append(message)
+    return targets
+
+
 def sort_inbox(
-    account: imap.Credentials,
-    rules: Sequence[Rule] = (),
-    classify: Sequence[Classify] = (),
-    archive_after: timedelta = timedelta(),
+    box: Mailbox, address: str, labels: Sequence[str], rules: Sequence[Rule], classify: Sequence[Classify], cutoff: datetime
 ) -> None:
-    now = datetime.now(UTC)
-    names = imap.user_labels(account)
-    inbox = imap.list_inbox(account)
-    labelled = sqlite.fetch_labelled(account.address)
-    rows = {m.id: labelled[m.id] for m in inbox if m.id in labelled}
+    user = set(labels)
+    inbox = box.list_inbox()
+    box.apply([m.uid for m in inbox if m.received <= cutoff and m.labels & user], remove=(imap.INBOX_LABEL,))
+    young = [m for m in inbox if m.received > cutoff]
+    tracked = sqlite.fetch_labelled(address)
+    rows = {m.id: tracked[m.id] for m in young if m.id in tracked}
     try:
-        for message in inbox:
-            row = rows.get(message.id)
-            if row is None or row.rejected:
-                continue
-            if row.label not in message.labels:
-                rows[message.id] = row._replace(rejected=True)
-            elif now - row.at >= archive_after:
-                imap.apply(account, message.id, remove=("\\Inbox",))
-                del rows[message.id]
-
-        fresh = [m for m in inbox if m.id not in labelled and not (m.labels & set(names))]
-        pending = {msgid for msgid, row in labelled.items() if not row.rejected}
-        allowed = {line.label for line in classify}
-        guesses = _predict(_train(account, names, pending) if allowed else None, fresh)
-        for message, guess in zip(fresh, guesses, strict=True):
-            target = rule_label(rules, message.sender) or (guess if message.unread and guess in allowed else None)
-            if target:
-                imap.apply(account, message.id, add=(target,))
-                rows[message.id] = sqlite.Labelled(target, now, False)
+        fresh = [m for m in young if m.id not in rows and not m.labels & user]
+        pending = {m.uid for m in young if rows.get(m.id) in m.labels}
+        for label, group in _targets(box, fresh, labels, rules, classify, pending).items():
+            box.apply([m.uid for m in group], add=(label,))
+            rows |= {m.id: label for m in group}
     finally:
-        sqlite.store(account.address, rows)
+        sqlite.store(address, tracked, rows)
 
 
-@imap.shared_connections
-def label_archive(account: imap.Credentials, rules: Sequence[Rule]) -> None:
+def label_archive(box: Mailbox, rules: Sequence[Rule], scanned: set[str]) -> None:
     if not rules:
         return
-    for found in imap.list_archived_senders(account):
-        if label := rule_label(rules, found.sender):
-            imap.apply(account, found.id, add=(label,))
+    senders = box.list_archived_senders(scanned)
+    targets: dict[str, list[str]] = defaultdict(list)
+    for uid, sender in senders.items():
+        if label := rule_label(rules, sender):
+            targets[label].append(uid)
+    for label, group in targets.items():
+        box.apply(group, add=(label,))
+    scanned.update(senders)
 
 
-@imap.shared_connections
-def unread_by_label(account: imap.Credentials) -> dict[str, list[imap.InboxMessage]]:
-    """Unread messages for each user label, keyed by label name. Labels with none are omitted."""
-    found: dict[str, list[imap.InboxMessage]] = {}
-    for name in imap.user_labels(account):
-        unread = imap.list_unread(account, name)
-        if unread:
-            found[name] = unread
-    return found
-
-
-def cycle(account: imap.Credentials, rules: Sequence[Rule], classify: Sequence[Classify], archive_after: timedelta) -> int:
+def cycle(address: str, password: str, rules: Sequence[Rule], classify: Sequence[Classify], cutoff: datetime, scanned: set[str]) -> int:
     """Sort the inbox by sender rules and classifier, then return the unread count across user labels."""
-    sort_inbox(account, rules, classify, archive_after)
-    label_archive(account, rules)
-    return sum(len(messages) for messages in unread_by_label(account).values())
+    with imap.session(address, password) as box:
+        labels = box.user_labels()
+        sort_inbox(box, address, labels, rules, classify, cutoff)
+        label_archive(box, rules, scanned)
+        return sum(len(box.list_unread(label)) for label in labels)

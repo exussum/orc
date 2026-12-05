@@ -1,14 +1,14 @@
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 from command_cfg import array, scalar
 from orc_engine import cast
 
+import orc_extras.gmail_sorter
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
 from orc_extras.gmail_sorter import plugins, sqlite
-from orc_extras.gmail_sorter.api import Classify, Rule
+from orc_extras.gmail_sorter.model import Account, Classify, Rule, Settings, State
 
 CONFIG = "orc_extras/gmail_sorter"
 GRAMMAR = """
@@ -17,19 +17,6 @@ account <name> <address> <password_secret>
 rule <account> <sender> <label>
 classify <account> <label>
 """
-
-
-class Settings(NamedTuple):
-    cron: str
-    archive_after_days: int
-
-
-class Account(NamedTuple):
-    name: str
-    address: str
-    password_secret: str
-
-
 SERIALIZERS = {
     "setting": scalar(Settings, types={"archive_after_days": cast.int}),
     "account": array(Account),
@@ -38,29 +25,21 @@ SERIALIZERS = {
 }
 
 
-def load_settings(config: Any) -> Settings:
-    return load_plugin_config(CONFIG, config, GRAMMAR, SERIALIZERS).setting
-
-
-def load(config: Any) -> tuple[list[Account], list[Rule], list[Classify]]:
-    parsed = load_plugin_config(CONFIG, config, GRAMMAR, SERIALIZERS)
-    accounts, rules, classify = list(parsed.account), list(parsed.rule), list(parsed.classify)
-    names = {account.name for account in accounts}
-    for line in [*rules, *classify]:
-        if line.account not in names:
-            raise ValueError(f"Unknown account {line.account!r}: expected one of {sorted(names)}")
-    return accounts, rules, classify
-
-
-def secret_checks(accounts: list[Account]) -> dict[str, Callable[[str], Any]]:
-    return {account.password_secret: cast.nonblank for account in accounts}
-
-
 def declare(declarations: Any) -> None:
-    accounts, _, _ = load(declarations)
-    declarations.declare(setup=[setup], secrets=secret_checks(accounts), scripts=[Path(__file__).parent / "static" / "gmail_sorter.js"])
+    accounts = load_plugin_config(CONFIG, declarations, GRAMMAR, SERIALIZERS).account
+    declarations.declare(
+        setup=[setup],
+        secrets={account.password_secret: cast.nonblank for account in accounts},
+        scripts=[Path(__file__).parent / "static" / "gmail_sorter.js"],
+    )
 
 
 def setup(ctx: AppContext) -> None:
+    cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
+    names = sorted(account.name for account in cfg.account)
+    for name in sorted({rule.account for rule in cfg.rule} | {line.account for line in cfg.classify}):
+        if name not in names:
+            raise ValueError(f"Unknown account {name!r}: expected one of {names}")
     sqlite.init_db()
-    plugins.schedule_cron(ctx, load_settings(ctx.config).cron)
+    ctx.plugin_state[orc_extras.gmail_sorter] = State(cfg.setting, list(cfg.account), list(cfg.rule), list(cfg.classify))
+    plugins.schedule_cron(ctx, cfg.setting.cron)
