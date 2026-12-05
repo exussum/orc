@@ -505,7 +505,7 @@ class TestLog:
             ActiveTrigger.set(m.Integration("x", id=X, log_source=m.LogSource.PLUGIN))
             api.context().log.write("later `x`", notification=m.Notification(("calendar", "dentist")))
         assert api._ctx.scheduler.now.call_args.args[1] == (
-            "[Plugin 01/05]",
+            "plugin",
             "later x",
             m.Notification(("calendar", "dentist")),
             None,
@@ -526,7 +526,7 @@ class TestLog:
         now = api._ctx.scheduler.now
         assert now.call_args.args[0] is api._push_job
         assert now.call_args.args[1] == (
-            "[System 01/05]",
+            "system",
             "Notifications enabled on this device",
             m.Notification(("greeting",)),
             (push_subscriptions[1],),
@@ -546,8 +546,8 @@ class TestLog:
             api.subscribe_push(subscription)
         push_provider.send.side_effect = [None, push.Gone("b"), RuntimeError("boom")]
         entry = api.context().log.write("Leak at `kitchen`", notification=m.Notification(("leak",)))
-        api._push_job(("[Plugin 01/05]", "Leak at kitchen", "leak", None), ctx=api._ctx)
-        assert push_provider.send.call_args_list == [call(s, "[Plugin 01/05]", "Leak at kitchen", "leak") for s in push_subscriptions]
+        api._push_job(("plugin", "Leak at kitchen", "leak", None), ctx=api._ctx)
+        assert push_provider.send.call_args_list == [call(s, "plugin", "Leak at kitchen", "leak") for s in push_subscriptions]
         assert set(sqlite.fetch_push_subscriptions()) == {push_subscriptions[0], push_subscriptions[2]}
         assert [c.action for c in entry.children] == ["Push failed for `…xample/c`: boom"]
 

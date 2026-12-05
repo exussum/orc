@@ -139,9 +139,7 @@ def notify(
     notification: m.Notification,
     subscriptions: tuple[m.PushSubscription, ...] | None = None,
 ) -> None:
-    trigger = ActiveTrigger.get()
-    title = Message.PUSH_TITLE.format(source=trigger.log_source.capitalize(), date=f"{local_now():%m/%d}")
-    _schedule_push(title, action.replace("`", ""), notification, subscriptions)
+    _schedule_push(ActiveTrigger.get().log_source, action.replace("`", ""), notification, subscriptions)
 
 
 def add_listener(fn: m.Listener) -> None:
