@@ -306,7 +306,6 @@ def jobs_db(monkeypatch):
         yield conn
 
     monkeypatch.setattr(decorators, "connection", connection)
-    monkeypatch.setattr(sqlite, "connection", connection)
     sqlite.init_db()
     yield conn
     conn.close()

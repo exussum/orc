@@ -1,4 +1,6 @@
 import os
+import sqlite3
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
@@ -41,3 +43,20 @@ def reset_process_state():
 def no_sleep():
     with patch("time.sleep"):
         yield
+
+
+@pytest.fixture(autouse=True)
+def jobs_db(monkeypatch):
+    from orc import decorators
+    from orc.dal import sqlite as orc_sqlite
+
+    conn = sqlite3.connect(":memory:")
+
+    @contextmanager
+    def connection():
+        yield conn
+
+    monkeypatch.setattr(decorators, "connection", connection)
+    orc_sqlite.init_db()
+    yield conn
+    conn.close()

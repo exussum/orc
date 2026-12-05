@@ -2,7 +2,7 @@ import sqlite3
 from datetime import date
 
 from orc import model as m
-from orc.decorators import connected, connection
+from orc.decorators import connected
 
 _ALPHA: float = 0.3
 _CLOCK_MOVED_SECONDS = 512
@@ -120,5 +120,9 @@ def update_avg(name: str, duration: float) -> None:
     _pending.append(name)
     if len(_pending) >= _DURATION_BATCH:
         batch, _pending = _pending, []
-        with connection() as conn:
-            conn.executemany(_UPSERT_DURATION, [(n, *_durations[n]) for n in set(batch)])
+        _write_durations([(n, *_durations[n]) for n in set(batch)])
+
+
+@connected
+def _write_durations(conn: sqlite3.Connection, rows: list[tuple[str, int, float]]) -> None:
+    conn.executemany(_UPSERT_DURATION, rows)

@@ -62,38 +62,6 @@ def reset_presence():
     net.presence.start([], config.settings.tz, inbound.on_heard)
 
 
-@pytest.fixture(scope="session")
-def jobs_db():
-    import sqlite3
-    from contextlib import contextmanager
-
-    from orc import decorators
-    from orc.dal import sqlite
-
-    conn = sqlite3.connect(":memory:")
-
-    @contextmanager
-    def connection():
-        yield conn
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(decorators, "connection", connection)
-        patch.setattr(sqlite, "connection", connection)
-        sqlite.init_db()
-        conn.commit()
-        yield conn
-    conn.close()
-
-
-@pytest.fixture(autouse=True)
-def config_jobs_db(jobs_db, tmp_path, monkeypatch):
-    from orc import config
-
-    monkeypatch.setattr(config, "settings", config.settings._replace(jobs_db=str(tmp_path / "state.sqlite")))
-    yield
-    jobs_db.rollback()
-
-
 @pytest.fixture(autouse=True)
 def ctx():
     from unittest.mock import create_autospec
