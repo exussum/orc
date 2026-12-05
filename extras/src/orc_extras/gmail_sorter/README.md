@@ -1,13 +1,14 @@
 # `gmail_sorter` plugin
 
-Sorts Gmail inboxes and reports unread counts per label. Every 15 minutes it:
+Sorts Gmail inboxes and reports how much mail is unread. On its `setting cron`
+schedule it:
 
 1. Labels each unlabelled inbox message, using the sender `rule` lines first
    and then a Naive Bayes classifier trained on the account's existing labels,
    which may only file under the labels its `classify` lines allow.
 2. Archives what it labelled once the label has stood for `archive_after_days`.
 3. Labels archived mail that has no label when a `rule` matches its sender.
-4. Logs a line per label with its unread count.
+4. Pushes one notification with the unread count across user labels, when it is not zero.
 
 ## Quick start
 
@@ -32,7 +33,7 @@ classify <account> <label>
 | `setting cron`    | When to sort, as five cron fields in `tz`. Required; e.g. `'*/15 * * * *'`. |
 | `setting archive_after_days` | Days a message the plugin labelled stays in the inbox before it is archived. Required; e.g. `7`. |
 | `<name>`          | Account name; `rule` and `classify` lines refer to it.                      |
-| `<address>`       | The Gmail address, written out in the config. Required.
+| `<address>`       | The Gmail address, written out in the config. Required. |
 | `<password_secret>` | Secret holding the Gmail app password. Required, non-blank.               |
 | `<sender>`        | Case-insensitive glob matched against the sender address; quote if it has spaces. |
 | `<label>`         | `rule`: Gmail label to file matching mail under. Parent labels are not added. |
@@ -57,8 +58,9 @@ classify alice Interviewing/Recruiter
 
 - The cron runs on the `setting cron` schedule on the fetch queue. Each account is processed
   in turn. A failure is written to the activity log and the next account still runs.
-- Only unlabelled inbox mail is labelled, read or not: the first matching `rule`,
-  otherwise the classifier, which only labels mail it is at least 80% sure of.
+- Only unlabelled inbox mail is labelled: the first matching `rule`, read or
+  not, otherwise the classifier, which only labels unread mail it is at least
+  80% sure of.
 - The classifier trains on every label so the others compete, but a guess is
   used only when a `classify` line names it. With no `classify` lines for an
   account, only `rule` lines label its mail.

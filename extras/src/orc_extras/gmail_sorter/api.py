@@ -32,7 +32,7 @@ class Classify(NamedTuple):
 GENERAL_THRESHOLD = 0.8
 ALPHA = 0.1
 MIN_CLASSES = 2
-TRAINING_CAP = 50
+TRAINING_CAP = 100
 
 
 def _text(message: imap.InboxMessage) -> str:
@@ -86,28 +86,29 @@ def sort_inbox(
     names = imap.user_labels(account)
     inbox = imap.list_inbox(account)
     labelled = sqlite.fetch_labelled(account.address)
-    done = set(labelled) - {m.id for m in inbox}
+    rows = {m.id: labelled[m.id] for m in inbox if m.id in labelled}
+    try:
+        for message in inbox:
+            row = rows.get(message.id)
+            if row is None or row.rejected:
+                continue
+            if row.label not in message.labels:
+                rows[message.id] = row._replace(rejected=True)
+            elif now - row.at >= archive_after:
+                imap.apply(account, message.id, remove=("\\Inbox",))
+                del rows[message.id]
 
-    for message in inbox:
-        row = labelled.get(message.id)
-        if row is None or row.rejected:
-            continue
-        if row.label not in message.labels:
-            sqlite.reject(account.address, message.id)
-        elif now - row.at >= archive_after:
-            imap.apply(account, message.id, remove=("\\Inbox",))
-            done.add(message.id)
-    sqlite.delete_labelled(account.address, done)
-
-    fresh = [m for m in inbox if m.id not in labelled and not (m.labels & set(names))]
-    pending = {msgid for msgid, row in labelled.items() if not row.rejected}
-    allowed = {line.label for line in classify}
-    guesses = _predict(_train(account, names, pending) if allowed else None, fresh)
-    for message, guess in zip(fresh, guesses, strict=True):
-        target = rule_label(rules, message.sender) or (guess if guess in allowed else None)
-        if target:
-            imap.apply(account, message.id, add=(target,))
-            sqlite.insert_labelled(account.address, message.id, target, now)
+        fresh = [m for m in inbox if m.id not in labelled and not (m.labels & set(names))]
+        pending = {msgid for msgid, row in labelled.items() if not row.rejected}
+        allowed = {line.label for line in classify}
+        guesses = _predict(_train(account, names, pending) if allowed else None, fresh)
+        for message, guess in zip(fresh, guesses, strict=True):
+            target = rule_label(rules, message.sender) or (guess if message.unread and guess in allowed else None)
+            if target:
+                imap.apply(account, message.id, add=(target,))
+                rows[message.id] = sqlite.Labelled(target, now, False)
+    finally:
+        sqlite.store(account.address, rows)
 
 
 @imap.shared_connections

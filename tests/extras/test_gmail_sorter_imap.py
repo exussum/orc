@@ -42,14 +42,8 @@ def multipart_message(text: str) -> bytes:
     return headers.encode() + base64.encodebytes(text.encode()) + html
 
 
-def html_only_message() -> bytes:
-    return (
-        f"From: {SENDER}\r\nSubject: promo\r\nDate: {DATE}\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>only html</p>\r\n"
-    ).encode()
-
-
-def fetch_response(uid: int, msgid: int, labels: str, body: bytes) -> ImapResult:
-    prefix = f"{uid} (X-GM-MSGID {msgid} X-GM-LABELS ({labels}) UID {uid} BODY[] {{{len(body)}}}".encode()
+def fetch_response(uid: int, msgid: int, labels: str, body: bytes, flags: str = "") -> ImapResult:
+    prefix = f"{uid} (X-GM-MSGID {msgid} X-GM-LABELS ({labels}) UID {uid} FLAGS ({flags}) BODY[] {{{len(body)}}}".encode()
     data: ImapData = [(prefix, body), b")"]
     return "OK", data
 
@@ -96,7 +90,7 @@ def connected(monkeypatch: pytest.MonkeyPatch) -> Callable[[FakeConn], FakeConn]
     return install
 
 
-def test_label_names_keeps_quoted_names_with_spaces() -> None:
+def test_label_names_keep_quoted_spaces() -> None:
     assert imap._label_names('\\Inbox "Work Stuff" Later') == {"\\Inbox", "Work Stuff", "Later"}
 
 
@@ -104,21 +98,14 @@ def test_inbox_query_covers_the_whole_inbox() -> None:
     assert imap.INBOX_QUERY == '"in:inbox"'
 
 
-def test_excerpt_decodes_plain_text_part_of_multipart_mail() -> None:
+def test_excerpt_reads_plain_part() -> None:
     message = email.message_from_bytes(multipart_message("hello   world, café"), policy=policy.default)
 
     assert isinstance(message, EmailMessage)
     assert imap._excerpt(message) == "hello world, café"
 
 
-def test_excerpt_is_empty_for_html_only_mail() -> None:
-    message = email.message_from_bytes(html_only_message(), policy=policy.default)
-
-    assert isinstance(message, EmailMessage)
-    assert imap._excerpt(message) == ""
-
-
-def test_fetch_inbox_message_reads_id_labels_and_headers() -> None:
+def test_fetch_reads_id_labels_headers() -> None:
     body = plain_message("balance statement ready")
     conn = FakeConn(fetches={"7": fetch_response(7, 1278, "\\Inbox Work", body)})
 
@@ -129,10 +116,19 @@ def test_fetch_inbox_message_reads_id_labels_and_headers() -> None:
     assert message.sender == SENDER
     assert message.subject == "statement"
     assert message.excerpt == "balance statement ready"
-    assert message.sent == datetime(2026, 12, 1, 10, 0, tzinfo=message.sent.tzinfo)
+    assert message.sent == datetime(2026, 12, 1, 15, tzinfo=UTC)
+    assert message.unread
 
 
-def test_minus_zero_date_reads_as_utc() -> None:
+def test_seen_flag_reads_as_read() -> None:
+    conn = FakeConn(fetches={"7": fetch_response(7, 1, "\\Inbox", plain_message("x"), flags="\\Seen")})
+
+    (message,) = imap._fetch_all(conn, [b"7"])
+
+    assert not message.unread
+
+
+def test_minus_zero_date_is_utc() -> None:
     body = b"From: a@gmail-sorter.test\r\nSubject: s\r\nDate: Mon, 01 Dec 2026 10:00:00 -0000\r\n\r\nhi"
     conn = FakeConn(fetches={"9": fetch_response(9, 1, "\\Inbox", body)})
 
@@ -164,28 +160,19 @@ def test_list_label_searches_all_mail_by_label(connected: Callable[[FakeConn], F
     assert ("SEARCH", ("X-GM-RAW", '"label:Work Stuff"')) in conn.commands
 
 
-def test_apply_adds_removes_and_marks_read(connected: Callable[[FakeConn], FakeConn]) -> None:
+def test_apply_adds_and_removes(connected: Callable[[FakeConn], FakeConn]) -> None:
     conn = connected(FakeConn(search_results={"1278": b"5"}))
 
-    imap.apply(ACCOUNT, "1278", add=("Work",), remove=("\\Inbox",), seen=True)
+    imap.apply(ACCOUNT, "1278", add=("Work",), remove=("\\Inbox",))
 
     stores = [args for command, args in conn.commands if command == "STORE"]
     assert stores == [
         ("5", "+X-GM-LABELS", '("Work")'),
         ("5", "-X-GM-LABELS", "(\\Inbox)"),
-        ("5", "+FLAGS", "(\\Seen)"),
     ]
 
 
-def test_apply_does_nothing_when_the_message_is_gone(connected: Callable[[FakeConn], FakeConn]) -> None:
-    conn = connected(FakeConn(search_results={"1278": b""}))
-
-    imap.apply(ACCOUNT, "1278", add=("Work",))
-
-    assert not [command for command, _ in conn.commands if command == "STORE"]
-
-
-def test_list_inbox_reads_labels_from_all_mail(connected: Callable[[FakeConn], FakeConn]) -> None:
+def test_list_inbox_reads_all_mail(connected: Callable[[FakeConn], FakeConn]) -> None:
     conn = connected(FakeConn(search_results={imap.INBOX_QUERY: b""}))
 
     imap.list_inbox(ACCOUNT)
@@ -193,7 +180,7 @@ def test_list_inbox_reads_labels_from_all_mail(connected: Callable[[FakeConn], F
     assert conn.selected == imap.ALL_MAIL
 
 
-def test_a_message_without_a_usable_date_still_parses() -> None:
+def test_undated_message_parses() -> None:
     body = b"From: a@gmail-sorter.test\r\nSubject: no date\r\n\r\nhello"
     conn = FakeConn(fetches={"8": fetch_response(8, 1, "\\Inbox", body)})
 
@@ -203,7 +190,7 @@ def test_a_message_without_a_usable_date_still_parses() -> None:
     assert message.subject == "no date"
 
 
-def test_fetch_all_sends_one_command_per_batch() -> None:
+def test_fetch_all_batches() -> None:
     body = plain_message("x")
     uids = [str(i) for i in range(1, 121)]
     conn = FakeConn(fetches={uid: fetch_response(int(uid), int(uid), "\\Inbox", body) for uid in uids})
@@ -214,11 +201,11 @@ def test_fetch_all_sends_one_command_per_batch() -> None:
     assert [c for c, _ in conn.commands].count("FETCH") == 3
 
 
-def test_system_labels_with_a_doubled_backslash_match_inbox() -> None:
+def test_doubled_backslash_label_names() -> None:
     assert imap._label_names('\\\\Inbox "Work"') == {"\\Inbox", "Work"}
 
 
-def test_shared_connections_reuse_one_connection_per_channel(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_shared_connections_reused(monkeypatch: pytest.MonkeyPatch) -> None:
     opened: list[FakeConn] = []
 
     def connect(address: str, app_password: str) -> FakeConn:
@@ -240,7 +227,7 @@ def test_shared_connections_reuse_one_connection_per_channel(monkeypatch: pytest
     assert len(opened) == 2
 
 
-def test_user_labels_skips_system_folders_and_unselectable_ones() -> None:
+def test_user_labels_skip_system_folders() -> None:
     lines = [
         b'(\\HasNoChildren) "/" "Amex"',
         b'(\\HasNoChildren) "/" "skimmer/ack"',

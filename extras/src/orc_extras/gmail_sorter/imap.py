@@ -20,7 +20,7 @@ INBOX_QUERY = '"in:inbox"'
 TRAINING_LIMIT = 200
 SKIPPED_LABEL_PREFIXES = ("[Gmail]", "skimmer/", "INBOX")
 HEAD_BYTES = 8192
-FETCH_QUERY = f"(X-GM-MSGID X-GM-LABELS BODY.PEEK[]<0.{HEAD_BYTES}>)"
+FETCH_QUERY = f"(X-GM-MSGID X-GM-LABELS FLAGS BODY.PEEK[]<0.{HEAD_BYTES}>)"
 FETCH_BATCH = 50
 ARCHIVED_UNLABELLED_QUERY = '"has:nouserlabels -in:inbox -in:trash -in:spam"'
 SENDER_QUERY = "(X-GM-MSGID BODY.PEEK[HEADER.FIELDS (FROM)])"
@@ -49,6 +49,7 @@ class InboxMessage(NamedTuple):
     subject: str
     excerpt: str
     labels: set[str]
+    unread: bool
 
 
 def connect(address: str, app_password: str) -> ImapConnection:
@@ -155,6 +156,7 @@ def _parse_message(head: tuple[bytes, bytes]) -> InboxMessage:
         str(message.get("Subject", "")),
         _excerpt(message),
         _label_names(_match(r"X-GM-LABELS \(([^)]*)\)", prefix)),
+        SEEN_FLAG not in _match(r"FLAGS \(([^)]*)\)", prefix).split(),
     )
 
 
@@ -215,7 +217,6 @@ def apply(
     msgid: str,
     add: tuple[str, ...] = (),
     remove: tuple[str, ...] = (),
-    seen: bool = False,
 ) -> None:
     conn.select(ALL_MAIL)
     _, data = conn.uid("SEARCH", "X-GM-MSGID", msgid)
@@ -227,8 +228,6 @@ def apply(
         conn.uid("STORE", uid, "+X-GM-LABELS", "(" + " ".join(_label_arg(e) for e in add) + ")")
     if remove:
         conn.uid("STORE", uid, "-X-GM-LABELS", "(" + " ".join(_label_arg(e) for e in remove) + ")")
-    if seen:
-        conn.uid("STORE", uid, "+FLAGS", f"({SEEN_FLAG})")
 
 
 class Sender(NamedTuple):
