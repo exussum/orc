@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from command_cfg import array, scalar
@@ -57,7 +58,7 @@ def secret_checks(accounts: list[Account]) -> dict[str, Callable[[str], Any]]:
 
 def declare(declarations: Any) -> None:
     accounts, _, _ = load(declarations)
-    declarations.declare(setup=[setup], secrets=secret_checks(accounts))
+    declarations.declare(setup=[setup], secrets=secret_checks(accounts), scripts=[Path(__file__).parent / "static" / "gmail_sorter.js"])
 
 
 def setup(ctx: AppContext) -> None:
