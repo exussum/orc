@@ -1,3 +1,4 @@
+import hashlib
 from datetime import timedelta
 
 import orc_extras.gmail_sorter
@@ -31,10 +32,19 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
         except Exception as exc:
             ctx.log.write(f"Failed: {exc}")
             continue
-        _notify_unread(ctx, account, unread)
+        _notify_unread(ctx, state, account, unread)
 
 
-def _notify_unread(ctx: m.AppContext, account: Account, unread: int) -> None:
-    if unread == 0:
+def _digest(unread: set[str]) -> str:
+    return hashlib.md5("\n".join(sorted(unread)).encode(), usedforsecurity=False).hexdigest()
+
+
+def _notify_unread(ctx: m.AppContext, state: State, account: Account, unread: set[str]) -> None:
+    if not unread:
+        state.notified.pop(account.address, None)
         return
-    ctx.api.notify(f"{unread} unread", m.Notification(("gmail-unread", account.name), "/log/"))
+    digest = _digest(unread)
+    if state.notified.get(account.address) == digest:
+        return
+    state.notified[account.address] = digest
+    ctx.api.notify(f"{len(unread)} unread", m.Notification(("gmail-unread", account.name), "/log/"))

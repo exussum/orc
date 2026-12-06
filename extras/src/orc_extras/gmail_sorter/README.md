@@ -9,7 +9,7 @@ schedule it:
    lines allow.
 2. Archives inbox mail with any user label once it is `archive_after_days` old.
 3. Labels archived mail that has no label when a `rule` matches its sender.
-4. Pushes one notification with the unread count across user labels, when it is not zero.
+4. Pushes one notification with the unread count across user labels, when that set of unread mail differs from the set last notified. It stays silent while the same mail remains unread, and the next notification after a restart repeats the last one.
 
 ## Quick start
 
