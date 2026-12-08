@@ -56,7 +56,9 @@ def test_cron_pushes_unread_count(ctx, state, monkeypatch) -> None:
 
     plugins._run_cycle(ctx=ctx)
 
-    assert [c.args for c in ctx.api.notify.call_args_list] == [("3 unread", m.Notification(("gmail-unread", "spence"), "/log/"))]
+    assert [c.args for c in ctx.api.notify.call_args_list] == [
+        ("spence: 3 unread", m.Notification(("gmail-unread", "spence"), "https://mail.google.com/mail/?authuser=me@gmail.test"))
+    ]
 
 
 def test_cron_skips_repeat_of_same_unread_set(ctx, state, monkeypatch) -> None:
@@ -66,7 +68,7 @@ def test_cron_skips_repeat_of_same_unread_set(ctx, state, monkeypatch) -> None:
     for _ in range(3):
         plugins._run_cycle(ctx=ctx)
 
-    assert [c.args[0] for c in ctx.api.notify.call_args_list] == ["2 unread", "3 unread"]
+    assert [c.args[0] for c in ctx.api.notify.call_args_list] == ["spence: 2 unread", "spence: 3 unread"]
 
 
 def test_cron_renotifies_after_mail_read(ctx, state, monkeypatch) -> None:
@@ -76,7 +78,7 @@ def test_cron_renotifies_after_mail_read(ctx, state, monkeypatch) -> None:
     for _ in range(3):
         plugins._run_cycle(ctx=ctx)
 
-    assert [c.args[0] for c in ctx.api.notify.call_args_list] == ["1 unread", "1 unread"]
+    assert [c.args[0] for c in ctx.api.notify.call_args_list] == ["spence: 1 unread", "spence: 1 unread"]
 
 
 def test_failed_cycle_is_logged(ctx, state, monkeypatch) -> None:

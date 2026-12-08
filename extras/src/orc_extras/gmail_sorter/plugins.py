@@ -47,4 +47,7 @@ def _notify_unread(ctx: m.AppContext, state: State, account: Account, unread: se
     if state.notified.get(account.address) == digest:
         return
     state.notified[account.address] = digest
-    ctx.api.notify(f"{len(unread)} unread", m.Notification(("gmail-unread", account.name), "/log/"))
+    ctx.api.notify(
+        f"{account.name}: {len(unread)} unread",
+        m.Notification(("gmail-unread", account.name), f"https://mail.google.com/mail/?authuser={account.address}"),
+    )
