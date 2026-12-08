@@ -88,11 +88,19 @@ document.querySelectorAll('.orc-device-slider').forEach(slider => {
     slider.addEventListener('input', () => linkGroup(slider, '.orc-device-slider').forEach(member => { member.value = slider.value; }));
 });
 
+function sendDevices(members, state) {
+    const devices = [...members].map(el => ({ kind: el.dataset.kind, name: el.dataset.id, state }));
+    return fetch('/api/devices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ devices }),
+    }).then(response => response.ok).catch(() => false);
+}
+
 wire('.orc-device-slider', 'change', (slider) => {
-    linkGroup(slider, '.orc-device-slider').forEach(member => {
-        member.value = slider.value;
-        get(`/api/device/${member.dataset.kind}/${member.dataset.id}?state=${slider.value}`, member);
-    });
+    const members = linkGroup(slider, '.orc-device-slider');
+    members.forEach(member => { member.value = slider.value; });
+    sendDevices(members, slider.value);
 });
 
 document.querySelectorAll('input.orc-ac-ctrl').forEach(slider => {
@@ -139,9 +147,12 @@ function previewColour(hex) {
 }
 
 function sendColour(state, fields) {
-    linkGroup(colourTarget, '.orc-colour-swatch').forEach(async swatch => {
-        if (await get(`/api/device/${swatch.dataset.kind}/${swatch.dataset.id}?state=${state}`, swatch)) Object.assign(swatch.dataset, fields);
-        paintSwatch(swatch);
+    const swatches = linkGroup(colourTarget, '.orc-colour-swatch');
+    sendDevices(swatches, state).then(ok => {
+        swatches.forEach(swatch => {
+            if (ok) Object.assign(swatch.dataset, fields);
+            paintSwatch(swatch);
+        });
     });
 }
 

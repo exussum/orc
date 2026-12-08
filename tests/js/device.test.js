@@ -52,7 +52,7 @@ test("ct swatch paints its kelvin", () => {
 
 test("kelvin change survives reopen", async () => {
     const swatch = document.getElementById("rgb");
-    stubFetch({ "/api/device/Light/RGB?state=ct:5000": { status: 200, body: {} } });
+    stubFetch({ "/api/devices": { status: 200, body: {} } });
     await changeKelvin(swatch, 5000);
     kelvinSlider.value = 4000;
     swatch.click();
@@ -62,7 +62,7 @@ test("kelvin change survives reopen", async () => {
 
 test("failed kelvin send repaints old colour", async () => {
     const swatch = document.getElementById("ct");
-    stubFetch({ "/api/device/Light/CT?state=ct:6000": { status: 500, body: {} } });
+    stubFetch({ "/api/devices": { status: 500, body: {} } });
     await changeKelvin(swatch, 6000);
     assert.equal(swatch.dataset.kelvin, "3003");
     assert.equal(background(swatch), css(kelvinHex(3003)));

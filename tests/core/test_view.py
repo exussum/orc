@@ -266,6 +266,25 @@ def test_dev_kind_picks_handler(flask_client):
     command.assert_not_called()
 
 
+def test_devices_batch_one_row_one_dispatch(flask_client, command_dispatch):
+    body = {"devices": [{"kind": "Light", "name": "a", "state": "on"}, {"kind": "Light", "name": "b", "state": "on"}]}
+    assert flask_client.post("/api/devices", json=body).status_code == 200
+    (row,) = api.context().log.rows()
+    assert len([row.head, *row.children]) == 2
+    (commands,), _ = command_dispatch.call_args
+    assert len(commands) == 2
+
+
+def test_devices_batch_bad_entry_sends_nothing(flask_client, command_dispatch):
+    body = {"devices": [{"kind": "Light", "name": "b", "state": "on"}, {"kind": "Light", "name": "nope", "state": "on"}]}
+    assert flask_client.post("/api/devices", json=body).status_code == 404
+    command_dispatch.assert_not_called()
+
+
+def test_devices_batch_malformed_returns_400(flask_client):
+    assert flask_client.post("/api/devices", json={"devices": [{"kind": "Light"}]}).status_code == 400
+
+
 def test_dev_page_dry_leaves_fan_unsaid(flask_client, command_dispatch):
     flask_client.get("/api/device/AC/unit?state=ac:dry::75")
     (commands,), _ = command_dispatch.call_args
