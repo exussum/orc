@@ -378,10 +378,7 @@ def presence() -> str:
     return render_template("presence.html", rows=rows, strip_suffix="." + config.settings.lan_domain)
 
 
-@bp.route("/api/device/<kind>/<name>")
-def device_api(kind: str, name: str) -> dict[str, Any]:
-    if (state := request.args.get("state")) is None:
-        abort(400, "Missing state")
+def _device_command(kind: str, name: str, state: str) -> tuple[str, m.DeviceCommand]:
     if not (device := config.devices.device(kind, name)):
         abort(404, "Unknown device")
     try:
@@ -396,11 +393,35 @@ def device_api(kind: str, name: str) -> dict[str, Any]:
         what = Message.DEVICE_SET_VOLUME.format(level=value)
     else:
         what = Message.DEVICE_SET_LEVEL.format(level=value)
-    id = str(device)
-    ActiveTrigger.set(m.Manual(id, log_source=m.LogSource.MANUAL))
-    app.orc.log.write(Message.DEVICE_SET.format(name=device.label, what=what))
-    api.dispatch((em.Command(m.Devices(device), value),), force=True)
+    return Message.DEVICE_SET.format(name=device.label, what=what), em.Command(m.Devices(device), value)
+
+
+def _devices_api(entries: list[dict[str, str]]) -> dict[str, Any]:
+    commands = [_device_command(e["kind"], e["name"], e["state"]) for e in entries]
+    ActiveTrigger.set(m.Manual("devices", log_source=m.LogSource.MANUAL))
+    for line, _ in commands:
+        app.orc.log.write(line)
+    api.dispatch(tuple(command for _, command in commands), force=True)
     return {}
+
+
+@bp.route("/api/device/<kind>/<name>")
+def device_api(kind: str, name: str) -> dict[str, Any]:
+    if (state := request.args.get("state")) is None:
+        abort(400, "Missing state")
+    return _devices_api([{"kind": kind, "name": name, "state": state}])
+
+
+@bp.route("/api/devices", methods=["POST"])
+def devices_api_batch() -> dict[str, Any]:
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("devices"), list):
+        abort(400, 'Expected {"devices": [...]}')
+    try:
+        entries = [{"kind": d["kind"], "name": d["name"], "state": d["state"]} for d in body["devices"]]
+    except KeyError, TypeError:
+        abort(400, "Each device needs kind, name and state")
+    return _devices_api(entries)
 
 
 @bp.route("/api/room/<id>")

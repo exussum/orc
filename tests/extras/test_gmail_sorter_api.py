@@ -181,10 +181,10 @@ def test_classified_guess_applied(box: FakeBox, text: tuple[str, str], added: di
     assert box.added == added
 
 
-def test_cycle_sums_unread(box: FakeBox) -> None:
+def test_cycle_returns_unread_ids(box: FakeBox) -> None:
     box.unread = {"Work": 2, "Recruiter": 1}
 
-    assert run() == 3
+    assert run() == {"Work0", "Work1", "Recruiter0"}
 
 
 def test_training_reads_capped(box: FakeBox) -> None:

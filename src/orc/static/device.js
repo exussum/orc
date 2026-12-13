@@ -88,11 +88,19 @@ document.querySelectorAll('.orc-device-slider').forEach(slider => {
     slider.addEventListener('input', () => linkGroup(slider, '.orc-device-slider').forEach(member => { member.value = slider.value; }));
 });
 
+function sendDevices(members, state) {
+    const devices = [...members].map(el => ({ kind: el.dataset.kind, name: el.dataset.id, state }));
+    return fetch('/api/devices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ devices }),
+    }).then(response => response.ok).catch(() => false);
+}
+
 wire('.orc-device-slider', 'change', (slider) => {
-    linkGroup(slider, '.orc-device-slider').forEach(member => {
-        member.value = slider.value;
-        get(`/api/device/${member.dataset.kind}/${member.dataset.id}?state=${slider.value}`, member);
-    });
+    const members = linkGroup(slider, '.orc-device-slider');
+    members.forEach(member => { member.value = slider.value; });
+    sendDevices(members, slider.value);
 });
 
 document.querySelectorAll('input.orc-ac-ctrl').forEach(slider => {
@@ -118,41 +126,59 @@ document.querySelectorAll('.orc-device-toggle').forEach(btn => {
 
 const colourDialog = document.getElementById('orc-colour-dialog');
 const colourWheel = new iro.ColorPicker('#orc-colour-wheel', { width: 200, color: '#ffffff', layout: [{ component: iro.ui.Wheel }] });
+const kelvinSlider = document.getElementById('orc-colour-kelvin');
 let colourTarget = null;
 
-function sendColour(state) {
-    linkGroup(colourTarget, '.orc-colour-swatch').forEach(swatch => {
-        get(`/api/device/${swatch.dataset.kind}/${swatch.dataset.id}?state=${state}`, swatch);
+// A swatch's data-* is the light's last known colour: hue and saturation in RGB mode, kelvin in CT mode.
+function swatchColour({ hue, saturation, kelvin }) {
+    const colour = new iro.Color('#ffffff');
+    if (hue && saturation) colour.hsv = { h: hue * 3.6, s: +saturation, v: 100 };
+    else if (kelvin) colour.kelvin = +kelvin;
+    else return null;
+    return colour;
+}
+
+function paintSwatch(swatch) {
+    swatch.style.background = swatchColour(swatch.dataset)?.hexString ?? '';
+}
+
+function previewColour(hex) {
+    linkGroup(colourTarget, '.orc-colour-swatch').forEach(swatch => { swatch.style.background = hex; });
+}
+
+function sendColour(state, fields) {
+    const swatches = linkGroup(colourTarget, '.orc-colour-swatch');
+    sendDevices(swatches, state).then(ok => {
+        swatches.forEach(swatch => {
+            if (ok) Object.assign(swatch.dataset, fields);
+            paintSwatch(swatch);
+        });
     });
 }
 
 document.querySelectorAll('.orc-colour-swatch').forEach(swatch => {
-    const { hue, saturation } = swatch.dataset;
-    if (hue && saturation) {
-        swatch.style.background = new iro.Color({ h: hue * 3.6, s: saturation, v: 100 }).hexString;
-    } else if (swatch.dataset.kelvin) {
-        swatch.style.background = '#ffffff';
-    }
+    paintSwatch(swatch);
     swatch.addEventListener('click', () => {
         colourTarget = swatch;
         document.getElementById('orc-colour-title').textContent = swatch.dataset.name;
-        colourWheel.color.hsv = hue && saturation ? { h: hue * 3.6, s: saturation, v: 100 } : { h: 0, s: 0, v: 100 };
-        document.getElementById('orc-colour-kelvin').value = swatch.dataset.kelvin || 4000;
+        colourWheel.color.hsv = swatchColour(swatch.dataset)?.hsv ?? { h: 0, s: 0, v: 100 };
+        kelvinSlider.value = swatch.dataset.kelvin || 4000;
         colourDialog.showModal();
     });
 });
 
 colourWheel.on('input:end', (color) => {
-    linkGroup(colourTarget, '.orc-colour-swatch').forEach(swatch => { swatch.style.background = color.hexString; });
-    sendColour(`hue:${Math.round(color.hue / 3.6)}:${Math.round(color.saturation)}`);
+    const hue = Math.round(color.hue / 3.6), saturation = Math.round(color.saturation);
+    previewColour(color.hexString);
+    sendColour(`hue:${hue}:${saturation}`, { hue, saturation, kelvin: '' });
 });
 
-document.getElementById('orc-colour-kelvin').addEventListener('input', (e) => {
-    colourWheel.color.kelvin = e.currentTarget.value;
-    linkGroup(colourTarget, '.orc-colour-swatch').forEach(swatch => { swatch.style.background = colourWheel.color.hexString; });
+kelvinSlider.addEventListener('input', () => {
+    colourWheel.color.kelvin = +kelvinSlider.value;
+    previewColour(colourWheel.color.hexString);
 });
 
-document.getElementById('orc-colour-kelvin').addEventListener('change',(e) => sendColour(`ct:${e.currentTarget.value}`));
+kelvinSlider.addEventListener('change', () => sendColour(`ct:${kelvinSlider.value}`, { hue: '', saturation: '', kelvin: kelvinSlider.value }));
 
 document.querySelectorAll('.orc-link').forEach(button => {
     button.addEventListener('click', () => {

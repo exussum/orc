@@ -46,3 +46,5 @@ class State:
     classify: list[Classify]
     # Per address, archived UIDs whose sender was checked; config only changes on restart, so they stay checked.
     scanned: dict[str, set[str]] = field(default_factory=dict)
+    # Per address, hash of the unread set last notified; cleared when no mail is unread. Lost on restart, so one repeat then.
+    notified: dict[str, str] = field(default_factory=dict)
