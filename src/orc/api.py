@@ -262,6 +262,7 @@ def declare_core(declarations: Declarations) -> None:
     declarations.declare_dispatch("Chromecast", _dispatch_chromecast)
     declarations.declare_dispatch("USB", _dispatch_usb)
     declarations.declare_dispatch("AC", _dispatch_ac)
+    declarations.declare_dispatch("Presence", _dispatch_presence)
     declarations.controllable_devices.append("Light")
     declarations.controllable_devices.append("Chromecast")
     declarations.controllable_devices.append("AC")
@@ -835,6 +836,23 @@ def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], y
     if not isinstance(command.value, m.AcState):
         raise ValueError(f"AC devices don't support state {command.value!r}")
     config.providers.broker.command(w, command.value)
+
+
+def _dispatch_presence(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+    # A Presence device's value is its person name. Minutes stamp the check-in that far ahead, so an entrance delete keeps it,
+    # and a timer forces the expire then. A new number replaces the pending timer.
+    person = w.value
+    match command.value:
+        case int(minutes) if minutes > 0 and not isinstance(minutes, bool):
+            when = local_now() + timedelta(minutes=minutes)
+            mark_present([person], when, forced=True)
+            ctx.scheduler.once(_expire_presence_job, when, person, id=f"presence-{person}", name="Presence Expire")
+        case _:
+            raise ValueError(f"Presence devices only take a number of minutes, got {command.value!r}")
+
+
+def _expire_presence_job(person: str, *, ctx: m.AppContext) -> None:
+    expire_presence([person], force=True)
 
 
 def _schedule_push(title: str, body: str, notification: m.Notification, subscriptions: tuple[m.PushSubscription, ...] | None) -> None:

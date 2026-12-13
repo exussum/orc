@@ -38,6 +38,10 @@ class Chromecast(DeviceEnum):
     x = 1
 
 
+class Presence(DeviceEnum):
+    zach = "zach"
+
+
 Light._sort = 0
 Chromecast._sort = 1
 
@@ -379,6 +383,31 @@ def test_dispatch_usb_speaks_state_error(log_entry):
 
     assert len(audio_stub._spoken) == 1
     assert "USB devices don't support state" in audio_stub._spoken[0]
+
+
+def test_dispatch_presence_minutes_checks_in(log_entry):
+    api.dispatch((em.Command(m.Devices(Presence.zach), 5),), force=True)
+
+    job = api.context().scheduler.once.call_args
+    assert api.present_names() == {"zach"}
+    assert job.args == (api._expire_presence_job, net.presence.seen()["zach"], "zach")
+    assert job.kwargs == {"id": "presence-zach", "name": "Presence Expire"}
+
+
+def test_presence_timer_expiry_drops_checkin(log_entry):
+    api.dispatch((em.Command(m.Devices(Presence.zach), 5),), force=True)
+
+    api._expire_presence_job("zach", ctx=api.context())
+
+    assert api.present_names() == set()
+
+
+@pytest.mark.parametrize("state", [True, 0, -5, m.ON, m.OFF, m.STOP])
+def test_dispatch_presence_rejects_other_state(log_entry, state):
+    api.dispatch((em.Command(m.Devices(Presence.zach), state),), force=True)
+
+    assert api.present_names() == set()
+    assert log_entry.children[-1].action == f"Dispatch failed for `zach`: Presence devices only take a number of minutes, got {state!r}"
 
 
 class TestRefreshTagKeys:
