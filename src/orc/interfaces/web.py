@@ -351,6 +351,7 @@ def group_log(lines: Sequence[m.Line]) -> list[LogRow]:
 
     Oldest first: a thread is one row where its oldest line is. A standalone Collapse line joins
     the row before it when that is a standalone Collapse run from the same source within ROLLUP_WINDOW.
+    A run's row is headed by a summary line counting it, and its children are all the run's lines.
     """
     groups: list[list[m.Line]] = []
     by_thread: dict[UUID, list[m.Line]] = {}
@@ -372,7 +373,15 @@ def group_log(lines: Sequence[m.Line]) -> list[LogRow]:
             run.append(line)
         else:
             groups.append([line])
-    return [LogRow(group[0], tuple(group[1:])) for group in reversed(groups)]
+    return [_row(group) for group in reversed(groups)]
+
+
+def _row(group: list[m.Line]) -> LogRow:
+    if group[0].thread is None and len(group) > 1:
+        first = group[0]
+        summary = m.Line(first.timestamp, Message.ROLLED_UP.format(count=len(group)), first.source, None, frozenset())
+        return LogRow(summary, tuple(group))
+    return LogRow(group[0], tuple(group[1:]))
 
 
 @bp.route("/log/")

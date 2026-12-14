@@ -177,6 +177,7 @@ class Message:
     DEVICE_SET_LEVEL: str = "level {level}"
 
     EXTERNAL_CHANGE: str = "`{device}` {attribute}: {old} → {new}"
+    ROLLED_UP: str = "{count} devices changed"
     CONFLICTING_ARMS: str = "`{device}` given conflicting states in one run: {states}"
 
     ANNOUNCE: str = "Announce: {text}"

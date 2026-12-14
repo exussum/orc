@@ -525,7 +525,12 @@ def test_group_skipped_standalone_hideable(flask_client):
 def test_group_rolls_up_collapse_run():
     lines = [_line("c", 6, attrs=COLLAPSE), _line("b", 3, attrs=COLLAPSE), _line("a", 0, attrs=COLLAPSE)]
     rows = group_log(lines)
-    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("a", ["b", "c"])]
+    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("3 devices changed", ["a", "b", "c"])]
+
+
+def test_group_rollup_head_is_summary_on_page(flask_client):
+    lines = [_line("b", 3, attrs=COLLAPSE), _line("a", 0, attrs=COLLAPSE)]
+    assert _page_rows(flask_client, lines) == [("2 devices changed", False, False)]
 
 
 def test_group_rollup_breaks_past_window():
