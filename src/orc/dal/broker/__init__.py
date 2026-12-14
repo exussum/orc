@@ -11,7 +11,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from orc import model as m
-from orc.log import ActiveTrigger
+from orc.log import ActiveThread, ActiveTrigger
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import Adapter
@@ -57,8 +57,9 @@ def receive(topic: str, payload: bytes) -> None:
         return
     trigger = m.Broker(topic, origin="mqtt", log_source=m.LogSource.EXTERNAL)
     for status in statuses:
-        ActiveTrigger.set(replace(trigger, name=status.device.id, origin=status.device.source))
-        _fire(status_listeners, topic, status)
+        with ActiveThread.fresh():
+            ActiveTrigger.set(replace(trigger, name=status.device.id, origin=status.device.source))
+            _fire(status_listeners, topic, status)
 
 
 # The adapter always sees a dict: the parsed object, or {} for an empty payload (the

@@ -1,12 +1,13 @@
-"""The activity log: the newest rows, each a trigger and the lines it caused."""
+"""The activity log: the newest lines, flat, each tagged with the thread it belongs to."""
 
 import contextlib
 import threading
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta
-from typing import Any
+from datetime import datetime
+from typing import Any, override
+from uuid import UUID, uuid4
 
 from orc import model as m
 
@@ -39,6 +40,97 @@ class ActiveTrigger:
     @classmethod
     def update(cls, **changes: Any) -> m.Trigger:
         return cls.set(replace(cls.get(), **changes))
+
+
+class _ActiveThreadState(threading.local):
+    thread: UUID | None = None
+
+
+class ActiveThread:
+    """The log thread lines join, per thread. Set by an edge or a run; nothing clears it between jobs."""
+
+    _state = _ActiveThreadState()
+
+    @classmethod
+    def set(cls, thread: UUID | None) -> UUID | None:
+        cls._state.thread = thread
+        return thread
+
+    @classmethod
+    def get(cls) -> UUID | None:
+        return cls._state.thread
+
+    @classmethod
+    def clear(cls) -> None:
+        cls._state.thread = None
+
+    @classmethod
+    @contextlib.contextmanager
+    def open(cls) -> Iterator[UUID]:
+        previous = cls.get()
+        thread = previous if previous is not None else uuid4()
+        cls.set(thread)
+        try:
+            yield thread
+        finally:
+            cls.set(previous)
+
+    @classmethod
+    @contextlib.contextmanager
+    def fresh(cls) -> Iterator[None]:
+        previous = cls.get()
+        cls.clear()
+        try:
+            yield
+        finally:
+            cls.set(previous)
+
+
+class _Carried:
+    """A job that runs under a trigger and log thread: sets both, runs fn, clears both. Picklable, so a persisted
+    queue can store it. __wrapped__ keeps fn's signature, which orc_queue reads to inject ctx and payload."""
+
+    def __init__(self, fn: Callable[..., Any], trigger: m.Trigger, thread: UUID | None) -> None:
+        self.fn = fn
+        self.trigger = trigger
+        self.thread = thread
+        self.__wrapped__ = fn
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        ActiveTrigger.set(self.trigger)
+        ActiveThread.set(self.thread)
+        try:
+            return self.fn(*args, **kwargs)
+        finally:
+            ActiveTrigger.clear()
+            ActiveThread.clear()
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        self.__dict__.update(state)
+        if self.trigger == ActiveTrigger.DEFAULT:  # an unpickled trigger is a copy; on_heard compares DEFAULT by identity
+            self.trigger = ActiveTrigger.DEFAULT
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, _Carried):
+            return NotImplemented
+        return self.fn == other.fn and self.trigger == other.trigger and self.thread == other.thread
+
+    @override
+    def __hash__(self) -> int:
+        return hash((self.fn, self.trigger, self.thread))
+
+
+def carry(fn: Callable[..., Any]) -> _Carried:
+    return _Carried(fn, ActiveTrigger.get(), ActiveThread.get())
+
+
+def carry_trigger(fn: Callable[..., Any]) -> _Carried:
+    return _Carried(fn, ActiveTrigger.get(), None)
+
+
+def carry_as(fn: Callable[..., Any], trigger: m.Trigger) -> _Carried:
+    return _Carried(fn, trigger, None)
 
 
 class Message:
@@ -94,14 +186,13 @@ class Message:
 
 
 class Log:
-    ROLLUP_WINDOW = timedelta(seconds=5)
     SIZE = 200
 
     def __init__(self, now: Callable[[], datetime], notify: Notify) -> None:
         self._now = now
         self._notify = notify
         self._lock = threading.Lock()
-        self._rows: deque[m.LogEntry] = deque(maxlen=self.SIZE)
+        self._lines: deque[m.Line] = deque(maxlen=self.SIZE)
         self.last_action: str | None = None
 
     def write(
@@ -110,66 +201,29 @@ class Log:
         *,
         notification: m.Notification | None = None,
         link: str | None = None,
-    ) -> m.LogEntry:
+        skipped: str | None = None,
+    ) -> m.Line:
         trigger = ActiveTrigger.get()
-        now = self._now()
+        metadata: set[m.LineAttr] = set()
+        if notification is not None:
+            metadata.add(m.Notified())
+        if link is not None:
+            metadata.add(m.Link(link))
+        if skipped is not None:
+            metadata.add(m.Skipped(skipped))
+        if isinstance(trigger, m.Broker) and trigger.log_source is m.LogSource.EXTERNAL:
+            metadata.add(m.Collapse())
+        line = m.Line(self._now(), action, trigger.log_source, ActiveThread.get(), frozenset(metadata))
         with self._lock:
-            line = m.LogSubEntry(now, trigger.log_source, action, notified=bool(notification), link=link)
-            row = self._row_for(now)
-            if row:
-                row.children.append(line)
-            else:
-                row = m.LogEntry(trigger, line)
-                self._rows.appendleft(row)
-        if notification:
+            self._lines.appendleft(line)
+        if notification is not None:
             self._notify(action, notification)
-        return row
-
-    def add(self, row: m.LogEntry, source: m.LogSourceEnum, action: str) -> m.LogSubEntry:
-        line = m.LogSubEntry(self._now(), source, action)
-        with self._lock:
-            row.children.append(line)
         return line
 
-    def rows(self) -> list[m.LogEntry]:
+    def lines(self) -> list[m.Line]:
         with self._lock:
-            return list(self._rows)
-
-    def hold(self, row: m.LogEntry) -> None:
-        with self._lock:
-            row.held = True
-
-    def release(self, row: m.LogEntry) -> None:
-        with self._lock:
-            row.held = False
-
-    def attach(self, row: m.LogEntry) -> None:
-        trigger = ActiveTrigger.get()
-        with self._lock:
-            row.trigger_ids.add(trigger.id)
-
-    def recent_row(self, name: str) -> m.LogEntry | None:
-        now = self._now()
-        with self._lock:
-            return next((row for row in self._rows if row.trigger.name == name and now - row.touched < self.ROLLUP_WINDOW), None)
-
-    @contextlib.contextmanager
-    def opened(self, row: m.LogEntry) -> Iterator[None]:
-        was_held = row.held
-        self.hold(row)
-        try:
-            yield
-        finally:
-            with self._lock:
-                row.held = was_held
+            return list(self._lines)
 
     def clear(self) -> None:
         with self._lock:
-            self._rows.clear()
-
-    def _row_for(self, now: datetime) -> m.LogEntry | None:
-        trigger = ActiveTrigger.get()
-        return next(
-            (row for row in self._rows if trigger.id in row.trigger_ids and (row.held or now - row.touched < self.ROLLUP_WINDOW)),
-            None,
-        )
+            self._lines.clear()

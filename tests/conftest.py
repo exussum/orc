@@ -27,6 +27,7 @@ def _reset_process_state():
     broker.adapters.clear()
     broker.status_listeners.clear()
     log.ActiveTrigger.clear()
+    log.ActiveThread.clear()
     chromecast_stub.reset()
     audio_stub.reset()
 

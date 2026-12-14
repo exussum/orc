@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from urllib.parse import quote
+from uuid import UUID, uuid4
 
 import orc_queue as oq
 from gunicorn.app.base import BaseApplication
@@ -21,14 +22,14 @@ from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
 from orc.interfaces.web import OrcFlask, bp
 from orc.kernel.loader import check_secrets
-from orc.log import ActiveTrigger, Log, Message
+from orc.log import ActiveThread, ActiveTrigger, Log, Message
 
 
 @dataclass
 class Boot:
     log: Log = field(default_factory=lambda: Log(api.local_now, api.notify))
     trigger: m.Trigger = field(default_factory=lambda: m.System("boot", log_source=m.LogSource.SYSTEM))
-    entry: m.LogEntry | None = None
+    thread: UUID = field(default_factory=uuid4)
     started: float | None = None
 
 
@@ -115,11 +116,15 @@ def _split_stderr() -> None:
 @contextmanager
 def _step(boot: Boot, name: str) -> Iterator[None]:
     start = time.perf_counter()
+    ActiveTrigger.set(boot.trigger)
+    ActiveThread.set(boot.thread)
     yield
-    if boot.entry is None:
-        ActiveTrigger.set(boot.trigger)
-        boot.entry, boot.started = boot.log.write(Message.BOOT), start
-    boot.log.add(boot.entry, m.LogSource.SYSTEM, Message.BOOT_STEP.format(name=name, seconds=f"{time.perf_counter() - start:.1f}"))
+    ActiveTrigger.set(boot.trigger)
+    ActiveThread.set(boot.thread)
+    if boot.started is None:
+        boot.started = start
+        boot.log.write(Message.BOOT)
+    boot.log.write(Message.BOOT_STEP.format(name=name, seconds=f"{time.perf_counter() - start:.1f}"))
 
 
 def setup_scheduler(ctx: m.AppContext) -> None:
@@ -162,8 +167,10 @@ def _start_services(ctx: m.AppContext, boot: Boot) -> None:
     with step("tag key check"):
         ActiveTrigger.set(m.Cron("findhub", log_source=m.LogSource.SYSTEM))
         api.schedule_tag_key_refresh()
-    assert boot.entry is not None and boot.started is not None
-    boot.log.add(boot.entry, m.LogSource.SYSTEM, Message.BOOT_TOTAL.format(seconds=f"{time.perf_counter() - boot.started:.1f}"))
+    assert boot.started is not None
+    ActiveTrigger.set(boot.trigger)
+    ActiveThread.set(boot.thread)
+    boot.log.write(Message.BOOT_TOTAL.format(seconds=f"{time.perf_counter() - boot.started:.1f}"))
     print(f"{api.local_now().isoformat()}: ORC Started", file=sys.stderr, flush=True)
 
 
@@ -188,6 +195,7 @@ def _build_flask(ctx: m.AppContext) -> OrcFlask:
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
     app.orc = ctx
     app.jinja_env.globals.update(build_sha=_build.SHA, build_time=_build.BUILD_TIME)
+    app.before_request(ActiveThread.clear)  # each request starts with no log thread, plugin blueprints included
     app.register_blueprint(bp)
     for plugin, namespace, plugin_bp in config.registry.blueprints:
         app.register_blueprint(plugin_bp, url_prefix=f"/api/{plugin}/{namespace}")

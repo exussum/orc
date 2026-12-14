@@ -27,10 +27,10 @@ from orc.dal.chromecast.pychromecast import _strip_googlevideo_params
 from orc.dal.findhub import nova
 from orc.dal.holiday import polygon
 from orc.dal.push import webpush
-from orc.dal.scheduler import Carried, Scheduler
+from orc.dal.scheduler import Scheduler
 from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
-from orc.log import ActiveTrigger
+from orc.log import ActiveTrigger, carry_as
 from orc.model import BleKey, Query
 
 TRIGGER = Query("test", log_source=m.LogSource.SYSTEM)
@@ -662,6 +662,6 @@ def test_carried_clears_trigger_on_raise():
         raise RuntimeError("boom")
 
     with pytest.raises(RuntimeError):
-        Carried(job, trigger)()
+        carry_as(job, trigger)()
     assert seen == [trigger]
     assert ActiveTrigger.get() is ActiveTrigger.DEFAULT

@@ -1,16 +1,18 @@
 from datetime import UTC, datetime, time, timedelta
-from unittest.mock import call
+from unittest.mock import MagicMock, call
+from uuid import uuid4
 
 import pytest
 from orc_engine import engine
 from orc_engine import model as em
-from orc_extras import entrance_sensor
+from orc_extras import entrance_sensor, react
 from orc_extras.entrance_sensor import plugins
 
 import orc
 from orc import model as m
 from orc.dal.mqtt import hubitat
-from orc.log import ActiveTrigger
+from orc.interfaces.web import group_log
+from orc.log import ActiveThread, ActiveTrigger, Log
 from orc.model import DeviceEnum
 
 from .conftest import NOW, plugin_config
@@ -49,9 +51,6 @@ def ctx(ctx, frozen_clock):
     ctx.config.people = (m.Person("Rex", ()),)
     ctx.config.tags = []
     ctx.config.plugin_configs = plugin_config(entrance_sensor, "entrance_sensor")
-    ctx.log.write.return_value = m.LogEntry(
-        m.Manual("test", log_source=plugins.Log.ENTRANCE), m.LogSubEntry(NOW, plugins.Log.ENTRANCE, plugins.TRIGGER_MSG)
-    )
     ctx.plugin_state = {entrance_sensor: None}
     ctx.config.ad_hoc_routines = {
         "AD_HOC_LIGHTS_OFF": m.AdhocAction((_cmd(Light.day_bulb, m.OFF), _cmd(Light.night_bulb, m.OFF)), name="Lights Off", reset=False),
@@ -139,13 +138,47 @@ def test_before_set_captured_once(ctx, config_sensor):
 
 def test_motion_groups_under_trigger_entry(ctx, config_sensor):
     ctx.plugin_state = {entrance_sensor: None}
-    entry = m.LogEntry(m.Manual("test", log_source=plugins.Log.ENTRANCE), m.LogSubEntry(NOW, plugins.Log.ENTRANCE, plugins.TRIGGER_MSG))
-    ctx.log.write.return_value = entry
+    threads = []
+    ctx.log.write.side_effect = lambda *args, **kwargs: threads.append(ActiveThread.get())
     _trigger_sensor(ctx, config_sensor, "16", "active", EVENT)
     assert ctx.log.write.call_args_list == [
         call(plugins.TRIGGER_MSG),
         call("Applying `Day` rules"),
     ]
+    assert threads[0] is not None and threads[0] == threads[1]
+
+
+def test_arrival_react_line_joins_visit(ctx):
+    # Entrance's listener is registered before react's, as in the scenario config
+    ctx.log = Log(lambda: NOW, MagicMock())
+    ctx.config.plugin_configs = {**plugin_config(entrance_sensor, "entrance_sensor"), **plugin_config(react, "react_arrival")}
+    ctx.plugin_state = {entrance_sensor: None}
+    queued = []
+
+    def capture(fn, payload, **kwargs):
+        queued.append((fn, payload, ActiveTrigger.get(), ActiveThread.get()))
+
+    ctx.scheduler.now.side_effect = capture
+    entrance_sensor.setup(ctx)
+    react.setup(ctx)
+    listeners = [c.args[0] for c in ctx.api.add_listener.call_args_list]
+    status = m.Status(m.Device("16", "front door motion sensor", "hubitat"), "motion", "inactive", "active", hubitat.HubitatSource.HUBITAT)
+
+    ActiveThread.clear()  # the broker clears the thread before each status
+    ActiveTrigger.set(m.Broker("16", origin="hubitat", log_source=m.LogSource.EXTERNAL))
+    for listener in listeners:
+        listener(status)
+    for fn, payload, trigger, thread in queued:
+        ActiveTrigger.set(trigger)
+        ActiveThread.set(thread)
+        fn(payload, ctx=ctx)
+
+    lines = ctx.log.lines()
+    assert lines[0].thread is not None
+    assert {line.thread for line in lines} == {lines[0].thread}
+    [visit] = group_log(lines)
+    assert visit.head.text == plugins.TRIGGER_MSG
+    assert "Running `Arrival lamp`" in [child.text for child in visit.children]
 
 
 def test_entrance_lights_turn_off_behind_you(ctx, config_sensor):
@@ -278,13 +311,11 @@ def _lines(ctx):
 
 
 def _cleanup(config_sensor, nobody_home_ctx, present_before=()):
-    entry = m.LogEntry(
-        m.Manual("test", log_source=plugins.Log.ENTRANCE), m.LogSubEntry(NOW, plugins.Log.ENTRANCE, "Entrance sensor triggered")
-    )
-    nobody_home_ctx.plugin_state = {entrance_sensor: plugins.Visit(entry, set(present_before))}
-    ActiveTrigger.set(entry.trigger)
+    thread = uuid4()
+    nobody_home_ctx.plugin_state = {entrance_sensor: plugins.Visit(thread, set(present_before))}
+    ActiveTrigger.set(m.Manual("test", log_source=plugins.Log.ENTRANCE))
+    ActiveThread.set(thread)
     plugins._run_trigger_sensor_off(config_sensor, ctx=nobody_home_ctx)
-    return entry
 
 
 def _trigger_sensor(ctx, config_sensor, device_id, event, trigger=None):

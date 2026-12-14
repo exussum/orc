@@ -1,5 +1,7 @@
+import re
 from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import pytest
 import time_machine
@@ -10,8 +12,9 @@ from orc_queue import Job
 import orc
 from orc import api, config
 from orc import model as m
-from orc.interfaces.web import bp
-from orc.log import ActiveTrigger
+from orc.interfaces.runner import _build_flask
+from orc.interfaces.web import bp, group_log
+from orc.log import ActiveThread, ActiveTrigger, carry
 
 MAC = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:130.0) Gecko/20100101 Firefox/130.0"}
 ANDROID = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/128.0 Mobile Safari/537.36"}
@@ -91,12 +94,14 @@ def test_console_ad_hoc_no_reset(flask_client, config_ad_hoc, command_dispatch):
 
 def test_delayed_ad_hoc_nests_under_queued_entry(flask_client, ctx, config_ad_hoc, command_dispatch):
     action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
+    scheduled = []
+    ctx.scheduler.once.side_effect = lambda fn, when, **kwargs: scheduled.append(carry(fn))
     with config_ad_hoc({"r": action}), time_machine.travel(api.local_now(), tick=False) as frozen:
         flask_client.get("/api/run/r")
         frozen.shift(timedelta(minutes=7))
-        ctx.scheduler.once.call_args.args[0]()
-    (queued,) = api.context().log.rows()
-    assert [c.action for c in queued.children] == ["Running `r`"]
+        scheduled[0]()
+    [queued] = group_log(api.context().log.lines())
+    assert [child.text for child in queued.children] == ["Running `r`"]
     command_dispatch.assert_called_once_with(action.commands, force=True)
 
 
@@ -269,7 +274,7 @@ def test_dev_kind_picks_handler(flask_client):
 def test_devices_batch_one_row_one_dispatch(flask_client, command_dispatch):
     body = {"devices": [{"kind": "Light", "name": "a", "state": "on"}, {"kind": "Light", "name": "b", "state": "on"}]}
     assert flask_client.post("/api/devices", json=body).status_code == 200
-    (row,) = api.context().log.rows()
+    [row] = group_log(api.context().log.lines())
     assert len([row.head, *row.children]) == 2
     (commands,), _ = command_dispatch.call_args
     assert len(commands) == 2
@@ -315,7 +320,8 @@ def test_sched_badges(flask_client, kwargs, present, present_badges, absent_badg
 
 def test_log_page_bells_line_and_parent(flask_client):
     ActiveTrigger.set(m.Manual("bell", log_source=m.LogSource.SYSTEM))
-    with api.context().log.opened(api.context().log.write("Walk in")):
+    with ActiveThread.open():
+        api.context().log.write("Walk in")
         api.context().log.write("Nobody home", notification=m.Notification(("entrance",)))
     html = flask_client.get("/log/").get_data(as_text=True)
     assert html.count("🔔") == 2
@@ -342,8 +348,8 @@ def test_system_page_logs_holiday_failure(flask_client):
     api.context().log.clear()
     with patch.object(config.providers.holiday, "market_holiday", side_effect=ConnectionError("down")):
         assert flask_client.get("/system/").status_code == 200
-    ((kind, name),) = {(type(e.trigger), e.trigger.name) for e in api.context().log.rows()}
-    assert (kind, name) == (m.Query, "theme")
+    lines = api.context().log.lines()
+    assert lines and all(line.text.startswith("Market holiday check failed") and line.source is m.LogSource.SYSTEM for line in lines)
 
 
 def test_system_page_lists_each_light(flask_client):
@@ -450,3 +456,108 @@ def test_run_job_queues_copy_now(flask_client):
 def test_run_unknown_job_404(flask_client):
     with patch.object(api, "run_job_now", return_value=False):
         assert flask_client.get("/api/schedule/adhoc/nope/run").status_code == 404
+
+
+def _line(text, second, *, source=m.LogSource.MANUAL, thread=None, attrs=()):
+    return m.Line(datetime(2026, 1, 5, 12, 0, second, tzinfo=config.settings.tz), text, source, thread, frozenset(attrs))
+
+
+T1, T2 = UUID(int=1), UUID(int=2)
+COLLAPSE = (m.Collapse(),)
+
+
+def _page_rows(flask_client, lines):
+    with patch.object(api.context().log, "lines", return_value=lines):
+        html = flask_client.get("/log/").get_data(as_text=True)
+    return [
+        (re.findall(r"orc-log-action[^>]*>([^<]*)<", body)[0], " data-skipped" in attrs, "🔔" in body)
+        for attrs, body in re.findall(r"<tr([^>]*)>(.*?)</tr>", html, re.S)
+        if "hidden" not in attrs and "<th" not in body
+    ]
+
+
+def test_group_thread_under_oldest_header():
+    lines = [_line("c", 3, thread=T1), _line("b", 2, thread=T1), _line("a", 1, thread=T1)]
+    rows = group_log(lines)
+    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("a", ["b", "c"])]
+
+
+def test_group_thread_sits_at_oldest_line():
+    lines = [_line("x", 4), _line("c", 3, thread=T1), _line("s", 2), _line("a", 1, thread=T1)]
+    rows = group_log(lines)
+    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("x", []), ("s", []), ("a", ["c"])]
+
+
+def test_group_separate_threads_stay_apart():
+    lines = [_line("b2", 4, thread=T2), _line("b1", 3, thread=T1), _line("a2", 2, thread=T2), _line("a1", 1, thread=T1)]
+    rows = group_log(lines)
+    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("a2", ["b2"]), ("a1", ["b1"])]
+
+
+def test_group_skipped_head_flagged(flask_client):
+    lines = [_line("b", 2, thread=T1), _line("a", 1, thread=T1, attrs=(m.Skipped("quiet"),))]
+    [row] = group_log(lines)
+    assert (row.head.skipped is not None, [c.skipped is not None for c in row.children]) == (True, [False])
+    assert _page_rows(flask_client, lines) == [("a", False, False)]
+
+
+def test_group_skipped_children_hideable(flask_client):
+    lines = [_line("b", 2, thread=T1, attrs=(m.Skipped("quiet"),)), _line("a", 1, thread=T1)]
+    [row] = group_log(lines)
+    assert (row.head.skipped is not None, [c.skipped is not None for c in row.children]) == (False, [True])
+    assert _page_rows(flask_client, lines) == [("a", True, False)]
+
+
+def test_group_thread_kept_when_child_shows(flask_client):
+    lines = [
+        _line("c", 3, thread=T1, attrs=(m.Skipped("quiet"),)),
+        _line("b", 2, thread=T1),
+        _line("a", 1, thread=T1, attrs=(m.Skipped("quiet"),)),
+    ]
+    assert _page_rows(flask_client, lines) == [("a", False, False)]
+
+
+def test_group_skipped_standalone_hideable(flask_client):
+    lines = [_line("b", 2), _line("a", 1, attrs=(m.Skipped("quiet"),))]
+    assert _page_rows(flask_client, lines) == [("b", False, False), ("a", True, False)]
+
+
+def test_group_rolls_up_collapse_run():
+    lines = [_line("c", 6, attrs=COLLAPSE), _line("b", 3, attrs=COLLAPSE), _line("a", 0, attrs=COLLAPSE)]
+    rows = group_log(lines)
+    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("a", ["b", "c"])]
+
+
+def test_group_rollup_breaks_past_window():
+    lines = [_line("c", 9, attrs=COLLAPSE), _line("a", 0, attrs=COLLAPSE)]
+    assert [r.head.text for r in group_log(lines)] == ["c", "a"]
+
+
+def test_group_rollup_breaks_on_source():
+    lines = [
+        _line("b", 1, source=m.LogSource.PLUGIN, attrs=COLLAPSE),
+        _line("a", 0, source=m.LogSource.MANUAL, attrs=COLLAPSE),
+    ]
+    assert [r.head.text for r in group_log(lines)] == ["b", "a"]
+
+
+def test_group_no_rollup_without_collapse():
+    lines = [_line("b", 1), _line("a", 0)]
+    assert [(r.head.text, r.children) for r in group_log(lines)] == [("b", ()), ("a", ())]
+
+
+def test_group_thread_lines_never_roll_up():
+    lines = [_line("b", 1, attrs=COLLAPSE), _line("a", 0, thread=T1, attrs=COLLAPSE)]
+    assert [(r.head.text, [c.text for c in r.children]) for r in group_log(lines)] == [("b", []), ("a", [])]
+
+
+def test_group_notified_from_child(flask_client):
+    lines = [_line("b", 2, thread=T1, attrs=(m.Notified(),)), _line("a", 1, thread=T1)]
+    assert _page_rows(flask_client, lines) == [("a", False, True)]
+
+
+def test_request_starts_without_thread(ctx):
+    app = _build_flask(ctx)
+    app.add_url_rule("/probe", "probe", lambda: {"clear": ActiveThread.get() is None})
+    ActiveThread.set(UUID(int=1))
+    assert app.test_client().get("/probe").get_json() == {"clear": True}

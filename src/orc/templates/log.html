@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% from 'macros.html' import day_card %}
-{% macro child_rows(entry, parent_id) %}
-    {% for child in entry.children %}
-        <tr class="hidden" data-log-parent="{{ parent_id }}">
+{% macro child_rows(row, parent_id) %}
+    {% for child in row.children %}
+        <tr class="hidden" data-log-parent="{{ parent_id }}"{% if child.skipped is not none %} data-skipped{% endif %}>
             <td class="orc-td">
                 <span class="whitespace-nowrap">{{ child.timestamp.strftime("%I:%M:%S %p") }}</span>
             </td>
@@ -13,39 +13,46 @@
                 <div class="flex items-center gap-1.5" style="padding-left: 1.5rem">
                     {% if child.notified %}<span>🔔</span>{% endif %}
                     {% if child.link %}<a href="{{ child.link }}">🔗</a>{% endif %}
-                    <div class="orc-log-action truncate min-w-0">{{ child.action|codespan }}</div>
+                    <div class="orc-log-action truncate min-w-0">{{ child.text|codespan }}</div>
                 </div>
             </td>
         </tr>
     {% endfor %}
 {% endmacro %}
 {% block body %}
-    {% for day, entries in entries_grouped %}
+    <style>
+        .orc-log-hide-skipped [data-skipped] { display: none; }
+    </style>
+    <div class="mb-2 text-sm">
+        <button type="button" id="orc-log-skipped-toggle" class="text-gray-400 cursor-pointer">Hide skipped</button>
+    </div>
+    <div id="orc-log">
+    {% for day, rows in entries_grouped %}
         {% call day_card(day, table_class="text-sm") %}
             <tr>
                 <th class="orc-th w-32">Time</th>
                 <th class="orc-th w-32">Source</th>
                 <th class="orc-th">Action</th>
             </tr>
-            {% for entry in entries %}
+            {% for row in rows %}
                 {% set eid = "log-" ~ day.isoformat() ~ "-" ~ loop.index %}
-                <tr{% if entry.children %} class="orc-log-parent cursor-pointer" data-log-id="{{ eid }}"{% endif %}>
+                <tr{% if row.children %} class="orc-log-parent cursor-pointer" data-log-id="{{ eid }}"{% endif %}{# hideable: every line after the head, or the head alone, is skipped #}{% if (row.children or [row.head])|map(attribute="skipped")|select("none")|list|length == 0 %} data-skipped{% endif %}>
                     <td class="orc-td">
-                        <span class="whitespace-nowrap">{{ entry.timestamp.strftime("%I:%M:%S %p") }}</span>
+                        <span class="whitespace-nowrap">{{ row.head.timestamp.strftime("%I:%M:%S %p") }}</span>
                     </td>
                     <td class="orc-td">
-                        <span class="orc-badge" style="background-color: {{ entry.source.badge_color }}">{{ entry.source }}</span>
+                        <span class="orc-badge" style="background-color: {{ row.head.source.badge_color }}">{{ row.head.source }}</span>
                     </td>
                     <td class="orc-td max-w-0 w-full">
                         <div class="flex items-center gap-1.5">
-                            {% if entry.notified %}<span>🔔</span>{% endif %}
-                            {% if entry.link %}<a href="{{ entry.link }}">🔗</a>{% endif %}
-                            <div class="orc-log-action truncate min-w-0">{{ entry.action|codespan }}</div>
-                            <span class="orc-log-caret text-gray-400 cursor-pointer{% if not entry.children %} invisible{% endif %}">▾</span>
+                            {% if ([row.head] + row.children|list)|map(attribute="notified")|max %}<span>🔔</span>{% endif %}
+                            {% if row.head.link %}<a href="{{ row.head.link }}">🔗</a>{% endif %}
+                            <div class="orc-log-action truncate min-w-0">{{ row.head.text|codespan }}</div>
+                            <span class="orc-log-caret text-gray-400 cursor-pointer{% if not row.children %} invisible{% endif %}">▾</span>
                         </div>
                     </td>
                 </tr>
-                {{ child_rows(entry, eid) }}
+                {{ child_rows(row, eid) }}
             {% endfor %}
         {% endcall %}
     {% else %}
@@ -59,4 +66,12 @@
             </div>
         </div>
     {% endfor %}
+    </div>
+    <script>
+        const skippedToggle = document.getElementById("orc-log-skipped-toggle");
+        skippedToggle.addEventListener("click", () => {
+            const hiding = document.getElementById("orc-log").classList.toggle("orc-log-hide-skipped");
+            skippedToggle.textContent = hiding ? "Show skipped" : "Hide skipped";
+        });
+    </script>
 {% endblock %}
