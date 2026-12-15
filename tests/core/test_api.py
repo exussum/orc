@@ -376,6 +376,23 @@ def test_dispatch_failure_joins_thread():
     assert [(line.text, line.thread) for line in api.context().log.lines()][0] == ("Dispatch failed for `a`: boom", thread)
 
 
+@pytest.mark.parametrize("kind, spoken_on", [("Chromecast", "chromecast"), ("USB", "audio")])
+def test_dispatch_failure_announces_on_attention_kind(kind, spoken_on, monkeypatch):
+    from orc.dal.audio import stub as audio_stub
+    from orc.dal.chromecast import stub as chromecast_stub
+
+    device = {"Chromecast": orc.Chromecast.x, "USB": orc.USB.speaker}[kind]
+    monkeypatch.setattr(config, "settings", config.settings._replace(attention_device=device))
+    with patch.object(config.providers.broker, "command", side_effect=RuntimeError("boom")):
+        api.dispatch((em.Command(m.Devices(orc.Light.a), m.ON),), force=True)
+
+    if spoken_on == "chromecast":
+        assert chromecast_stub._announced
+        assert audio_stub._spoken == []
+    else:
+        assert audio_stub._spoken and chromecast_stub._announced == []
+
+
 def test_dispatch_usb_speaks_state_error():
     from orc.dal.audio import stub as audio_stub
 

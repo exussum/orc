@@ -667,7 +667,7 @@ def _dispatch_one(job: _Job, *, youtube: m.YouTubeCache) -> None:
         context().log.write(msg)
         notify(msg, m.Notification(("dispatch",)))
         try:
-            config.providers.audio.speak(config.settings.attention_device, m.Speak(msg))
+            alert(m.Alarm.ATTENTION, text=msg)
         except Exception:
             pass
 
