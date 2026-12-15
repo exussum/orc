@@ -43,7 +43,11 @@ def main() -> None:
 
 
 def _key() -> rsa.RSAPrivateKey:
-    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    # The AC's deployed server certificate is 2048-bit; a larger key needs a live test on the unit first.
+    return rsa.generate_private_key(
+        public_exponent=65537,
+        key_size=2048,  # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size
+    )
 
 
 def _name(cn: str) -> x509.Name:
