@@ -515,7 +515,7 @@ def apply_theme_change(name: str, start: date | None, end: date | None) -> None:
         assert start is not None and end is not None  # a named theme override always carries a start/end window
         set_theme_override(name, start, end)
         context().log.write(Message.THEME_OVERRIDE_SET.format(name=name, start=start, end=end))
-    rebuild_jobs()
+    rebuild_iot_schedule()
 
 
 def check_presence(probe: bool = False) -> set[str]:
@@ -572,10 +572,6 @@ def squish(
 
     flattened.sort(key=_op_cmp)
     return tuple(flattened)
-
-
-def rebuild_jobs() -> None:
-    rebuild_iot_schedule()
 
 
 def has_presence(rule: m.Routine) -> bool:

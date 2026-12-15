@@ -572,7 +572,7 @@ class TestWorkDayTheme:
         trigger = m.Manual("theme", log_source=m.LogSource.MANUAL)
         ActiveTrigger.set(trigger)
         with patch.object(config.providers.holiday, "market_holiday", side_effect=ConnectionError("down")):
-            api.rebuild_jobs()
+            api.rebuild_iot_schedule()
         assert {line.source for line in api.context().log.lines()} == {m.LogSource.SYSTEM}
 
     def test_iot_cron_logs_holiday_failure(self):
@@ -708,7 +708,7 @@ def test_repeated_rebuild_keeps_cron_paused(ctx, tmp_path):
         runner.setup_scheduler(ctx)
         _pause(ctx.scheduler, m.Queue.ADHOC, "Iot Cron")
         for _ in range(3):
-            api.rebuild_jobs()
+            api.rebuild_iot_schedule()
     assert {job.name: job.disable for job in ctx.scheduler.jobs(m.Queue.ADHOC)}["Iot Cron"] is True
 
 
