@@ -4,11 +4,9 @@ if [ ! -f scripts/deploy.env ]; then
 fi
 . scripts/deploy.env
 FULL=
-NO_RESTART=
 for arg in "$@"; do
     case "$arg" in
         --full) FULL=--full ;;
-        --no-restart) NO_RESTART=--no-restart ;;
         *) echo "unknown option: $arg" >&2; exit 1 ;;
     esac
 done
@@ -23,4 +21,4 @@ uv export --locked --no-emit-workspace --no-hashes --quiet | grep -v ' @ ' > "$R
     && sh scripts/upload.sh $FULL \
     && ssh $CTRL "$DEPLOY" true \
     && scp $CTRL "$REQS" "$DEPLOY:/tmp/orc-requirements.txt" \
-    && ssh $CTRL "$DEPLOY" "ORC_REGISTRY_URL='$ORC_REGISTRY_URL' ORC_TRUSTED_HOST='$ORC_TRUSTED_HOST' bash -s -- $NO_RESTART" < scripts/install.sh
+    && ssh $CTRL "$DEPLOY" "ORC_REGISTRY_URL='$ORC_REGISTRY_URL' ORC_TRUSTED_HOST='$ORC_TRUSTED_HOST' bash -s" < scripts/install.sh
