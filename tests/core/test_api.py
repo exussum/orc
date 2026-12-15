@@ -1045,3 +1045,11 @@ class TestCancelledListener:
         ctx.scheduler.start(ctx)
         assert ctx.scheduler.cancel("movie", m.Queue.ADHOC)
         assert seen == ["movie"]
+
+
+def test_sound_test_enqueues_one_job_before_alerting(ctx):
+    ctx.scheduler = MagicMock()
+    ctx.api = create_autospec(api)
+    plugins.sound_test(ctx, None)
+    ctx.api.alert.assert_not_called()
+    ctx.scheduler.now.assert_called_once_with(plugins._sound_test_job, name="Sound Test")

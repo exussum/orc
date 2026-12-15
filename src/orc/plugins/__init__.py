@@ -53,5 +53,10 @@ def reboot(ctx: m.AppContext, device: str | None) -> None:
 
 
 def sound_test(ctx: m.AppContext, device: str | None) -> None:
+    # The Chromecasts fetch /api/alert.mp4 from this server, and the request thread (gunicorn threads=1) is busy until we return.
+    ctx.scheduler.now(_sound_test_job, name="Sound Test")
+
+
+def _sound_test_job(payload: None, *, ctx: m.AppContext) -> None:
     for severity in m.Alarm:
         ctx.api.alert(severity, text=Message.SOUND_TEST_TEXT)
