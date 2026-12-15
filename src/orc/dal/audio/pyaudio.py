@@ -86,7 +86,12 @@ def _play_stream(device: m.DeviceEnum, chunks: Iterable[bytes], channels: int, s
     with audio_lock:
         pa = pyaudio.PyAudio()
         try:
-            stream = pa.open(format=pyaudio.paInt16, channels=channels, rate=dst_rate, output_device_index=idx, output=True)
+            try:
+                stream = pa.open(format=pyaudio.paInt16, channels=channels, rate=dst_rate, output_device_index=idx, output=True)
+            except OSError:
+                # a re-enumerated USB card can leave the cached index pointing at the wrong device; look it up again next time
+                _find_output_device.cache_clear()
+                raise
             try:
                 state = None
                 for chunk in chunks:
