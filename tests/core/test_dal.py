@@ -665,3 +665,26 @@ def test_carried_clears_trigger_on_raise():
         carry_as(job, trigger)()
     assert seen == [trigger]
     assert ActiveTrigger.get() is ActiveTrigger.DEFAULT
+
+
+def test_stale_card_cache_clears_on_open_failure():
+    from orc.dal.audio import pyaudio as audio
+
+    names = ["unused", "(hw:1,0) USB", "(hw:2,0) USB"]
+    pa = Mock()
+    pa.get_device_count.return_value = len(names)
+    pa.get_device_info_by_index.side_effect = lambda i: {"name": names[i], "maxOutputChannels": 2, "defaultSampleRate": 48000.0}
+    pa.open.side_effect = [OSError("device gone"), Mock()]
+    audio._find_output_device.cache_clear()
+    try:
+        with (
+            patch.object(audio.system_volume, "card_index_for_serial", side_effect=[1, 2]) as lookup,
+            patch.object(audio.pyaudio, "PyAudio", return_value=pa),
+        ):
+            assert audio._find_output_device(orc.USB.speaker.value)[0] == 1
+            with pytest.raises(OSError):
+                audio._play_stream(orc.USB.speaker, [b""], 1, 48000)
+            assert audio._find_output_device(orc.USB.speaker.value)[0] == 2
+        assert lookup.call_count == 2
+    finally:
+        audio._find_output_device.cache_clear()
