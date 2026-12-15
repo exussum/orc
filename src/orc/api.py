@@ -297,25 +297,25 @@ def run_action(
         return False
 
     display = f"Running `{action.name}`"
-    with _record_duration(id):
-        if action.delay and not skip_delay:
-            when = local_now() + action.delay
+    if action.delay and not skip_delay:
+        when = local_now() + action.delay
 
-            def run() -> None:
-                line = ctx.log.write(display)
-                if id != ORC_SYSTEM_SNAPSHOT:
-                    ctx.log.last_action = line.text
+        def run() -> None:
+            line = ctx.log.write(display)
+            if id != ORC_SYSTEM_SNAPSHOT:
+                ctx.log.last_action = line.text
+            with _record_duration(id):
                 action.fn()
 
-            with ActiveThread.open():
-                ctx.log.write(Message.TASK_QUEUED.format(id=action.name, when=when))
-                ctx.scheduler.once(run, when, id=id, name=action.name, queue=m.Queue.ADHOC)
-        else:
-            with ActiveThread.open():
-                line = ctx.log.write(display)
-                if id != ORC_SYSTEM_SNAPSHOT:
-                    ctx.log.last_action = line.text
-                action.fn()
+        with ActiveThread.open():
+            ctx.log.write(Message.TASK_QUEUED.format(id=action.name, when=when))
+            ctx.scheduler.once(run, when, id=id, name=action.name, queue=m.Queue.ADHOC)
+    else:
+        with ActiveThread.open(), _record_duration(id):
+            line = ctx.log.write(display)
+            if id != ORC_SYSTEM_SNAPSHOT:
+                ctx.log.last_action = line.text
+            action.fn()
     return True
 
 

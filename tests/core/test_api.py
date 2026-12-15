@@ -655,6 +655,17 @@ def test_delayed_action_twice_reuses_id(ctx, config_ad_hoc):
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
+def test_delayed_ad_hoc_records_when_it_runs(ctx, config_ad_hoc):
+    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
+    with config_ad_hoc({"r": action}), patch.object(api, "update_avg") as update_avg:
+        api.run_action("r")
+        update_avg.assert_not_called()
+        ctx.scheduler.once.call_args.args[0]()
+    update_avg.assert_called_once()
+    assert update_avg.call_args.args[0] == "r"
+
+
+@pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
 def test_routine_listed_twice_gets_two_jobs(ctx, tmp_path):
     ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz)
     rule = _routine("r", time(8, 0))
