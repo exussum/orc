@@ -188,6 +188,15 @@ def test_validate_unknown_tag_person():
         validate(parse("tag_unknown_person"))
 
 
+def test_validate_accepts_presence_device():
+    validate(parse("presence_device"))
+
+
+def test_validate_unknown_presence_device():
+    with pytest.raises(ConfigError, match="Unknown person 'zach' for Presence device 'ZACH'"):
+        validate(parse("presence_device_unknown"))
+
+
 def test_validate_push_needs_https():
     with pytest.raises(ConfigError, match="needs https://, got 'http://orc.test'"):
         validate(parse("validate_push_http"))

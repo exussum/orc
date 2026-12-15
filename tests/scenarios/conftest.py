@@ -3,6 +3,7 @@ sensor messages through the broker's receive path, and records the light command
 that reach the adapter. Queued jobs are held until ``House.drain_job_queue()`` runs them.
 """
 
+import contextlib
 import functools
 import hashlib
 import itertools
@@ -10,7 +11,6 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,21 +25,19 @@ from orc.dal import broker, net, sqlite
 from orc.dal.mqtt import hubitat
 from orc.interfaces import inbound
 from orc.interfaces.runner import _build_flask
-from orc.log import ActiveTrigger
+from orc.interfaces.web import group_log
+from orc.log import ActiveThread, ActiveTrigger, carry
 from orc.security import FMDN_SERVICE_UUID
 
 HERE = Path(__file__).parent
 # Device targets from config.ccfg mapped to fixed ids; a target missing here is a virtual device.
 ZIGBEE = {
-    target: (device_id, frozenset())
-    for target, device_id in {
-        "bedroom lamp": "1",
-        "living room desk": "2",
-        "entrance motion": "16",
-        "patio door": "56",
-        "front door": "3",
-        "scene": "40",
-    }.items()
+    "bedroom lamp": ("1", frozenset()),
+    "living room desk": ("2", frozenset()),
+    "entrance motion": ("16", frozenset()),
+    "patio door": ("56", frozenset()),
+    "front door": ("3", frozenset()),
+    "scene": ("40", frozenset()),
 }
 
 
@@ -47,21 +45,6 @@ def _members() -> Iterator[Any]:
     yield from config.devices.Light
     yield from config.devices.Sensor
     yield from config.devices.Button
-
-
-def _device_id(name: str) -> str:
-    return next(m_.value for m_ in _members() if m_.name == name)
-
-
-def _device_name(device_id: str) -> str:
-    return next((m_.name for m_ in _members() if m_.value == device_id), device_id)
-
-
-KEY_ANCHOR = 1_700_000_000  # the tags' clock zero; any fixed second works
-
-
-def _tag_key(person: str) -> m.BleKey:
-    return m.BleKey(eik=hashlib.sha256(person.encode()).digest()[:16], anchor=KEY_ANCHOR)
 
 
 class Recorder:
@@ -88,16 +71,14 @@ class Recorder:
 
     def decode(self, topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
         device_id = topic.rsplit("/", 1)[-1]
-        device = m.Device(device_id, _device_name(device_id), "hubitat")
+        name = next((m_.name for m_ in _members() if m_.value == device_id), device_id)
+        device = m.Device(device_id, name, "hubitat")
         attribute, value = doc["attribute"], doc["value"]
         previous = self.states.get(device_id)
         old = previous.attributes.get(attribute) if previous else None
         attributes = {**(previous.attributes if previous else {}), attribute: value}
         self.states[device_id] = m.DeviceState(device, attributes, None)
         return (m.Status(device, attribute, old, value, hubitat.HubitatSource.HUBITAT),)
-
-
-CHROMECAST_CALLS = ("fetch_state", "speak", "pause", "play", "resume", "stop", "set_volume")
 
 
 class NetworkGuard:
@@ -119,17 +100,16 @@ class NetworkGuard:
 
 
 class Job(NamedTuple):
-    func: Any
+    func: Any  # queued as the real scheduler queues it: carries the trigger and log thread active at queue time
     payload: Any
     when: datetime | None  # None means due now
-    trigger: Any  # the trigger active when the job was queued
 
 
 class Jobs:
-    """Stands in for the Scheduler. Only ``now`` and ``once`` queue work. ``sync`` keeps the
-    routine schedule for ``House.run_scheduled`` without queueing it; every other scheduler
-    call is a no-op because scenarios drive the house, not the timers. Like the real
-    scheduler, each job keeps the trigger that was active when it was queued."""
+    """Stands in for the Scheduler. Only ``now`` and ``once`` queue work, each wrapped by ``orc.log.carry``,
+    the same wrapper the real scheduler uses, so a job runs with the trigger and log thread active when queued.
+    ``sync`` keeps the routine schedule for ``House.run_scheduled`` without queueing it; every other scheduler
+    call is a no-op because scenarios drive the house, not the timers."""
 
     def __init__(self) -> None:
         self.pending: dict[str, Job] = {}
@@ -137,12 +117,12 @@ class Jobs:
         self._ids = itertools.count(1)
 
     def now(self, func: Any, payload: Any = None, *, name: str | None = None, queue: Any = None) -> None:
-        self.pending[f"job-{next(self._ids)}"] = Job(func, payload, None, ActiveTrigger.get())
+        self.pending[f"job-{next(self._ids)}"] = Job(carry(func), payload, None)
 
     def once(
         self, func: Any, when: datetime, payload: Any = None, *, id: str | None = None, name: str | None = None, queue: Any = None
     ) -> None:
-        self.pending[id or f"job-{next(self._ids)}"] = Job(func, payload, when, ActiveTrigger.get())  # a fixed id replaces the queued job
+        self.pending[id or f"job-{next(self._ids)}"] = Job(carry(func), payload, when)  # a fixed id replaces the queued job
 
     # The rest of the Scheduler surface the app calls. Scenarios drive the house, not the timers, so these do nothing.
     def cron(self, *args: Any, **kwargs: Any) -> None: ...
@@ -182,15 +162,15 @@ class House:
     def report(self, device: str, attribute: str, value: Any) -> None:
         """Deliver a status for the configured device named ``device``, e.g. ``ENTRANCE_SENSOR``."""
         payload = json.dumps({"attribute": attribute, "value": value}).encode()
+        device_id = next(m_.value for m_ in _members() if m_.name == device)
         self.network.active = True
         try:
-            broker.receive(f"scenario/{_device_id(device)}", payload)
+            broker.receive(f"scenario/{device_id}", payload)
         finally:
             self.network.active = False
 
     def _run(self, key: str) -> None:
         job = self.jobs.pending.pop(key)
-        ActiveTrigger.set(job.trigger)
         job.func(job.payload, ctx=self.ctx)
 
     def run_next_job(self) -> None:
@@ -290,37 +270,38 @@ class House:
 
     def log_rows(self) -> list[tuple[str, str, list[str]]]:
         """Each activity-log row as (source, head line, child lines), newest row first."""
-        return [(row.trigger.log_source.value, row.head.action, [line.action for line in row.children]) for row in self.ctx.log.rows()]
+        return [(row.head.source.value, row.head.text, [line.text for line in row.children]) for row in group_log(self.ctx.log.lines())]
 
     def activity(self) -> list[str]:
         """Every line in the activity log, newest row first, as its text."""
-        return [line.action for row in self.ctx.log.rows() for line in (row.head, *row.children)]
+        return [line.text for row in group_log(self.ctx.log.lines()) for line in (row.head, *row.children)]
+
+
+def _inline_map(self, func, items, **kwargs):
+    """Runs items on the calling thread, restoring the caller's trigger and log thread after each, as a pool worker does."""
+    for item in items:
+        trigger, thread = ActiveTrigger.get(), ActiveThread.get()
+        try:
+            yield func(item)
+        finally:
+            ActiveTrigger.set(trigger)
+            ActiveThread.set(thread)
 
 
 @pytest.fixture
-def jobs_db(monkeypatch):
-    conn = sqlite3.connect(":memory:")
-
-    @contextmanager
-    def connection():
-        yield conn
-
-    monkeypatch.setattr(decorators, "connection", connection)
-    sqlite.init_db()
-    yield conn
-    conn.close()
-
-
-@pytest.fixture
-def house(monkeypatch, jobs_db):
+def house(monkeypatch):
     saved = dict(vars(config))  # config is a process-wide singleton; put it back afterwards
+    conn = sqlite3.connect(":memory:")
     try:
+        monkeypatch.setattr(decorators, "connection", lambda: contextlib.nullcontext(conn))
+        sqlite.init_db()
         monkeypatch.setenv("ORC_CONFIG_DIR", str(HERE))
         config.load(m.Secrets(), ZIGBEE)
         net.presence.__init__()  # BLE presence is process-wide state; start each scenario empty
         net.presence.start(config.tags, config.settings.tz, inbound.on_heard)
         for tag in config.tags:
-            net.presence.set_key(tag.person, _tag_key(tag.person))
+            eik = hashlib.sha256(tag.person.encode()).digest()[:16]
+            net.presence.set_key(tag.person, m.BleKey(eik=eik, anchor=1_700_000_000))  # the tags' clock zero; any fixed second works
 
         jobs = Jobs()
         ctx = m.AppContext(jobs, api.runtime())
@@ -328,7 +309,7 @@ def house(monkeypatch, jobs_db):
         recorder = Recorder()
         network = NetworkGuard()
         chromecast = config.providers.chromecast
-        for name in CHROMECAST_CALLS:
+        for name in ("fetch_state", "speak", "pause", "play", "resume", "stop", "set_volume"):
             monkeypatch.setattr(chromecast, name, network.wrap(f"chromecast.{name}", vars(chromecast)[name]))
         recorder.encode = network.wrap("encode", recorder.encode)
         recorder.ac_handler = network.wrap("ac_handler", recorder.ac_handler)
@@ -341,9 +322,10 @@ def house(monkeypatch, jobs_db):
             monkeypatch.setattr(net.presence, "probe", house_.probe)
             monkeypatch.setattr(net, "scan_presence", house_.lan_scan)
             # dispatch sends a call's commands on a thread pool; run them in order so the recorded order is fixed
-            monkeypatch.setattr(ThreadPoolExecutor, "map", lambda self, func, items, **kwargs: map(func, items))
+            monkeypatch.setattr(ThreadPoolExecutor, "map", _inline_map)
             yield house_
             assert not network.calls, f"device calls made on the network thread: {network.calls}"
     finally:
+        conn.close()
         vars(config).clear()
         vars(config).update(saved)

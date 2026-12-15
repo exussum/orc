@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from uuid import uuid4
 
 import paho.mqtt.client as paho
 import pytest
@@ -12,6 +13,7 @@ from orc.dal import broker
 from orc.dal.broker import paho as mqtt
 from orc.dal.mqtt import hubitat, none
 from orc.interfaces.inbound import on_message
+from orc.log import ActiveThread
 
 HUB = "05bd449a-6f6d-45a6-b2e6-7ecb91105f7e"
 
@@ -89,6 +91,13 @@ class TestListeners:
         _receive([_doc(id=56, name="balcony door", attributes={"contact": "open", "battery": "100"})])
         assert ("56", "contact", "closed", "open") in mqtt_events
         assert ("56", "battery", "100", "100") in mqtt_events  # republished unchanged, still delivered
+
+    def test_status_clears_stale_thread(self, mqtt_events):
+        broker.add_status_listener(lambda s: mqtt_events.append(ActiveThread.get()))
+        _seen(56, name="balcony door", contact="closed")
+        ActiveThread.set(uuid4())
+        _receive([_doc(id=56, name="balcony door", attributes={"contact": "open"})])
+        assert mqtt_events == [None]
 
     def test_failing_listener_spares_cache_and_others(self, mqtt_events):
         broker.add_status_listener(lambda s: 1 / 0)

@@ -1,7 +1,7 @@
 import json
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from functools import cache
@@ -9,6 +9,7 @@ from itertools import chain, groupby
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 from urllib.parse import urlparse
+from uuid import UUID
 
 import psutil
 from flask import Blueprint, Flask, abort, redirect, render_template, request
@@ -26,7 +27,7 @@ from orc import alerts, api, config
 from orc import model as m
 from orc.collections import Box, ConcaveCorner, boxes, concave_corners, pack, where
 from orc.kernel import cast as kernel_cast
-from orc.log import ActiveTrigger, Message
+from orc.log import ActiveThread, ActiveTrigger, Message
 
 _DEVICE_TYPE_ORDER = {"Light": 0, "Chromecast": 2, "AC": 3}
 _GRID_WIDTH = 5
@@ -268,7 +269,8 @@ def run_routine(id: str) -> dict[str, Any]:
 @bp.route("/api/presence/<name>/checkin")
 def checkin_presence(name: str) -> dict[str, Any]:
     ActiveTrigger.set(m.Manual(_person(name), log_source=m.LogSource.MANUAL))
-    with app.orc.log.opened(app.orc.log.write(Message.PRESENCE_CHECKED_IN.format(name=name))):
+    with ActiveThread.open():
+        app.orc.log.write(Message.PRESENCE_CHECKED_IN.format(name=name))
         api.mark_present([name], api.local_now() + timedelta(hours=config.settings.checkin_hours), forced=True)
     return {}
 
@@ -276,7 +278,8 @@ def checkin_presence(name: str) -> dict[str, Any]:
 @bp.route("/api/presence/<name>/expire")
 def expire_presence(name: str) -> dict[str, Any]:
     ActiveTrigger.set(m.Manual(_person(name), log_source=m.LogSource.MANUAL))
-    with app.orc.log.opened(app.orc.log.write(Message.PRESENCE_EXPIRED.format(name=name))):
+    with ActiveThread.open():
+        app.orc.log.write(Message.PRESENCE_EXPIRED.format(name=name))
         api.expire_presence([name], force=True)
     return {}
 
@@ -335,9 +338,56 @@ def _queued_runs() -> dict[str, QueuedRow]:
     }
 
 
+ROLLUP_WINDOW = timedelta(seconds=5)
+
+
+class LogRow(NamedTuple):
+    head: m.Line
+    children: tuple[m.Line, ...]
+
+
+def group_log(lines: Sequence[m.Line]) -> list[LogRow]:
+    """Newest-first lines in, newest-first rows out. Pure: the page's view of the flat log.
+
+    Oldest first: a thread is one row where its oldest line is. A standalone Collapse line joins
+    the row before it when that is a standalone Collapse run from the same source within ROLLUP_WINDOW.
+    A run's row is headed by a summary line counting it, and its children are all the run's lines.
+    """
+    groups: list[list[m.Line]] = []
+    by_thread: dict[UUID, list[m.Line]] = {}
+    for line in reversed(lines):
+        run = groups[-1] if groups else []
+        if line.thread is not None:
+            if line.thread not in by_thread:
+                by_thread[line.thread] = []
+                groups.append(by_thread[line.thread])
+            by_thread[line.thread].append(line)
+        elif (
+            run
+            and run[0].thread is None
+            and run[0].source == line.source
+            and run[0].collapse
+            and line.collapse
+            and line.timestamp - run[-1].timestamp <= ROLLUP_WINDOW
+        ):
+            run.append(line)
+        else:
+            groups.append([line])
+    return [_row(group) for group in reversed(groups)]
+
+
+def _row(group: list[m.Line]) -> LogRow:
+    if group[0].thread is None and len(group) > 1:
+        first = group[0]
+        summary = m.Line(first.timestamp, Message.ROLLED_UP.format(count=len(group)), first.source, None, frozenset())
+        return LogRow(summary, tuple(group))
+    return LogRow(group[0], tuple(group[1:]))
+
+
 @bp.route("/log/")
 def log() -> str:
-    entries_grouped = [(day, list(day_entries)) for day, day_entries in groupby(app.orc.log.rows(), key=lambda e: e.timestamp.date())]
+    rows = group_log(app.orc.log.lines())
+    entries_grouped = [(day, list(day_rows)) for day, day_rows in groupby(rows, key=lambda r: r.head.timestamp.date())]
     return render_template("log.html", entries_grouped=entries_grouped)
 
 
@@ -399,9 +449,10 @@ def _device_command(kind: str, name: str, state: str) -> tuple[str, m.DeviceComm
 def _devices_api(entries: list[dict[str, str]]) -> dict[str, Any]:
     commands = [_device_command(e["kind"], e["name"], e["state"]) for e in entries]
     ActiveTrigger.set(m.Manual("devices", log_source=m.LogSource.MANUAL))
-    for line, _ in commands:
-        app.orc.log.write(line)
-    api.dispatch(tuple(command for _, command in commands), force=True)
+    with ActiveThread.open():
+        for line, _ in commands:
+            app.orc.log.write(line)
+        api.dispatch(tuple(command for _, command in commands), force=True)
     return {}
 
 
@@ -443,7 +494,8 @@ def presence_state() -> dict[str, Any]:
 @bp.route("/api/presence/run")
 def run_presence_check() -> dict[str, Any]:
     ActiveTrigger.set(m.Manual("presence", log_source=m.LogSource.MANUAL))
-    with app.orc.log.opened(app.orc.log.write(Message.PRESENCE_RESCAN)):
+    with ActiveThread.open():
+        app.orc.log.write(Message.PRESENCE_RESCAN)
         api.rescan_presence()
     return {}
 

@@ -337,50 +337,50 @@ class System(Trigger): ...
 
 
 @dataclass(frozen=True)
-class LogSubEntry:
+class Notified: ...
+
+
+@dataclass(frozen=True)
+class Link:
+    url: str
+
+
+@dataclass(frozen=True)
+class Skipped:
+    reason: str
+
+
+@dataclass(frozen=True)
+class Collapse:
+    """The line may roll up with its neighbours in the page view (display only)."""
+
+
+type LineAttr = Notified | Link | Skipped | Collapse
+
+
+class Line(NamedTuple):
     timestamp: datetime
+    text: str
     source: LogSourceEnum
-    action: str
-    notified: bool = field(default=False, kw_only=True)
-    link: str | None = field(default=None, kw_only=True)
-
-
-@dataclass
-class LogEntry:
-    """trigger_ids holds the ids of every trigger whose lines belong here: its own, plus any attached."""
-
-    trigger: Trigger
-    head: LogSubEntry
-    children: list[LogSubEntry] = field(default_factory=list)
-    trigger_ids: set[UUID] = field(init=False)
-    held: bool = field(default=False, compare=False)
-
-    def __post_init__(self) -> None:
-        self.trigger_ids = {self.trigger.id}
-
-    @property
-    def timestamp(self) -> datetime:
-        return self.head.timestamp
-
-    @property
-    def source(self) -> LogSourceEnum:
-        return self.head.source
-
-    @property
-    def action(self) -> str:
-        return self.head.action
-
-    @property
-    def link(self) -> str | None:
-        return self.head.link
+    thread: UUID | None
+    metadata: frozenset[LineAttr] = frozenset()
 
     @property
     def notified(self) -> bool:
-        return self.head.notified or any(line.notified for line in self.children)
+        return any(isinstance(attr, Notified) for attr in self.metadata)
 
     @property
-    def touched(self) -> datetime:
-        return self.children[-1].timestamp if self.children else self.head.timestamp
+    def skipped(self) -> str | None:
+        """The skip reason, or None when the line is not skipped. An empty reason still counts as skipped."""
+        return next((attr.reason for attr in self.metadata if isinstance(attr, Skipped)), None)
+
+    @property
+    def link(self) -> str | None:
+        return next((attr.url for attr in self.metadata if isinstance(attr, Link)), None)
+
+    @property
+    def collapse(self) -> bool:
+        return any(isinstance(attr, Collapse) for attr in self.metadata)
 
 
 QueueName = NewType("QueueName", str)

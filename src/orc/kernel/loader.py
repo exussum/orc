@@ -159,6 +159,9 @@ def validate(config: SimpleNamespace) -> None:
     for tag in config.tag:
         if tag.person not in names:
             raise ConfigError(f"Unknown person {tag.person!r} in tag line: expected one of {names}")
+    for member in config.enums.get("Presence", ()):
+        if member.value not in names:
+            raise ConfigError(f"Unknown person {member.value!r} for Presence device {member.name!r}: expected one of {names}")
     if config.provider.push is webpush and not config.setting.base_url.startswith("https://"):
         raise ConfigError(f"Web Push signs with base_url as its contact claim, which needs https://, got {config.setting.base_url!r}")
 

@@ -13,7 +13,7 @@ def test_rescan_finds_ble_and_lan_people(house):
     house.rescan(ble=("Rex",), lan=("Alice",))
 
     assert house.present() == {"Rex", "Alice"}
-    assert house.activity() == ["Presence detected: `Rex`", "Presence detected: `Alice`", "Presence rescan"]
+    assert house.activity() == ["Presence rescan", "Presence detected: `Rex`", "Presence detected: `Alice`"]
 
 
 def test_lan_scan_keeps_person_until_expiry(house):

@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor as Pool
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from datetime import time as dt_time
-from functools import cache, lru_cache
+from functools import cache, lru_cache, partial
 from importlib import resources  # nosemgrep: python37-compatibility-importlib2
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
@@ -26,11 +26,10 @@ from orc import config, plugins
 from orc import model as m
 from orc.collections import of_type
 from orc.dal import broker, net, push, sqlite
-from orc.dal.scheduler import Carried
 from orc.dal.sqlite import durations as _durations
 from orc.dal.sqlite import init_db, load_durations, update_avg  # noqa: F401
 from orc.kernel.declarations import Declarations
-from orc.log import ActiveTrigger, Message
+from orc.log import ActiveThread, ActiveTrigger, Message, carry, carry_as
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import Adapter
@@ -262,6 +261,7 @@ def declare_core(declarations: Declarations) -> None:
     declarations.declare_dispatch("Chromecast", _dispatch_chromecast)
     declarations.declare_dispatch("USB", _dispatch_usb)
     declarations.declare_dispatch("AC", _dispatch_ac)
+    declarations.declare_dispatch("Presence", _dispatch_presence)
     declarations.controllable_devices.append("Light")
     declarations.controllable_devices.append("Chromecast")
     declarations.controllable_devices.append("AC")
@@ -300,21 +300,21 @@ def run_action(
     with _record_duration(id):
         if action.delay and not skip_delay:
             when = local_now() + action.delay
-            queued = ctx.log.write(Message.TASK_QUEUED.format(id=action.name, when=when))
 
             def run() -> None:
-                started = ctx.log.add(queued, trigger.log_source, display)
+                line = ctx.log.write(display)
                 if id != ORC_SYSTEM_SNAPSHOT:
-                    ctx.log.last_action = started.action
-                with ctx.log.opened(queued):
-                    action.fn()
+                    ctx.log.last_action = line.text
+                action.fn()
 
-            ctx.scheduler.once(run, when, id=id, name=action.name, queue=m.Queue.ADHOC)
+            with ActiveThread.open():
+                ctx.log.write(Message.TASK_QUEUED.format(id=action.name, when=when))
+                ctx.scheduler.once(run, when, id=id, name=action.name, queue=m.Queue.ADHOC)
         else:
-            entry = ctx.log.write(display)
-            if id != ORC_SYSTEM_SNAPSHOT:
-                ctx.log.last_action = entry.action
-            with ctx.log.opened(entry):
+            with ActiveThread.open():
+                line = ctx.log.write(display)
+                if id != ORC_SYSTEM_SNAPSHOT:
+                    ctx.log.last_action = line.text
                 action.fn()
     return True
 
@@ -331,10 +331,11 @@ def run_room(id: str, state: str | None) -> None:
             commands = (*squish(others, state_override=m.OFF), *room.commands)
         case _:
             raise ValueError(f"Unknown room state: {state}")
-    entry = context().log.write(Message.ROOM_SET.format(id=id, state=state))
-    context().log.last_action = entry.action
-    with _record_duration(id), context().log.opened(entry):
-        dispatch(commands, force=True)
+    with ActiveThread.open():
+        line = context().log.write(Message.ROOM_SET.format(id=id, state=state))
+        context().log.last_action = line.text
+        with _record_duration(id):
+            dispatch(commands, force=True)
 
 
 def _pause_not_stop(commands: m.Commands) -> m.Commands:
@@ -368,18 +369,18 @@ def restore_scene(key: str, commands: m.Commands) -> None:
 
 
 def dispatch(commands: m.Commands, force: bool = False) -> None:
-    trigger = ActiveTrigger.get()
+    youtube: m.YouTubeCache = {}
+    worker = carry(partial(_dispatch_one, youtube=youtube))
     commands = squish(commands)
     survived = set(commands) if force else set(context().engine.apply_override(commands))
 
-    youtube: m.YouTubeCache = {}
     todo: list[_Job] = []
     for command in commands:
         w = command.subject.one()
         if command not in survived:
             context().log.write(Message.RULE_SUPPRESSED.format(kinds=f"`{w.kind}`"))
         elif w in config.virtual_devices:
-            context().log.write(Message.VIRTUAL_DEVICE_SKIPPED.format(device=w.name))
+            context().log.write(Message.VIRTUAL_DEVICE_SKIPPED.format(device=w.name), skipped="virtual device")
         elif (dispatch_handler := config.registry.dispatch_handlers.get(w.kind)) is None:
             raise LookupError(f"no dispatch handler for `{w.kind}`")
         else:
@@ -387,12 +388,8 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
                 command = replace(command, value=ac_command(w, command.value))
             todo.append((dispatch_handler, w, command))
 
-    def run(job: _Job) -> None:
-        ActiveTrigger.set(trigger)
-        _dispatch_one(job, youtube=youtube)
-
     with Pool(max_workers=max(1, len(todo))) as ex:
-        list(ex.map(run, todo))
+        list(ex.map(worker, todo))
 
 
 def alert(severity: m.Alarm, *, text: str | None = None, path: str | None = None) -> None:
@@ -628,7 +625,7 @@ def rebuild_iot_schedule() -> None:
         Job(
             aware(run_at),
             None,
-            Carried(run_schedule_routine, m.Scheduled(entry.routine_id, log_source=m.LogSource.ROUTINE)),
+            carry_as(run_schedule_routine, m.Scheduled(entry.routine_id, log_source=m.LogSource.ROUTINE)),
             m.IotJob(entry.routine, entry.routine_id),
             id=f"iot-{entry.routine_id}-{run_at:%Y-%m-%dT%H:%M}",
             name=entry.routine.name,
@@ -749,9 +746,9 @@ def _sun_times(midnight: datetime, lat: float, long: float, sunset_lead_hours: i
 
 
 def run_schedule_routine(payload: m.IotJob, *, ctx: m.AppContext) -> None:
-    entry = ctx.log.write(f"Running `{payload.rule.name}`")
-    ctx.log.last_action = entry.action
-    with ctx.log.opened(entry):
+    with ActiveThread.open():
+        line = ctx.log.write(f"Running `{payload.rule.name}`")
+        ctx.log.last_action = line.text
         _run_rule(payload.rule, present_names())
 
 
@@ -765,7 +762,7 @@ def _run_rule(rule: m.Routine, pnames: set[str], *, force: bool = False) -> None
             absent = [f"{name} absent" for name in people if name not in pnames]
             weather = sorted({str(tag) for tag in tags if isinstance(tag, m.Weather)})
             detail = ", ".join([*absent, *weather]) or "no conditions met"
-        context().log.write(Message.RULE_SKIPPED.format(detail=detail))
+        context().log.write(Message.RULE_SKIPPED.format(detail=detail), skipped=detail)
         return
     elif weather_triggers := {str(c.tag) for c in matched if isinstance(c.tag, m.Weather)}:
         context().log.write(Message.RULE_WEATHER.format(triggers=", ".join(sorted(weather_triggers))))
@@ -837,6 +834,23 @@ def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], y
     config.providers.broker.command(w, command.value)
 
 
+def _dispatch_presence(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+    # A Presence device's value is its person name. Minutes stamp the check-in that far ahead, so an entrance delete keeps it,
+    # and a timer forces the expire then. A new number replaces the pending timer.
+    person = w.value
+    match command.value:
+        case int(minutes) if minutes > 0 and not isinstance(minutes, bool):
+            when = local_now() + timedelta(minutes=minutes)
+            mark_present([person], when, forced=True)
+            ctx.scheduler.once(_expire_presence_job, when, person, id=f"presence-{person}", name="Presence Expire")
+        case _:
+            raise ValueError(f"Presence devices only take a number of minutes, got {command.value!r}")
+
+
+def _expire_presence_job(person: str, *, ctx: m.AppContext) -> None:
+    expire_presence([person], force=True)
+
+
 def _schedule_push(title: str, body: str, notification: m.Notification, subscriptions: tuple[m.PushSubscription, ...] | None) -> None:
     context().scheduler.now(_push_job, (title, body, notification, subscriptions), name="Push")
 
@@ -855,13 +869,9 @@ def _push_job(payload: tuple[str, str, m.Notification, tuple[m.PushSubscription,
 
 def log_external(status: m.Status) -> None:
     if status.source is m.Source.EXTERNAL:
-        line = Message.EXTERNAL_CHANGE.format(device=status.device.name, attribute=status.attribute, old=status.old, new=status.new)
-        external = replace(ActiveTrigger.get(), name="external")
-        ActiveTrigger.set(external)
-        log = context().log
-        if row := log.recent_row(external.name):
-            log.attach(row)
-        log.write(line)
+        context().log.write(
+            Message.EXTERNAL_CHANGE.format(device=status.device.name, attribute=status.attribute, old=status.old, new=status.new)
+        )
 
 
 def _alarm_device(severity: m.Alarm) -> m.DeviceEnum:

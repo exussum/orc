@@ -1,12 +1,13 @@
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any, NamedTuple
+from uuid import UUID, uuid4
 
 from orc_engine import model as em
 
 import orc_extras.entrance_sensor
 from orc import model as m
-from orc.log import ActiveTrigger
+from orc.log import ActiveThread, ActiveTrigger
 
 SNAPSHOT_NAME = "entrance_sensor"
 CLEANUP_JOB_ID = "trigger-sensor"
@@ -14,7 +15,7 @@ TRIGGER_MSG = "Entrance sensor triggered"
 
 
 class Visit(NamedTuple):
-    entry: m.LogEntry
+    thread: UUID
     present_before: set[str]
 
 
@@ -32,16 +33,14 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
 
         previous = ctx.plugin_state[orc_extras.entrance_sensor]
         if previous:
-            log_entry = previous.entry
-            ctx.log.attach(log_entry)
+            thread, present_before = previous.thread, previous.present_before
         else:
-            ActiveTrigger.update(log_source=Log.ENTRANCE)
-            log_entry = ctx.log.write(TRIGGER_MSG)
-            ctx.log.hold(log_entry)
-        ctx.plugin_state[orc_extras.entrance_sensor] = Visit(
-            log_entry, previous.present_before if previous else set(ctx.api.present_names())
-        )
-        ActiveTrigger.set(log_entry.trigger)
+            thread, present_before = uuid4(), set(ctx.api.present_names())
+        ctx.plugin_state[orc_extras.entrance_sensor] = Visit(thread, present_before)
+        ActiveTrigger.update(log_source=Log.ENTRANCE)
+        ActiveThread.set(thread)
+        if not previous:
+            ctx.log.write(TRIGGER_MSG)
         ctx.scheduler.now(_run_motion, (sensor, new), name="Entrance Motion")
 
 
@@ -98,7 +97,6 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
         ctx.log.write(payload.message.log_shutdown)
         if not visit.present_before and not present:
             ctx.log.write(payload.message.log_nobody, notification=m.Notification(("entrance",), "/presence/"))
-    ctx.log.release(visit.entry)
 
 
 def _door_open(ctx: m.AppContext, sensor: SimpleNamespace) -> bool:

@@ -3,7 +3,7 @@ from typing import Any
 
 from orc import api, config
 from orc import model as m
-from orc.log import ActiveTrigger, Message
+from orc.log import ActiveThread, ActiveTrigger, Message
 
 
 def on_message(topic: str, payload: bytes) -> None:
@@ -11,19 +11,23 @@ def on_message(topic: str, payload: bytes) -> None:
 
 
 def on_heard(person: str, when: datetime) -> None:
-    ActiveTrigger.set(m.Query("ble", log_source=m.LogSource.SYSTEM))
+    # Called inside a run (a rescan's LAN sniff), the run's trigger and thread stay in force.
+    if ActiveTrigger.get() is ActiveTrigger.DEFAULT and ActiveThread.get() is None:
+        ActiveTrigger.set(m.Query("ble", log_source=m.LogSource.SYSTEM))
     api.mark_present([person], when)
 
 
 def on_expired(*, queue: Any, job: Any, ctx: m.AppContext) -> None:
-    ActiveTrigger.set(m.System("expired", log_source=m.LogSource.SYSTEM))
-    ctx.log.write(Message.TASK_EXPIRED.format(id=job.name or job.id))
+    with ActiveThread.fresh():
+        ActiveTrigger.set(m.System("expired", log_source=m.LogSource.SYSTEM))
+        ctx.log.write(Message.TASK_EXPIRED.format(id=job.name or job.id))
 
 
 def on_cancelled(*, queue: Any, job: Any, ctx: m.AppContext) -> None:
-    if job.id in config.ad_hoc_routines:
-        ActiveTrigger.set(m.Manual(job.id, log_source=m.LogSource.MANUAL))
-        ctx.log.write(Message.TASK_CANCELLED.format(id=job.name or job.id))
+    with ActiveThread.fresh():
+        if job.id in config.ad_hoc_routines:
+            ActiveTrigger.set(m.Manual(job.id, log_source=m.LogSource.MANUAL))
+            ctx.log.write(Message.TASK_CANCELLED.format(id=job.name or job.id))
 
 
 def rebuild_iot_cron() -> None:
