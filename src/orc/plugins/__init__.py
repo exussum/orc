@@ -45,7 +45,7 @@ def light_test(ctx: m.AppContext, device: str | None) -> None:
 
 
 def rebuild_jobs(ctx: m.AppContext, device: str | None) -> None:
-    ctx.api.rebuild_jobs()
+    ctx.api.rebuild_iot_schedule()
 
 
 def reboot(ctx: m.AppContext, device: str | None) -> None:
