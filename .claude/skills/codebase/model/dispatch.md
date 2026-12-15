@@ -1,0 +1,3 @@
+## Dispatch
+- `api.dispatch` runs `squish` first: per device the last command wins, plus at most one earlier one (a `stop` before a final integer, or the last integer before a final non-integer, e.g. volume then play; a `pause` before a final volume is dropped). Chromecast `stop` quits the app and can't resume; `pause` can; `resume` only acts on a paused cast. So an overridden earlier command is a no-op (a reset prefix's `off` before an ad hoc's `on`, or excluding a light from `Light - {…} off` when the ad hoc sets it later).
+- Devices then dispatch in parallel, so order within one dispatch doesn't matter. Hub devices in `virtual_devices` are skipped.
