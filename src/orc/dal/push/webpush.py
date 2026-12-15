@@ -19,7 +19,9 @@ REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {"vapid_private_key": cast.k
 
 
 def vapid_key() -> None:
-    private = ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value
+    # VAPID (RFC 8292) requires P-256.
+    curve = ec.SECP256R1()  # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
+    private = ec.generate_private_key(curve).private_numbers().private_value
     print(base64.urlsafe_b64encode(private.to_bytes(32, "big")).rstrip(b"=").decode())
 
 

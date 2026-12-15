@@ -27,7 +27,7 @@ assert FM is not None
 
 @pytest.fixture(scope="module")
 def ca_pem():
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "test-ca")])
     cert = (
         x509.CertificateBuilder()
@@ -47,7 +47,7 @@ def ca_pem():
 
 @pytest.fixture(scope="module")
 def device_csr():
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "factory-name")])
     return x509.CertificateSigningRequestBuilder().subject_name(subject).sign(key, hashes.SHA256())
 
@@ -186,7 +186,7 @@ def test_ca_requires_configure(monkeypatch):
 
 
 def test_configure_rejects_non_rsa_keys(ca_pem):
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     key_pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption())
     with pytest.raises(TypeError):
         api.configure(ca_pem, key_pem)
