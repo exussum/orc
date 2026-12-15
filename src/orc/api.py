@@ -27,7 +27,7 @@ from orc import model as m
 from orc.collections import of_type
 from orc.dal import broker, net, push, sqlite
 from orc.dal.sqlite import durations as _durations
-from orc.dal.sqlite import init_db, load_durations, update_avg  # noqa: F401
+from orc.dal.sqlite import flush_durations, init_db, load_durations, update_avg  # noqa: F401
 from orc.kernel.declarations import Declarations
 from orc.log import ActiveThread, ActiveTrigger, Message, carry, carry_as
 

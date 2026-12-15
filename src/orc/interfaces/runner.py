@@ -1,4 +1,5 @@
 import argparse
+import atexit
 import os
 import subprocess
 import sys
@@ -181,6 +182,8 @@ def _build_app(boot: Boot) -> OrcFlask:
     with step("database init"):
         api.init_db()
         api.load_durations()
+        # Registered before the scheduler is built, so its atexit shutdown runs first (LIFO) and the flush runs after it.
+        atexit.register(api.flush_durations)
 
     settings = config.settings
     scheduler = Scheduler(settings.jobs_db, settings.tz)

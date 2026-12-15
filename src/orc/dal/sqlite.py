@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from datetime import date
 
 from orc import model as m
@@ -43,6 +44,7 @@ _UPSERT_DURATION = (
 
 _durations: dict[str, tuple[int, float]] = {}
 _pending: list[str] = []
+_lock = threading.Lock()
 
 
 @connected
@@ -115,12 +117,24 @@ def durations() -> dict[str, tuple[int, float]]:
 
 def update_avg(name: str, duration: float) -> None:
     global _pending
-    samples, avg = _durations.get(name, (0, duration))
-    _durations[name] = (samples + 1, _ALPHA * duration + (1 - _ALPHA) * avg)
-    _pending.append(name)
-    if len(_pending) >= _DURATION_BATCH:
-        batch, _pending = _pending, []
-        _write_durations([(n, *_durations[n]) for n in set(batch)])
+    with _lock:
+        samples, avg = _durations.get(name, (0, duration))
+        _durations[name] = (samples + 1, _ALPHA * duration + (1 - _ALPHA) * avg)
+        _pending.append(name)
+        if len(_pending) >= _DURATION_BATCH:
+            _flush_pending()
+
+
+def flush_durations() -> None:
+    with _lock:
+        if _pending:
+            _flush_pending()
+
+
+def _flush_pending() -> None:
+    global _pending
+    batch, _pending = _pending, []
+    _write_durations([(n, *_durations[n]) for n in set(batch)])
 
 
 @connected

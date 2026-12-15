@@ -349,6 +349,32 @@ def test_durations_reach_table_per_batch():
     assert sqlite.durations() == {"x": (sqlite._DURATION_BATCH, 1.0)}
 
 
+def test_flush_writes_partial_batch():
+    sqlite._durations.clear()
+    sqlite._pending.clear()
+    for _ in range(3):
+        sqlite.update_avg("y", 2.0)
+    sqlite.flush_durations()
+    assert sqlite._pending == []
+    sqlite.load_durations()
+    assert sqlite.durations() == {"y": (3, 2.0)}
+
+
+def test_concurrent_update_avg_keeps_every_sample():
+    sqlite._durations.clear()
+    sqlite._pending.clear()
+    threads = [threading.Thread(target=lambda: [sqlite.update_avg("z", 1.0) for _ in range(201)]) for _ in range(8)]
+    with patch.object(sqlite, "_write_durations") as write:
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        sqlite.flush_durations()
+    assert sqlite._durations["z"][0] == 1608
+    assert sqlite._pending == []
+    assert write.call_count == 1608 // sqlite._DURATION_BATCH + 1
+
+
 @pytest.mark.parametrize(
     "offsets, expected",
     [([100], 100), ([100, 400], 100), ([100, 700], 700), ([100, 700, 300], 700), ([100, 700, 100], 100)],
