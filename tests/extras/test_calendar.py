@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+import threading
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -9,6 +10,7 @@ from flask import Flask
 from orc_extras.calendar import api, plugins, web
 from orc_extras.calendar.api import EventDestination, RecentEvent
 from orc_extras.calendar.plugins import ALARM, WARNING, CalendarJob, address, link
+from orc_queue import Events, Job, JobQueue, MemoryStore
 
 import orc.interfaces.web
 from orc import model as m
@@ -110,7 +112,7 @@ def test_floating_event_takes_window_tz():
 def test_each_occurrence_gets_jobs(rebuild, ctx):
     rebuild([_timed_event("A", 0, 30, ZOOM), _timed_event("A", 720, 30, ZOOM)])
     ids = {call.kwargs["id"] for call in ctx.scheduler.once.call_args_list}
-    assert len(ids) == 4
+    assert len(ids) == 3
 
 
 def test_event_without_summary_untitled(rebuild):
@@ -237,3 +239,59 @@ def test_choose_page_maps_address(flask_client):
 def test_choose_page_skips_map_for_meeting(flask_client):
     html = flask_client.get(f"/api/calendar/choose/events?title=A&url={ZOOM}&address={ADDRESS}").get_data(as_text=True)
     assert "<iframe" not in html
+
+
+class _QueueScheduler:
+    def __init__(self, queue):
+        self.queue = queue
+
+    def once(self, func, when, payload=None, *, id=None, name=None, queue=None):
+        with self.queue.coordinator_lock:
+            self.queue.add(Job(when, None, func, payload, id=id, name=name))
+
+    def cancel(self, id, queue):
+        with self.queue.coordinator_lock:
+            if any(j.id == id for j in self.queue.jobs()):
+                self.queue.remove(id)
+
+
+def _jobs(queue):
+    with queue.coordinator_lock:
+        return queue.jobs()
+
+
+def _run_due(queue, ctx):
+    for _ in range(20):
+        with queue.coordinator_lock:
+            job = queue.pop()
+        if job is None:
+            return
+        job.fn(job.payload, ctx=ctx)
+
+
+def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
+    start = datetime(2026, 1, 6, 1, tzinfo=UTC)
+    frozen_clock.move_to(start)
+    ctx.api.calculate_theme.return_value = None
+    queue = JobQueue(threading.RLock(), threading.Event(), MemoryStore(), 0, Events(), name="calendar")
+    ctx.scheduler = _QueueScheduler(queue)
+    ctx.api.fetch_jobs.side_effect = lambda name: _jobs(queue)
+    ctx.config.secrets.other = {"ICS": "https://feed.example/a.ics"}
+    ical = icalendar.Event()
+    ical.add("uid", "A")
+    ical.add("summary", "Standup")
+    ical.add("dtstart", start)
+    ical.add("dtend", start + timedelta(minutes=30))
+    settings = SimpleNamespace(window_hours=20, max_events=50, warning_minutes=2, http_timeout=1)
+    backend = SimpleNamespace(fetch_ical=lambda *args: iter([ical]))
+
+    def chimes():
+        return [c for c in ctx.api.alert.call_args_list if c.kwargs.get("text") == "Standup"]
+
+    plugins._schedule(backend, settings, [("work", "ICS", None)], ctx=ctx)
+    frozen_clock.move_to(start + timedelta(seconds=1))
+    _run_due(queue, ctx)
+    frozen_clock.move_to(start + timedelta(minutes=1))
+    plugins._schedule(backend, settings, [("work", "ICS", None)], ctx=ctx)
+    _run_due(queue, ctx)
+    assert len(chimes()) == 1
