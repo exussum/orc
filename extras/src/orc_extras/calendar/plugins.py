@@ -124,7 +124,7 @@ def _schedule(backend: FeedService, settings: Settings, feeds: list[Feed], *, ct
         )
         warning_events = (CalendarEvent.from_cal(e, name, WARNING, timedelta(minutes=-settings.warning_minutes), tz, theme) for e in events)
         alarm_events = (CalendarEvent.from_cal(e, name, ALARM, timedelta(), tz, theme) for e in events)
-        events_by_id.update({e.uuid: e for e in chain(alarm_events, warning_events)})
+        events_by_id.update({e.uuid: e for e in chain(alarm_events, warning_events) if e.start >= now})
 
     for job in ctx.api.fetch_jobs(QUEUE):
         if job.id not in events_by_id:
