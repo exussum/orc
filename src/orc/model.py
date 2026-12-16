@@ -405,14 +405,20 @@ class AlertVideo(MediaUrl):
 
 class Stream(MediaUrl):
     content_type = "audio/mp3"
+    name: str
+
+    def __new__(cls, url: str, name: str) -> Self:
+        stream = super().__new__(cls, url)
+        stream.name = name
+        return stream
 
 
 class YouTubeId(str):
     pass
 
 
-# A dispatch's YouTube lookups, id -> (stream url, title), so several Chromecasts playing one video fetch it once.
-type YouTubeCache = dict[YouTubeId, tuple[str, str]]
+# A dispatch's YouTube lookups, so several Chromecasts playing one video fetch it once.
+type YouTubeCache = dict[YouTubeId, Stream]
 
 
 class AcMode(StrEnum):

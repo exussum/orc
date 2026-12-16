@@ -77,7 +77,7 @@ def test_cast_play_reconnects_after_quit():
     stale = _make_cast(app_id="CC1AD845")
     fresh = _make_cast()
     with _fake_cast(casts=[stale, fresh]):
-        _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3"), "song")
+        _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3", "song"), "song")
     stale.quit_app.assert_called_once()
     stale.media_controller.play_media.assert_not_called()
     fresh.media_controller.play_media.assert_called_once()
@@ -86,14 +86,14 @@ def test_cast_play_reconnects_after_quit():
 def test_cast_play_idle_skips_quit():
     cast = _make_cast(app_id=None)
     with _fake_cast(casts=[cast]):
-        _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3"), "song")
+        _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3", "song"), "song")
     cast.quit_app.assert_not_called()
 
 
 def test_cast_play_load_error_raises():
     with _fake_cast(casts=[_make_cast(player_state="IDLE", idle_reason="ERROR")]):
         with pytest.raises(RuntimeError, match="failed to load 'song'"):
-            _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3"), "song")
+            _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3", "song"), "song")
 
 
 def test_cast_speak_retries_once():

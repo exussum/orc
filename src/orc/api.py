@@ -799,9 +799,9 @@ def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command
             config.providers.chromecast.play(w, command.value, "Alert")
         case m.YouTubeId():
             if command.value not in youtube:
-                youtube[command.value] = config.providers.chromecast.fetch_youtube_stream_metadata(command.value)
-            url, title = youtube[command.value]
-            config.providers.chromecast.play(w, m.Stream(url), title)
+                youtube[command.value] = config.providers.chromecast.fetch_youtube_stream(command.value)
+            stream = youtube[command.value]
+            config.providers.chromecast.play(w, stream, stream.name)
         case m.STOP:
             config.providers.chromecast.stop(w)
         case m.PAUSE:

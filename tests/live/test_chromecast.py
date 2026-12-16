@@ -35,8 +35,9 @@ def _wait_for(device, playback, timeout=10):
 
 
 def test_stream_play_pause_resume_stop(device):
-    url, title = cast.fetch_youtube_stream_metadata(YOUTUBE_ID)
-    cast.play(device, m.Stream(url), title)
+    stream = cast.fetch_youtube_stream(YOUTUBE_ID)
+    title = stream.name
+    cast.play(device, stream, title)
     assert _wait_for(device, m.Playback.PLAYING) == m.SoundState(device, title, QUIET, m.Playback.PLAYING)
 
     cast.pause(device)

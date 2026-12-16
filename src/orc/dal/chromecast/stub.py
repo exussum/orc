@@ -20,8 +20,8 @@ def fetch_state(device: m.DeviceEnum) -> m.SoundState:
     return m.SoundState(what=device, content=content, volume=_volumes.get(device, 0), playback=playback)
 
 
-def fetch_youtube_stream_metadata(id: str) -> tuple[str, str]:
-    return ("", "Audio Stream")
+def fetch_youtube_stream(id: str) -> m.Stream:
+    return m.Stream("", "Audio Stream")
 
 
 def speak(device: m.DeviceEnum, text: str) -> None:

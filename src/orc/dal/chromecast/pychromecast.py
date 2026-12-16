@@ -37,10 +37,10 @@ def fetch_state(device: m.DeviceEnum) -> m.SoundState:
         return m.SoundState(what=device, content=None, volume=0)
 
 
-def fetch_youtube_stream_metadata(id: str) -> tuple[str, str]:
+def fetch_youtube_stream(id: str) -> m.Stream:
     with yt_dlp.YoutubeDL(_YDL_OPTS) as ydl:
         info = ydl.extract_info(id, download=False)
-        return info["url"], info.get("title", "Audio Stream")
+        return m.Stream(info["url"], info.get("title", "Audio Stream"))
 
 
 def speak(device: m.DeviceEnum, text: str) -> None:
