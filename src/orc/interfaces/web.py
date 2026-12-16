@@ -174,7 +174,7 @@ def hooks() -> Response:
 def cfg() -> str:
     today = api.local_now().date()
     tomorrow = today + timedelta(days=1)
-    ActiveTrigger.set(m.Query("theme", log_source=m.LogSource.SYSTEM))
+    ActiveTrigger.set(m.Trigger("theme", log_source=m.LogSource.SYSTEM))
     plugin_htmls = {name.rsplit("/", 1)[-1]: Markup("<pre>{}</pre>").format(text) for name, text in sorted(config.plugin_configs.items())}
     html = Markup("<pre>{}</pre>").format(_config_text(config.config_dir))
 
@@ -259,7 +259,7 @@ def device() -> str:
 @bp.route("/api/run/<id>")
 def run_routine(id: str) -> dict[str, Any]:
     skip_delay = request.args.get("skip_delay") == "1"
-    ActiveTrigger.set(m.Manual(id, log_source=m.LogSource.MANUAL))
+    ActiveTrigger.set(m.Trigger(id, log_source=m.LogSource.MANUAL))
     if not api.run_action(id, device=request.args.get("device"), skip_delay=skip_delay):
         abort(404, "Unknown routine")
     queued = _queued_runs().get(id)
@@ -268,7 +268,7 @@ def run_routine(id: str) -> dict[str, Any]:
 
 @bp.route("/api/presence/<name>/checkin")
 def checkin_presence(name: str) -> dict[str, Any]:
-    ActiveTrigger.set(m.Manual(_person(name), log_source=m.LogSource.MANUAL))
+    ActiveTrigger.set(m.Trigger(_person(name), log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
         app.orc.log.write(Message.PRESENCE_CHECKED_IN.format(name=name))
         api.mark_present([name], api.local_now() + timedelta(hours=config.settings.checkin_hours), forced=True)
@@ -277,7 +277,7 @@ def checkin_presence(name: str) -> dict[str, Any]:
 
 @bp.route("/api/presence/<name>/expire")
 def expire_presence(name: str) -> dict[str, Any]:
-    ActiveTrigger.set(m.Manual(_person(name), log_source=m.LogSource.MANUAL))
+    ActiveTrigger.set(m.Trigger(_person(name), log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
         app.orc.log.write(Message.PRESENCE_EXPIRED.format(name=name))
         api.expire_presence([name], force=True)
@@ -448,7 +448,7 @@ def _device_command(kind: str, name: str, state: str) -> tuple[str, m.DeviceComm
 
 def _devices_api(entries: list[dict[str, str]]) -> dict[str, Any]:
     commands = [_device_command(e["kind"], e["name"], e["state"]) for e in entries]
-    ActiveTrigger.set(m.Manual("devices", log_source=m.LogSource.MANUAL))
+    ActiveTrigger.set(m.Trigger("devices", log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
         for line, _ in commands:
             app.orc.log.write(line)
@@ -481,7 +481,7 @@ def room(id: str) -> dict[str, Any]:
         abort(404, "Unknown room")
     elif (state := request.args.get("state")) not in (m.ON, m.OFF, m.FOLLOW):
         abort(400, f"Unknown room state: {state}")
-    ActiveTrigger.set(m.Manual(id, log_source=m.LogSource.MANUAL))
+    ActiveTrigger.set(m.Trigger(id, log_source=m.LogSource.MANUAL))
     api.run_room(id, state)
     return {}
 
@@ -493,7 +493,7 @@ def presence_state() -> dict[str, Any]:
 
 @bp.route("/api/presence/run")
 def run_presence_check() -> dict[str, Any]:
-    ActiveTrigger.set(m.Manual("presence", log_source=m.LogSource.MANUAL))
+    ActiveTrigger.set(m.Trigger("presence", log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
         app.orc.log.write(Message.PRESENCE_RESCAN)
         api.rescan_presence()
@@ -545,7 +545,7 @@ def set_theme() -> dict[str, Any]:
             abort(400, "Start and end must be dates")
         if start > end:
             abort(400, "Start must not be after end")
-    ActiveTrigger.set(m.Manual(name or "theme", log_source=m.LogSource.MANUAL))
+    ActiveTrigger.set(m.Trigger(name or "theme", log_source=m.LogSource.MANUAL))
     api.apply_theme_change(name, start, end)
     return {}
 
@@ -553,7 +553,7 @@ def set_theme() -> dict[str, Any]:
 @bp.route("/api/announce", methods=["POST"])
 def announce() -> dict[str, Any]:
     text = request.form["text"]
-    ActiveTrigger.set(m.Manual("announce", log_source=m.LogSource.MANUAL))
+    ActiveTrigger.set(m.Trigger("announce", log_source=m.LogSource.MANUAL))
     app.orc.log.write(Message.ANNOUNCE.format(text=text))
     api.alert(m.Alarm.WARNING, text=text)
     return {}
@@ -576,7 +576,7 @@ def push_subscribe() -> dict[str, Any]:
         api.unsubscribe_push(body["endpoint"])
     else:
         subscription = m.PushSubscription(body["endpoint"], body["keys"]["p256dh"], body["keys"]["auth"])
-        ActiveTrigger.set(m.Manual("notify", log_source=m.LogSource.SYSTEM))
+        ActiveTrigger.set(m.Trigger("notify", log_source=m.LogSource.SYSTEM))
         api.subscribe_push(subscription, greet=bool(body.get("greet")))
     return {}
 

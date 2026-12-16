@@ -31,9 +31,9 @@ from orc.dal.scheduler import Scheduler
 from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
 from orc.log import ActiveTrigger, carry_as
-from orc.model import BleKey, Query
+from orc.model import BleKey
 
-TRIGGER = Query("test", log_source=m.LogSource.SYSTEM)
+TRIGGER = m.Trigger("test", log_source=m.LogSource.SYSTEM)
 VAPID_PRIVATE_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"
 VAPID_PUBLIC_KEY = "BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"
 SUBSCRIPTION = m.PushSubscription("https://push.example/a", "public-key", "auth-secret")
@@ -654,7 +654,7 @@ def test_weather_empty_on_http_error():
 
 
 def test_carried_clears_trigger_on_raise():
-    trigger = m.Cron("x", log_source=m.LogSource.SYSTEM)
+    trigger = m.Trigger("x", log_source=m.LogSource.SYSTEM)
     seen = []
 
     def job():

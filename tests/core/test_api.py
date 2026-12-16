@@ -23,8 +23,8 @@ from orc.model import DeviceEnum
 
 FUTURE = datetime(2100, 1, 1, tzinfo=config.settings.tz)
 EXTERNAL_EVENT = m.Broker("external", origin="hubitat", log_source=m.LogSource.EXTERNAL)
-NOTIFY = m.Manual("notify", log_source=m.LogSource.SYSTEM)
-TRIGGER = m.Query("test", log_source=m.LogSource.SYSTEM)
+NOTIFY = m.Trigger("notify", log_source=m.LogSource.SYSTEM)
+TRIGGER = m.Trigger("test", log_source=m.LogSource.SYSTEM)
 PAST = datetime(2000, 1, 1, tzinfo=config.settings.tz)
 X, Y = UUID(int=1), UUID(int=2)
 
@@ -482,7 +482,7 @@ class TestLog:
         assert [line.thread for line in api.context().log.lines()] == [thread]
 
     def test_thread_line_notifies(self):
-        ActiveTrigger.set(m.Integration("x", id=X, log_source=m.LogSource.PLUGIN))
+        ActiveTrigger.set(m.Trigger("x", id=X, log_source=m.LogSource.PLUGIN))
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False), ActiveThread.open():
             api.context().log.write("later `x`", notification=m.Notification(("calendar", "dentist")))
         assert api._ctx.scheduler.now.call_args.args[1] == (
@@ -586,7 +586,7 @@ class TestWorkDayTheme:
 
     def test_rebuild_logs_holiday_failure(self):
         api.context().log.clear()
-        trigger = m.Manual("theme", log_source=m.LogSource.MANUAL)
+        trigger = m.Trigger("theme", log_source=m.LogSource.MANUAL)
         ActiveTrigger.set(trigger)
         with patch.object(config.providers.holiday, "market_holiday", side_effect=ConnectionError("down")):
             api.rebuild_iot_schedule()
@@ -805,7 +805,7 @@ class TestPresence:
     def test_iot_job_logs_weather_as_child(self, command_dispatch):
         api.mark_present(["Alice"], api.local_now())
         rule = self._routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
-        ActiveTrigger.set(m.Scheduled("r", log_source=m.LogSource.ROUTINE))
+        ActiveTrigger.set(m.Trigger("r", log_source=m.LogSource.ROUTINE))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once()
         assert _rows()[0] == ("Running `sunny-r`", ["weather: SUNNY"])

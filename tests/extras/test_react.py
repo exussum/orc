@@ -20,7 +20,7 @@ from orc.model import DeviceEnum
 
 from .conftest import NOW, plugin_config
 
-TRIGGER = m.Manual("react", log_source=model.Log.REACT)
+TRIGGER = m.Trigger("react", log_source=model.Log.REACT)
 EVENT = m.Broker("1", origin="hubitat", log_source=m.LogSource.EXTERNAL)
 _PAUSE_ERRORS = [
     ("react_pause_zero", ConfigError, "Invalid --pause 0"),

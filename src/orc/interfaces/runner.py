@@ -28,7 +28,7 @@ from orc.log import ActiveThread, ActiveTrigger, Log, Message
 @dataclass
 class Boot:
     log: Log = field(default_factory=lambda: Log(api.local_now, api.notify))
-    trigger: m.Trigger = field(default_factory=lambda: m.System("boot", log_source=m.LogSource.SYSTEM))
+    trigger: m.Trigger = field(default_factory=lambda: m.Trigger("boot", log_source=m.LogSource.SYSTEM))
     thread: UUID = field(default_factory=uuid4)
     started: float | None = None
 
@@ -162,10 +162,10 @@ def _start_services(ctx: m.AppContext, boot: Boot) -> None:
     with step("scheduler resume"):
         ctx.scheduler.resume()
     with step("presence check"):
-        ActiveTrigger.set(m.Cron("presence", log_source=m.LogSource.SYSTEM))
+        ActiveTrigger.set(m.Trigger("presence", log_source=m.LogSource.SYSTEM))
         api.schedule_presence_check()
     with step("tag key check"):
-        ActiveTrigger.set(m.Cron("findhub", log_source=m.LogSource.SYSTEM))
+        ActiveTrigger.set(m.Trigger("findhub", log_source=m.LogSource.SYSTEM))
         api.schedule_tag_key_refresh()
     assert boot.started is not None
     ActiveTrigger.set(boot.trigger)

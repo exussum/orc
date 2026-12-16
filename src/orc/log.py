@@ -15,7 +15,7 @@ type Notify = Callable[[str, m.Notification], None]
 
 
 class _ActiveState(threading.local):
-    trigger: m.Trigger = m.System("unset", log_source=m.LogSource.SYSTEM)
+    trigger: m.Trigger = m.Trigger("unset", log_source=m.LogSource.SYSTEM)
 
 
 class ActiveTrigger:

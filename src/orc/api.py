@@ -621,7 +621,7 @@ def rebuild_iot_schedule() -> None:
         Job(
             aware(run_at),
             None,
-            carry_as(run_schedule_routine, m.Scheduled(entry.routine_id, log_source=m.LogSource.ROUTINE)),
+            carry_as(run_schedule_routine, m.Trigger(entry.routine_id, log_source=m.LogSource.ROUTINE)),
             m.IotJob(entry.routine, entry.routine_id),
             id=f"iot-{entry.routine_id}-{run_at:%Y-%m-%dT%H:%M}",
             name=entry.routine.name,

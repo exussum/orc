@@ -35,7 +35,7 @@ def rules() -> dict:
 
 @react_bp.get("/<path:name>/sleep")
 def sleep(name: str) -> dict:
-    ActiveTrigger.set(m.Manual("react", log_source=Log.REACT))
+    ActiveTrigger.set(m.Trigger("react", log_source=Log.REACT))
     if request.args.get("sleeping") == "1":
         return {"sleeping_until": plugins.sleep(app.orc, _known(name)).isoformat()}
     plugins.wake(app.orc, _known(name))

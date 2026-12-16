@@ -93,7 +93,7 @@ def run_job(payload: TravelJob, *, ctx: AppContext) -> None:
         if arrival:
             payload.arrive = arrival.when
     except ValueError as exc:
-        ActiveTrigger.set(m.Integration(payload.summary, log_source=Log.TRAVEL))
+        ActiveTrigger.set(m.Trigger(payload.summary, log_source=Log.TRAVEL))
         ctx.log.write(str(exc))
         _reschedule(ctx, payload, now + _REFRESH_INTERVAL)
         return
@@ -106,7 +106,7 @@ def run_job(payload: TravelJob, *, ctx: AppContext) -> None:
 
 def _alert(ctx: AppContext, job: TravelJob, arrival: Arrival, sched: Schedule, tz: Any) -> None:
     message = _leave_message(job, arrival, sched, tz)
-    ActiveTrigger.set(m.Integration(job.summary, log_source=Log.TRAVEL))
+    ActiveTrigger.set(m.Trigger(job.summary, log_source=Log.TRAVEL))
     ctx.log.write(message)
     ctx.api.alert(Alarm.WARNING, text=message)
 

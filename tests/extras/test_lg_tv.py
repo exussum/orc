@@ -57,7 +57,7 @@ class TestDispatchLGTV:
         self.lg_tv = LGTV.living_room
         self.webos = WebOS.living_room
         self.bl = BroadLink.living_room
-        ActiveTrigger.set(m.Manual("test", log_source=m.LogSource.MANUAL))
+        ActiveTrigger.set(m.Trigger("test", log_source=m.LogSource.MANUAL))
 
     @pytest.fixture
     def webos_off(self):

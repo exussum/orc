@@ -315,25 +315,7 @@ class Broker(Trigger):
         return f"{self.origin}:{self.name}"
 
 
-class Query(Trigger): ...
-
-
-class Cron(Trigger): ...
-
-
-class Scheduled(Trigger): ...
-
-
-class Integration(Trigger): ...
-
-
-class Manual(Trigger): ...
-
-
 class Button(Trigger): ...
-
-
-class System(Trigger): ...
 
 
 @dataclass(frozen=True)

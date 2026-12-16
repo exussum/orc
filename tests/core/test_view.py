@@ -319,7 +319,7 @@ def test_sched_badges(flask_client, kwargs, present, present_badges, absent_badg
 
 
 def test_log_page_bells_line_and_parent(flask_client):
-    ActiveTrigger.set(m.Manual("bell", log_source=m.LogSource.SYSTEM))
+    ActiveTrigger.set(m.Trigger("bell", log_source=m.LogSource.SYSTEM))
     with ActiveThread.open():
         api.context().log.write("Walk in")
         api.context().log.write("Nobody home", notification=m.Notification(("entrance",)))

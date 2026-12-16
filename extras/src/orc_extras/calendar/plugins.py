@@ -147,7 +147,7 @@ def _schedule(backend: FeedService, settings: Settings, feeds: list[Feed], *, ct
 
 def _run_event(payload: CalendarJob, *, ctx: m.AppContext) -> None:
     summary = payload.destination.summary
-    ActiveTrigger.set(m.Integration(summary, log_source=Log.CALENDAR))
+    ActiveTrigger.set(m.Trigger(summary, log_source=Log.CALENDAR))
     if payload.theme and payload.theme != ctx.api.calculate_theme(ctx.api.local_now().date()):
         return
     if payload.event_type == WARNING:

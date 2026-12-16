@@ -16,7 +16,7 @@ from orc.interfaces import inbound
 from orc.log import ActiveThread, ActiveTrigger, Log, carry
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
-MANUAL = m.Manual("press", log_source=m.LogSource.MANUAL)
+MANUAL = m.Trigger("press", log_source=m.LogSource.MANUAL)
 EXTERNAL = m.Broker("16", origin="hubitat", log_source=m.LogSource.EXTERNAL)
 
 

@@ -19,7 +19,7 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
     state: State = ctx.plugin_state[orc_extras.gmail_sorter]
     cutoff = ctx.api.local_now() - timedelta(days=state.settings.archive_after_days)
     for account in state.accounts:
-        ActiveTrigger.set(m.Integration(account.name, log_source=Log.GMAIL))
+        ActiveTrigger.set(m.Trigger(account.name, log_source=Log.GMAIL))
         try:
             unread = api.cycle(
                 account.address,

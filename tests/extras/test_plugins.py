@@ -313,7 +313,7 @@ def _lines(ctx):
 def _cleanup(config_sensor, nobody_home_ctx, present_before=()):
     thread = uuid4()
     nobody_home_ctx.plugin_state = {entrance_sensor: plugins.Visit(thread, set(present_before))}
-    ActiveTrigger.set(m.Manual("test", log_source=plugins.Log.ENTRANCE))
+    ActiveTrigger.set(m.Trigger("test", log_source=plugins.Log.ENTRANCE))
     ActiveThread.set(thread)
     plugins._run_trigger_sensor_off(config_sensor, ctx=nobody_home_ctx)
 

@@ -81,7 +81,7 @@ def command() -> dict[str, Any] | list[Any]:
         )
         if asked.fan_mode is None or asked.temperature is None:
             return {"error": "a setpoint needs fan_mode and temperature"}
-    ActiveTrigger.set(m.Manual("lg_ac", log_source=LogSource.LG_AC))
+    ActiveTrigger.set(m.Trigger("lg_ac", log_source=LogSource.LG_AC))
     app.orc.log.write(f"AC {device_id[:8]}: {asked}")
     app.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
     return {"status": "sent", "device": device_id, "command": str(asked)}
