@@ -26,7 +26,7 @@ from orc.dal.mqtt import hubitat
 from orc.interfaces import inbound
 from orc.interfaces.runner import _build_flask
 from orc.interfaces.web import group_log
-from orc.log import ActiveThread, ActiveTrigger, carry
+from orc.log import ActiveThread, ActiveTrigger, continue_run
 from orc.security import FMDN_SERVICE_UUID
 
 HERE = Path(__file__).parent
@@ -106,7 +106,7 @@ class Job(NamedTuple):
 
 
 class Jobs:
-    """Stands in for the Scheduler. Only ``now`` and ``once`` queue work, each wrapped by ``orc.log.carry``,
+    """Stands in for the Scheduler. Only ``now`` and ``once`` queue work, each wrapped by ``orc.log.continue_run``,
     the same wrapper the real scheduler uses, so a job runs with the trigger and log thread active when queued.
     ``sync`` keeps the routine schedule for ``House.run_scheduled`` without queueing it; every other scheduler
     call is a no-op because scenarios drive the house, not the timers."""
@@ -117,12 +117,12 @@ class Jobs:
         self._ids = itertools.count(1)
 
     def now(self, func: Any, payload: Any = None, *, name: str | None = None, queue: Any = None) -> None:
-        self.pending[f"job-{next(self._ids)}"] = Job(carry(func), payload, None)
+        self.pending[f"job-{next(self._ids)}"] = Job(continue_run(func), payload, None)
 
     def once(
         self, func: Any, when: datetime, payload: Any = None, *, id: str | None = None, name: str | None = None, queue: Any = None
     ) -> None:
-        self.pending[id or f"job-{next(self._ids)}"] = Job(carry(func), payload, when)  # a fixed id replaces the queued job
+        self.pending[id or f"job-{next(self._ids)}"] = Job(continue_run(func), payload, when)  # a fixed id replaces the queued job
 
     # The rest of the Scheduler surface the app calls. Scenarios drive the house, not the timers, so these do nothing.
     def cron(self, *args: Any, **kwargs: Any) -> None: ...

@@ -13,7 +13,7 @@ from orc import api
 from orc import model as m
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
-from orc.log import ActiveThread, ActiveTrigger, Log, carry
+from orc.log import ActiveThread, ActiveTrigger, Log, continue_run
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
 MANUAL = m.Trigger("press", log_source=m.LogSource.MANUAL)
@@ -70,7 +70,7 @@ def test_carried_job_inherits_thread():
     seen = []
     ActiveTrigger.set(MANUAL)
     with ActiveThread.open() as thread:
-        job = carry(lambda: seen.append((ActiveTrigger.get(), ActiveThread.get())))
+        job = continue_run(lambda: seen.append((ActiveTrigger.get(), ActiveThread.get())))
     assert ActiveThread.get() is None
     job()
     assert seen == [(MANUAL, thread)]
@@ -84,7 +84,7 @@ def _pickled_job(payload, *, ctx):
 def test_carry_pickles_with_trigger_and_thread():
     ActiveTrigger.set(MANUAL)
     with ActiveThread.open() as thread:
-        job = carry(_pickled_job)
+        job = continue_run(_pickled_job)
     # nosemgrep: python.lang.security.deserialization.pickle.avoid-pickle -- round-trips bytes this test just made
     restored = pickle.loads(pickle.dumps(job))
     assert restored.fn is _pickled_job
@@ -94,7 +94,7 @@ def test_carry_pickles_with_trigger_and_thread():
 
 def test_bare_carry_pickles_with_default_trigger():
     # nosemgrep: python.lang.security.deserialization.pickle.avoid-pickle -- round-trips bytes this test just made
-    restored = pickle.loads(pickle.dumps(carry(_pickled_job)))
+    restored = pickle.loads(pickle.dumps(continue_run(_pickled_job)))
     _, trigger, _ = restored("x", ctx=None)
     assert trigger is ActiveTrigger.DEFAULT  # on_heard compares DEFAULT by identity
 

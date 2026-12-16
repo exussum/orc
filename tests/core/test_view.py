@@ -14,7 +14,7 @@ from orc import api, config
 from orc import model as m
 from orc.interfaces.runner import _build_flask
 from orc.interfaces.web import bp, group_log
-from orc.log import ActiveThread, ActiveTrigger, carry
+from orc.log import ActiveThread, ActiveTrigger, continue_run
 
 MAC = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:130.0) Gecko/20100101 Firefox/130.0"}
 ANDROID = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/128.0 Mobile Safari/537.36"}
@@ -95,7 +95,7 @@ def test_console_ad_hoc_no_reset(flask_client, config_ad_hoc, command_dispatch):
 def test_delayed_ad_hoc_nests_under_queued_entry(flask_client, ctx, config_ad_hoc, command_dispatch):
     action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
     scheduled = []
-    ctx.scheduler.once.side_effect = lambda fn, when, **kwargs: scheduled.append(carry(fn))
+    ctx.scheduler.once.side_effect = lambda fn, when, **kwargs: scheduled.append(continue_run(fn))
     with config_ad_hoc({"r": action}), time_machine.travel(api.local_now(), tick=False) as frozen:
         flask_client.get("/api/run/r")
         frozen.shift(timedelta(minutes=7))

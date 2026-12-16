@@ -4,9 +4,9 @@ import contextlib
 import threading
 from collections import deque
 from collections.abc import Callable, Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, override
+from typing import Any
 from uuid import UUID, uuid4
 
 from orc import model as m
@@ -86,18 +86,23 @@ class ActiveThread:
             cls.set(previous)
 
 
-class _Carried:
-    """A job that runs under a trigger and log thread: sets both, runs fn, clears both. Picklable, so a persisted
-    queue can store it. __wrapped__ keeps fn's signature, which orc_queue reads to inject ctx and payload."""
+@dataclass(frozen=True)
+class LogContextJob:
+    """A job that sets a trigger and log thread, runs fn, then clears both."""
 
-    def __init__(self, fn: Callable[..., Any], trigger: m.Trigger, thread: UUID | None) -> None:
-        self.fn = fn
-        self.trigger = trigger
-        self.thread = thread
-        self.__wrapped__ = fn
+    fn: Callable[..., Any]
+    trigger: m.Trigger
+    thread: UUID | None
+
+    @property
+    def __wrapped__(self) -> Callable[..., Any]:  # orc_queue reads fn's signature to inject ctx and payload
+        return self.fn
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        ActiveTrigger.set(self.trigger)
+        if self.trigger == ActiveTrigger.DEFAULT:  # an unpickled DEFAULT is a copy; on_heard compares by identity
+            ActiveTrigger.clear()
+        else:
+            ActiveTrigger.set(self.trigger)
         ActiveThread.set(self.thread)
         try:
             return self.fn(*args, **kwargs)
@@ -105,32 +110,17 @@ class _Carried:
             ActiveTrigger.clear()
             ActiveThread.clear()
 
-    def __setstate__(self, state: dict[str, Any]) -> None:
-        self.__dict__.update(state)
-        if self.trigger == ActiveTrigger.DEFAULT:  # an unpickled trigger is a copy; on_heard compares DEFAULT by identity
-            self.trigger = ActiveTrigger.DEFAULT
 
-    @override
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, _Carried):
-            return NotImplemented
-        return self.fn == other.fn and self.trigger == other.trigger and self.thread == other.thread
-
-    @override
-    def __hash__(self) -> int:
-        return hash((self.fn, self.trigger, self.thread))
+def continue_run(fn: Callable[..., Any]) -> LogContextJob:
+    return LogContextJob(fn, ActiveTrigger.get(), ActiveThread.get())
 
 
-def carry(fn: Callable[..., Any]) -> _Carried:
-    return _Carried(fn, ActiveTrigger.get(), ActiveThread.get())
+def new_run(fn: Callable[..., Any]) -> LogContextJob:
+    return LogContextJob(fn, ActiveTrigger.get(), None)
 
 
-def carry_trigger(fn: Callable[..., Any]) -> _Carried:
-    return _Carried(fn, ActiveTrigger.get(), None)
-
-
-def carry_as(fn: Callable[..., Any], trigger: m.Trigger) -> _Carried:
-    return _Carried(fn, trigger, None)
+def new_run_as(fn: Callable[..., Any], trigger: m.Trigger) -> LogContextJob:
+    return LogContextJob(fn, trigger, None)
 
 
 class Message:

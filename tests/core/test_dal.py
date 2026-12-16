@@ -30,7 +30,7 @@ from orc.dal.push import webpush
 from orc.dal.scheduler import Scheduler
 from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
-from orc.log import ActiveTrigger, carry_as
+from orc.log import ActiveTrigger, new_run_as
 from orc.model import BleKey
 
 TRIGGER = m.Trigger("test", log_source=m.LogSource.SYSTEM)
@@ -662,7 +662,7 @@ def test_carried_clears_trigger_on_raise():
         raise RuntimeError("boom")
 
     with pytest.raises(RuntimeError):
-        carry_as(job, trigger)()
+        new_run_as(job, trigger)()
     assert seen == [trigger]
     assert ActiveTrigger.get() is ActiveTrigger.DEFAULT
 

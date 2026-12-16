@@ -27,7 +27,7 @@ from orc_queue import (
 )
 
 from orc import model as m
-from orc.log import carry, carry_trigger
+from orc.log import continue_run, new_run
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import OnQueueEvent
@@ -85,7 +85,7 @@ class Scheduler:
     # fmt: off
     def once(self, func: Any, when: datetime, payload: Any = None, *,
              id: str | None = None, name: str | None = None, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
-        job = Job(aware(when), None, carry(func), payload, id=id or str(uuid.uuid4()), name=name)
+        job = Job(aware(when), None, continue_run(func), payload, id=id or str(uuid.uuid4()), name=name)
         with self._lock:
             self._queues[queue].add(job)
         return job
@@ -96,7 +96,7 @@ class Scheduler:
 
     def cron(self, func: Any, crontab: str, *, id: str, name: str, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
         # Each tick is its own run: the trigger carries, the thread does not.
-        job = oq.schedule(crontab, self._tz, carry_trigger(func), id_template=id, name=name)
+        job = oq.schedule(crontab, self._tz, new_run(func), id_template=id, name=name)
         with self._lock:
             self._queues[queue].add(job)
         return job

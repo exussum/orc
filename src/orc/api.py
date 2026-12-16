@@ -29,7 +29,7 @@ from orc.dal import broker, net, push, sqlite
 from orc.dal.sqlite import durations as _durations
 from orc.dal.sqlite import init_db, load_durations, update_avg  # noqa: F401
 from orc.kernel.declarations import Declarations
-from orc.log import ActiveThread, ActiveTrigger, Message, carry, carry_as
+from orc.log import ActiveThread, ActiveTrigger, Message, continue_run, new_run_as
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import Adapter
@@ -370,7 +370,7 @@ def restore_scene(key: str, commands: m.Commands) -> None:
 
 def dispatch(commands: m.Commands, force: bool = False) -> None:
     youtube: m.YouTubeCache = {}
-    worker = carry(partial(_dispatch_one, youtube=youtube))
+    worker = continue_run(partial(_dispatch_one, youtube=youtube))
     commands = squish(commands)
     survived = set(commands) if force else set(context().engine.apply_override(commands))
 
@@ -621,7 +621,7 @@ def rebuild_iot_schedule() -> None:
         Job(
             aware(run_at),
             None,
-            carry_as(run_schedule_routine, m.Trigger(entry.routine_id, log_source=m.LogSource.ROUTINE)),
+            new_run_as(run_schedule_routine, m.Trigger(entry.routine_id, log_source=m.LogSource.ROUTINE)),
             m.IotJob(entry.routine, entry.routine_id),
             id=f"iot-{entry.routine_id}-{run_at:%Y-%m-%dT%H:%M}",
             name=entry.routine.name,
