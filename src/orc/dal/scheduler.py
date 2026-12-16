@@ -64,7 +64,7 @@ class Scheduler:
         for event, fn in self._listeners:
             oq.on(self.events, event, functools.partial(fn, ctx=ctx))
         lanes = [ThreadLane(*queues) for queues in self._lane_queues.values()]
-        self._coordinator: Coordinator[Any] = Coordinator(*lanes, services=self._services, context=ctx)
+        self._coordinator: Coordinator[Any] = Coordinator(*lanes, services=self._services, context=ctx, paused=True)
         self._thread.start()
         atexit.register(self._coordinator.shutdown, 15)
 
