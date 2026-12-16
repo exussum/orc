@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor as Pool
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from datetime import time as dt_time
-from functools import cache, lru_cache, partial
+from functools import cache, lru_cache
 from importlib import resources  # nosemgrep: python37-compatibility-importlib2
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
@@ -369,8 +369,8 @@ def restore_scene(key: str, commands: m.Commands) -> None:
 
 
 def dispatch(commands: m.Commands, force: bool = False) -> None:
-    youtube: m.YouTubeCache = {}
-    worker = continue_run(partial(_dispatch_one, youtube=youtube))
+    streams: dict[m.YouTubeId, m.Stream] = {}
+    worker = continue_run(_dispatch_one)
     commands = squish(commands)
     survived = set(commands) if force else set(context().engine.apply_override(commands))
 
@@ -386,6 +386,14 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
         else:
             if isinstance(command.value, m.AcState):
                 command = replace(command, value=ac_command(w, command.value))
+            elif isinstance(command.value, m.YouTubeId):
+                if command.value not in streams:
+                    try:
+                        streams[command.value] = config.providers.chromecast.fetch_youtube_stream(command.value)
+                    except Exception as exc:
+                        _report_failure(w, exc)
+                        continue
+                command = replace(command, value=streams[command.value])
             todo.append((dispatch_handler, w, command))
 
     with Pool(max_workers=max(1, len(todo))) as ex:
@@ -654,18 +662,22 @@ def _record_duration(name: str) -> Iterator[None]:
     update_avg(name, time.perf_counter() - start)
 
 
-def _dispatch_one(job: _Job, *, youtube: m.YouTubeCache) -> None:
+def _dispatch_one(job: _Job) -> None:
     handler, w, command = job
     try:
-        handler(context(), w, command, youtube)
+        handler(context(), w, command)
     except Exception as exc:
-        msg = Message.DISPATCH_FAILED.format(device=w.name, exc=exc)
-        context().log.write(msg)
-        notify(msg, m.Notification(("dispatch",)))
-        try:
-            alert(m.Alarm.ATTENTION, text=msg)
-        except Exception:
-            pass
+        _report_failure(w, exc)
+
+
+def _report_failure(w: m.DeviceEnum, exc: Exception) -> None:
+    msg = Message.DISPATCH_FAILED.format(device=w.name, exc=exc)
+    context().log.write(msg)
+    notify(msg, m.Notification(("dispatch",)))
+    try:
+        alert(m.Alarm.ATTENTION, text=msg)
+    except Exception:
+        pass
 
 
 def _op_cmp(k: m.DeviceCommand) -> tuple[float, int]:
@@ -785,11 +797,11 @@ def _fetch_weather(now: datetime) -> frozenset[m.WeatherCondition]:
     return config.providers.weather.fetch_weather(now, config.settings.lat, config.settings.long)
 
 
-def _dispatch_light(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+def _dispatch_light(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
     config.providers.broker.command(w, command.value)
 
 
-def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
     match command.value:
         case int():
             config.providers.chromecast.set_volume(w, command.value)
@@ -797,11 +809,8 @@ def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command
             config.providers.chromecast.speak(w, command.value)
         case m.AlertVideo():
             config.providers.chromecast.play(w, command.value, "Alert")
-        case m.YouTubeId():
-            if command.value not in youtube:
-                youtube[command.value] = config.providers.chromecast.fetch_youtube_stream(command.value)
-            stream = youtube[command.value]
-            config.providers.chromecast.play(w, stream, stream.name)
+        case m.Stream():
+            config.providers.chromecast.play(w, command.value, command.value.name)
         case m.STOP:
             config.providers.chromecast.stop(w)
         case m.PAUSE:
@@ -812,7 +821,7 @@ def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command
             raise ValueError(f"Unsupported Chromecast state: {command.value!r}")
 
 
-def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
     match command.value:
         case int():
             config.providers.audio.set_volume(w, command.value)
@@ -824,13 +833,13 @@ def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], 
             config.providers.audio.alert(w, command.value)
 
 
-def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
     if not isinstance(command.value, m.AcState):
         raise ValueError(f"AC devices don't support state {command.value!r}")
     config.providers.broker.command(w, command.value)
 
 
-def _dispatch_presence(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any], youtube: m.YouTubeCache) -> None:
+def _dispatch_presence(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
     # A Presence device's value is its person name. Minutes stamp the check-in that far ahead, so an entrance delete keeps it,
     # and a timer forces the expire then. A new number replaces the pending timer.
     person = w.value

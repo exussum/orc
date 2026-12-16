@@ -58,7 +58,7 @@ class Recorder:
         self.sent: list[tuple[str, Any]] = []
         self.states: dict[str, m.DeviceState] = {}
 
-    def ac_handler(self, ctx: Any, device: m.DeviceEnum, command: Any, stream: Any) -> None:
+    def ac_handler(self, ctx: Any, device: m.DeviceEnum, command: Any) -> None:
         """Stands in for the LG AC transport: records the AC command and sends nothing."""
         self.sent.append((device.name, command.value))
 

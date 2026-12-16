@@ -393,6 +393,25 @@ def test_dispatch_failure_announces_on_attention_kind(kind, spoken_on, monkeypat
         assert audio_stub._spoken and chromecast_stub._announced == []
 
 
+def test_dispatch_youtube_plays_stream():
+    with patch.object(config.providers.chromecast, "play") as play:
+        api.dispatch((em.Command(m.Devices(orc.Chromecast.x), m.YouTubeId("abc")),), force=True)
+    play.assert_called_once_with(orc.Chromecast.x, m.Stream("", "Audio Stream"), "Audio Stream")
+
+
+def test_dispatch_youtube_fetch_fail_skips_cast():
+    commands = (em.Command(m.Devices(orc.Chromecast.x), m.YouTubeId("abc")), em.Command(m.Devices(orc.Light.a), m.ON))
+    with (
+        patch.object(config.providers.chromecast, "fetch_youtube_stream", side_effect=RuntimeError("boom")),
+        patch.object(config.providers.chromecast, "play") as play,
+        patch.object(config.providers.broker, "command") as command,
+    ):
+        api.dispatch(commands, force=True)
+    play.assert_not_called()
+    command.assert_called_once_with(orc.Light.a, m.ON)
+    assert "Dispatch failed for `x`: boom" in [line.text for line in api.context().log.lines()]
+
+
 def test_dispatch_usb_speaks_state_error():
     from orc.dal.audio import stub as audio_stub
 

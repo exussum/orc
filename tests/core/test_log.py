@@ -139,7 +139,7 @@ def test_bare_job_starts_without_thread(scheduler):
 
 def test_dispatch_worker_inherits_thread():
     seen = []
-    with patch.object(api, "_dispatch_one", side_effect=lambda job, youtube: seen.append(ActiveThread.get())):
+    with patch.object(api, "_dispatch_one", side_effect=lambda job: seen.append(ActiveThread.get())):
         with ActiveThread.open() as thread:
             api.dispatch((em.Command(m.Devices(orc.Light.a), m.ON),), force=True)
     assert seen == [thread]

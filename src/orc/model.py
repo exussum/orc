@@ -417,10 +417,6 @@ class YouTubeId(str):
     pass
 
 
-# A dispatch's YouTube lookups, so several Chromecasts playing one video fetch it once.
-type YouTubeCache = dict[YouTubeId, Stream]
-
-
 class AcMode(StrEnum):
     COOL = "cool"
     FAN_ONLY = "fan_only"
