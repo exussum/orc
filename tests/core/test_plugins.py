@@ -1,8 +1,8 @@
 from unittest.mock import patch
 
 import pytest
+from harness import Light
 
-import orc
 from orc import api, config
 from orc import model as m
 from orc.dal import broker
@@ -34,25 +34,25 @@ class TestButtons:
         return m.Status(_remote(device_id), "held", None, button, hubitat.HubitatSource.HUBITAT)
 
     def test_mapped_event_queued_not_run_inline(self, ctx, action_run):
-        on_button = self._wire(ctx, (m.Remote(orc.Light.a, 1, "held", "TV Lights"),))
+        on_button = self._wire(ctx, (m.Remote(Light.KITCHEN, 1, "held", "TV Lights"),))
         with patch.object(ctx.scheduler, "now") as now:
             ActiveTrigger.set(TRIGGER)
-            on_button(self._held(orc.Light.a.value))
+            on_button(self._held(Light.KITCHEN.value))
         action_run.assert_not_called()
         func, payload = now.call_args[0]
-        assert payload == ("TV Lights", m.Button(str(orc.Light.a.value), id=TRIGGER.id, log_source=m.LogSource.EXTERNAL))
+        assert payload == ("TV Lights", m.Button(str(Light.KITCHEN.value), id=TRIGGER.id, log_source=m.LogSource.EXTERNAL))
         assert now.call_args[1]["queue"] == m.Queue.ADHOC
         action_run.return_value = True
         func(payload, ctx=ctx)
         action_run.assert_called_once_with("TV Lights")
 
     def test_unmapped_event_ignored(self, ctx, action_run):
-        on_button = self._wire(ctx, (m.Remote(orc.Light.a, 1, "held", "TV Lights"),))
+        on_button = self._wire(ctx, (m.Remote(Light.KITCHEN, 1, "held", "TV Lights"),))
         with patch.object(ctx.scheduler, "now") as now:
             on_button(self._held("99"))
-            on_button(self._held(orc.Light.a.value, 2))
-            on_button(m.Status(_remote(orc.Light.a.value), "pushed", None, 1, hubitat.HubitatSource.HUBITAT))
-            on_button(m.Status(_remote(orc.Light.a.value), "switch", "off", "on", hubitat.HubitatSource.HUBITAT))
+            on_button(self._held(Light.KITCHEN.value, 2))
+            on_button(m.Status(_remote(Light.KITCHEN.value), "pushed", None, 1, hubitat.HubitatSource.HUBITAT))
+            on_button(m.Status(_remote(Light.KITCHEN.value), "switch", "off", "on", hubitat.HubitatSource.HUBITAT))
         now.assert_not_called()
         action_run.assert_not_called()
 

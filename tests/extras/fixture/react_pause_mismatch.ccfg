@@ -1,2 +1,2 @@
-react 'Lights off' Light.lamp turns on set off --pause=5
-react 'Lights off' Light.desk turns on set off --pause=6
+react 'Lights off' Light.KITCHEN turns on set off --pause=30
+react 'Lights off' Light.DEN turns on set off --pause=5

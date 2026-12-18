@@ -146,5 +146,10 @@ class Scheduler:
     def queues(self) -> dict[m.QueueName, JobQueue[Any]]:
         return dict(self._queues)
 
+    def clear(self) -> None:
+        with self._lock:
+            for queue in self._queues.values():
+                queue.reset()
+
     def add_listener(self, event: oq.Event, fn: OnQueueEvent) -> None:
         self._listeners.append((event, fn))

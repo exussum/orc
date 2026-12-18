@@ -32,7 +32,6 @@ def mock_registry(monkeypatch):
         )
         monkeypatch.setattr(orc.config, "registry", registry)
         ctx.config.registry = registry
-        ctx.config.devices = devices
         api.set_ctx(ctx)
         return registry
 

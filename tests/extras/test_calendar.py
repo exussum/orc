@@ -1,4 +1,3 @@
-import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,10 +9,11 @@ from flask import Flask
 from orc_extras.calendar import api, plugins, web
 from orc_extras.calendar.api import EventDestination, RecentEvent
 from orc_extras.calendar.plugins import ALARM, WARNING, CalendarJob, address, link
-from orc_queue import Events, Job, JobQueue, MemoryStore
 
 import orc.interfaces.web
 from orc import model as m
+
+from .conftest import queued, texts
 
 TZ = ZoneInfo("America/New_York")
 START = datetime(2026, 1, 6, 1, tzinfo=ZoneInfo("UTC"))
@@ -111,7 +111,7 @@ def test_floating_event_takes_window_tz():
 
 def test_each_occurrence_gets_jobs(rebuild, ctx):
     rebuild([_timed_event("A", 0, 30, ZOOM), _timed_event("A", 720, 30, ZOOM)])
-    ids = {call.kwargs["id"] for call in ctx.scheduler.once.call_args_list}
+    ids = {job.id for job in queued(ctx)}
     assert len(ids) == 3
 
 
@@ -122,17 +122,18 @@ def test_event_without_summary_untitled(rebuild):
 
 
 @pytest.fixture
-def rebuild(ctx):
-    ctx.api.local_now.return_value = START
+def rebuild(ctx, monkeypatch):
+    ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)  # setup() does this at boot
+    ctx.api.local_now.side_effect = lambda: START
     ctx.api.calculate_theme.return_value = "work day"
     ctx.api.fetch_jobs.return_value = []
-    ctx.config.settings.tz = TZ
+    monkeypatch.setattr(orc.config, "settings", orc.config.settings._replace(tz=TZ))
     ctx.config.secrets.other = {"ICS_URL": "https://feed.example/a.ics"}
     settings = SimpleNamespace(window_hours=20, max_events=50, warning_minutes=2, http_timeout=1)
 
     def run(events):
         plugins._schedule(SimpleNamespace(fetch_ical=lambda *args: iter(events)), settings, [("work", "ICS_URL", "work day")], ctx=ctx)
-        jobs = [call.args[2] for call in ctx.scheduler.once.call_args_list]
+        jobs = [job.payload for job in queued(ctx)]
         return {job.destination.summary: job.destination for job in jobs if job.event_type == ALARM}
 
     return run
@@ -150,17 +151,19 @@ def rebuild(ctx):
 def test_alarm_theme(ctx, current_theme, job, runs):
     ctx.api.calculate_theme.return_value = current_theme
     plugins._run_event(job, ctx=ctx)
-    assert ctx.log.write.call_count == (1 if runs else 0)
+    assert len(texts(ctx)) == (1 if runs else 0)
 
 
 def test_alarm_links_choice_page(ctx):
     plugins._run_event(CalendarJob(ALARM, A), ctx=ctx)
-    assert ctx.log.write.call_args.kwargs == {"notification": m.Notification(("calendar",), CHOOSER_LINK), "link": CHOOSER_LINK}
+    [line] = ctx.log.lines()
+    assert line.notified
+    assert m.Link(CHOOSER_LINK) in line.metadata
 
 
 @pytest.fixture(autouse=True)
 def calendar_events(ctx, monkeypatch):
-    ctx.api.local_now.return_value = START
+    ctx.api.local_now.side_effect = lambda: START
     monkeypatch.setattr(api, "_events", [])
 
 
@@ -241,20 +244,6 @@ def test_choose_page_skips_map_for_meeting(flask_client):
     assert "<iframe" not in html
 
 
-class _QueueScheduler:
-    def __init__(self, queue):
-        self.queue = queue
-
-    def once(self, func, when, payload=None, *, id=None, name=None, queue=None):
-        with self.queue.coordinator_lock:
-            self.queue.add(Job(when, None, func, payload, id=id, name=name))
-
-    def cancel(self, id, queue):
-        with self.queue.coordinator_lock:
-            if any(j.id == id for j in self.queue.jobs()):
-                self.queue.remove(id)
-
-
 def _jobs(queue):
     with queue.coordinator_lock:
         return queue.jobs()
@@ -272,9 +261,10 @@ def _run_due(queue, ctx):
 def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
     start = datetime(2026, 1, 6, 1, tzinfo=UTC)
     frozen_clock.move_to(start)
+    ctx.api.local_now.side_effect = lambda: datetime.now(UTC)  # follow the frozen clock, not the fixture's START
     ctx.api.calculate_theme.return_value = None
-    queue = JobQueue(threading.RLock(), threading.Event(), MemoryStore(), 0, Events(), name="calendar")
-    ctx.scheduler = _QueueScheduler(queue)
+    ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)  # setup() does this at boot
+    queue = ctx.scheduler.queues()[plugins.QUEUE]
     ctx.api.fetch_jobs.side_effect = lambda name: _jobs(queue)
     ctx.config.secrets.other = {"ICS": "https://feed.example/a.ics"}
     ical = icalendar.Event()

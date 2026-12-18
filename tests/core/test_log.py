@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from harness import Light
 from orc_engine import model as em
 
-import orc
 from orc import api
 from orc import model as m
 from orc.dal.scheduler import Scheduler
@@ -141,7 +141,7 @@ def test_dispatch_worker_inherits_thread():
     seen = []
     with patch.object(api, "_dispatch_one", side_effect=lambda job: seen.append(ActiveThread.get())):
         with ActiveThread.open() as thread:
-            api.dispatch((em.Command(m.Devices(orc.Light.a), m.ON),), force=True)
+            api.dispatch((em.Command(m.Devices(Light.KITCHEN), m.ON),), force=True)
     assert seen == [thread]
 
 

@@ -13,9 +13,10 @@ from orc_extras.travel.dal.drive import stub as drive_stub
 from orc_extras.travel.dal.drive import tomtom
 from orc_extras.travel.dal.flight import stub as flight_stub
 
+import orc
 from orc.kernel.declarations import Declarations
 
-from .conftest import plugin_config
+from .conftest import plugin_config, queued, texts
 
 ARRIVE = datetime(2026, 1, 1, 12, tzinfo=UTC)
 
@@ -43,6 +44,7 @@ def test_travel_declares_cfg_keys():
 
 def test_travel_cfg_loads(ctx):
     ctx.plugin_state = {}
+    ctx.config.secrets.other = {"TOMTOM_KEY": "placeholder", "AERODATABOX_KEY": "placeholder"}
     ctx.config.plugin_configs = plugin_config(travel, "travel")
     travel.setup(ctx)
     rt = ctx.plugin_state[travel]
@@ -210,19 +212,20 @@ def test_flight_lookup_asks_local_date():
     assert asked[0].date().isoformat() == "2026-01-01"
 
 
-def test_run_job_keeps_trip_on_lookup_failure(ctx, flight_travel_job):
+def test_run_job_keeps_trip_on_lookup_failure(ctx, monkeypatch, flight_travel_job):
     def failing(*a, **k):
         raise requests.ConnectionError("tomtom down")
 
     rt = _runtime([])._replace(flight=SimpleNamespace(arrival=failing))
     _with_runtime(ctx, rt)
-    ctx.config.settings.tz = UTC
+    monkeypatch.setattr(orc.config, "settings", orc.config.settings._replace(tz=UTC))
     now = ARRIVE - timedelta(hours=3)
-    ctx.api.local_now.return_value = now
+    ctx.api.local_now.side_effect = lambda: now
     plugins.run_job(flight_travel_job, ctx=ctx)
-    ctx.log.write.assert_called_once()
-    assert "Couldn't verify flight AA1" in ctx.log.write.call_args.args[0]
-    assert ctx.scheduler.once.call_args.args[1] == now + timedelta(minutes=10)
+    assert len(texts(ctx)) == 1
+    assert "Couldn't verify flight AA1" in texts(ctx)[0]
+    [job] = queued(ctx)
+    assert job.run_at == now + timedelta(minutes=10)
 
 
 def test_run_job_syncs_arrive_to_verified_time(ctx, monkeypatch, flight_travel_job):
@@ -230,13 +233,14 @@ def test_run_job_syncs_arrive_to_verified_time(ctx, monkeypatch, flight_travel_j
     rt = _runtime([])._replace(flight=SimpleNamespace(arrival=lambda *a, **k: (verified, "JFK", None)))
     monkeypatch.setattr(plugins, "_reschedule", lambda *a, **k: None)
     _with_runtime(ctx, rt)
-    ctx.config.settings.tz = UTC
-    ctx.api.local_now.return_value = ARRIVE - timedelta(hours=3)
+    monkeypatch.setattr(orc.config, "settings", orc.config.settings._replace(tz=UTC))
+    ctx.api.local_now.side_effect = lambda: ARRIVE - timedelta(hours=3)
     plugins.run_job(flight_travel_job, ctx=ctx)
     assert flight_travel_job.arrive == verified
 
 
 def _with_runtime(ctx, rt):
+    ctx.scheduler.queue(plugins.QUEUE, lane=orc.model.Lane.BACKGROUND, persist=True)  # setup() does this at boot
     ctx.plugin_state = {travel: rt}
     return ctx
 

@@ -47,6 +47,7 @@ requires-python = ">=3.14,<3.15"
 [project.optional-dependencies]
 test = [
     "pytest==9.2.0",
+    "pytest-socket==0.7.0",
     "pytest-xdist==3.8.0",
     "time-machine==3.6.0",
 ]
@@ -86,8 +87,9 @@ enable_error_code = ["explicit-override"]
 
 [tool.pytest.ini_options]
 minversion = "9.0"
-pythonpath = [ "src", "data/src", "extras/src" ]
+pythonpath = [ "src", "data/src", "extras/src", "tests/support" ]
 testpaths = [ "tests" ]
+addopts = "--allow-hosts=127.0.0.1,::1 --import-mode=importlib"
 markers = [ "plugins(*modules): plugin packages a scenario boots" ]
 
 [tool.importlinter]

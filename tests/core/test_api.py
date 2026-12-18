@@ -8,18 +8,21 @@ from uuid import UUID
 import orc_queue as oq
 import pytest
 import time_machine
+from harness import AC, USB, Chromecast, Light, Presence, Sensor
 from orc_engine import model as em
 
-import orc
 from orc import api, config, plugins
 from orc import model as m
 from orc.dal import broker, net, push, sqlite
 from orc.dal.findhub import stub as findhub_stub
+from orc.dal.push import stub as push_stub
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound, runner
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger
-from orc.model import DeviceEnum
+
+Light._sort = 0
+Chromecast._sort = 1
 
 FUTURE = datetime(2100, 1, 1, tzinfo=config.settings.tz)
 EXTERNAL_EVENT = m.Broker("external", origin="hubitat", log_source=m.LogSource.EXTERNAL)
@@ -29,22 +32,44 @@ PAST = datetime(2000, 1, 1, tzinfo=config.settings.tz)
 X, Y = UUID(int=1), UUID(int=2)
 
 
-class Light(DeviceEnum):
-    a = 1
-    b = 2
-    c = 3
+@pytest.fixture
+def command_dispatch():
+    with patch.object(api, "dispatch") as dispatch:
+        yield dispatch
 
 
-class Chromecast(DeviceEnum):
-    x = 1
+@pytest.fixture
+def light_capture():
+    with patch.object(api, "capture_lights") as capture:
+        yield capture
 
 
-class Presence(DeviceEnum):
-    zach = "zach"
+@pytest.fixture
+def config_ad_hoc():
+    def install(routines, **overrides):
+        return patch.multiple(config, ad_hoc_routines=routines, **overrides)
+
+    return install
 
 
-Light._sort = 0
-Chromecast._sort = 1
+@pytest.fixture
+def fake_lan():
+    class FakeSniffer:
+        def __init__(self, *a, **k):
+            self.results = [net.Ether() / net.ARP(op=2, psrc="10.0.0.2")]
+
+        def start(self): ...
+        def stop(self, *a, **k): ...
+
+    with patch.object(net, "AsyncSniffer", FakeSniffer), patch.object(net, "sendp"):
+        yield
+
+
+@pytest.fixture
+def push_provider():
+    provider = create_autospec(push_stub)
+    with patch.object(config, "providers", config.providers._replace(push=provider)):
+        yield provider
 
 
 def _cmd(what, value):
@@ -53,7 +78,7 @@ def _cmd(what, value):
 
 @pytest.fixture
 def snapshot_commands():
-    return (em.Command(m.Devices(orc.Light.a), m.ON), em.Command(m.Devices(orc.Light.b), m.OFF))
+    return (em.Command(m.Devices(Light.KITCHEN), m.ON), em.Command(m.Devices(Light.DEN), m.OFF))
 
 
 @pytest.fixture
@@ -102,97 +127,97 @@ class TestRestoreScene:
 @patch("orc.dal.broker.stub.command")
 class TestIntercepts:
     def test_system_cmd_overwrites_snap(self, update_light, system_snapshot):
-        command = em.Command(m.Devices(orc.Light.b), m.ON, tag=em.Always())
+        command = em.Command(m.Devices(Light.DEN), m.ON, tag=em.Always())
 
         api.dispatch((command,))
         api.dispatch((command,))
 
         assert api._ctx.engine.snapshots()[api.ORC_SYSTEM_SNAPSHOT].routine == (
-            em.Command(m.Devices(orc.Light.a), m.ON),
-            em.Command(m.Devices(orc.Light.b), m.ON, tag=em.Always()),
+            em.Command(m.Devices(Light.KITCHEN), m.ON),
+            em.Command(m.Devices(Light.DEN), m.ON, tag=em.Always()),
         )
-        assert update_light.call_args_list == [call(orc.Light.b, m.ON), call(orc.Light.b, m.ON)]
+        assert update_light.call_args_list == [call(Light.DEN, m.ON), call(Light.DEN, m.ON)]
 
     def test_snap_update_add(self, update_light, system_snapshot):
-        command = em.Command(m.Devices(orc.Light.c), m.ON, tag=em.Always())
+        command = em.Command(m.Devices(Light.LAMP), m.ON, tag=em.Always())
 
         api.dispatch((command,))
 
         assert api._ctx.engine.snapshots()[api.ORC_SYSTEM_SNAPSHOT].routine == (
-            em.Command(m.Devices(orc.Light.a), m.ON),
-            em.Command(m.Devices(orc.Light.b), m.OFF),
+            em.Command(m.Devices(Light.KITCHEN), m.ON),
+            em.Command(m.Devices(Light.DEN), m.OFF),
             command,
         )
-        assert update_light.call_args_list == [call(orc.Light.c, m.ON)]
+        assert update_light.call_args_list == [call(Light.LAMP, m.ON)]
 
     def test_untagged_cmd_suppressed(self, update_light, system_snapshot):
-        command = em.Command(m.Devices(orc.Light.c), m.ON)
+        command = em.Command(m.Devices(Light.LAMP), m.ON)
 
         api.dispatch((command,))
 
         assert api._ctx.engine.snapshots()[api.ORC_SYSTEM_SNAPSHOT].routine == (
-            em.Command(m.Devices(orc.Light.a), m.ON),
-            em.Command(m.Devices(orc.Light.b), m.OFF),
+            em.Command(m.Devices(Light.KITCHEN), m.ON),
+            em.Command(m.Devices(Light.DEN), m.OFF),
         )
         assert update_light.call_args_list == []
 
     def test_expired_snap_drops(self, update_light, snapshot_commands):
-        command = em.Command(m.Devices(orc.Light.c), m.ON)
+        command = em.Command(m.Devices(Light.LAMP), m.ON)
 
         api._ctx.engine.save_snapshot(api.ORC_SYSTEM_SNAPSHOT, m.SnapShot(routine=snapshot_commands, end=PAST))
         api.dispatch((command,))
 
         assert not api._ctx.engine.snapshots()
-        assert update_light.call_args_list == [call(orc.Light.c, m.ON)]
+        assert update_light.call_args_list == [call(Light.LAMP, m.ON)]
 
     def test_unrelated_snap_no_suppress(self, update_light, snapshot_commands):
-        command = em.Command(m.Devices(orc.Light.c), m.ON)
+        command = em.Command(m.Devices(Light.LAMP), m.ON)
 
         api._ctx.engine.save_snapshot("entrance_sensor", m.SnapShot(routine=snapshot_commands, end=FUTURE))
         api.dispatch((command,))
 
-        assert update_light.call_args_list == [call(orc.Light.c, m.ON)]
+        assert update_light.call_args_list == [call(Light.LAMP, m.ON)]
 
     def test_snap_bypassed(self, update_light, system_snapshot):
-        command = em.Command(m.Devices(orc.Light.c), m.ON)
+        command = em.Command(m.Devices(Light.LAMP), m.ON)
 
         api.dispatch((command,), force=True)
 
         assert api._ctx.engine.snapshots()[api.ORC_SYSTEM_SNAPSHOT].routine == (
-            em.Command(m.Devices(orc.Light.a), m.ON),
-            em.Command(m.Devices(orc.Light.b), m.OFF),
+            em.Command(m.Devices(Light.KITCHEN), m.ON),
+            em.Command(m.Devices(Light.DEN), m.OFF),
         )
-        assert update_light.call_args_list == [call(orc.Light.c, m.ON)]
+        assert update_light.call_args_list == [call(Light.LAMP, m.ON)]
 
     def test_force_off_unrecorded_resume_relights(self, update_light, system_snapshot):
-        api.dispatch((em.Command(m.Devices(orc.Light.a), m.OFF),), force=True)
+        api.dispatch((em.Command(m.Devices(Light.KITCHEN), m.OFF),), force=True)
 
         assert api._ctx.engine.snapshots()[api.ORC_SYSTEM_SNAPSHOT].routine == (
-            em.Command(m.Devices(orc.Light.a), m.ON),
-            em.Command(m.Devices(orc.Light.b), m.OFF),
+            em.Command(m.Devices(Light.KITCHEN), m.ON),
+            em.Command(m.Devices(Light.DEN), m.OFF),
         )
 
         api.restore_scene(api.ORC_SYSTEM_SNAPSHOT, ())
 
         assert update_light.call_args_list == [
-            call(orc.Light.a, m.OFF),  # the deliberate off
-            call(orc.Light.a, m.ON),  # resume undoes it
-            call(orc.Light.b, m.OFF),
+            call(Light.KITCHEN, m.OFF),  # the deliberate off
+            call(Light.KITCHEN, m.ON),  # resume undoes it
+            call(Light.DEN, m.OFF),
         ]
 
 
 def test_dispatch_usb_sets_volume():
     from orc.dal.audio import stub as audio_stub
 
-    api.dispatch((em.Command(m.Devices(orc.USB.speaker), 50),), force=True)
+    api.dispatch((em.Command(m.Devices(USB.DESK), 50),), force=True)
 
-    assert audio_stub._volumes == {orc.USB.speaker: 50}
+    assert audio_stub._volumes == {USB.DESK: 50}
 
 
 def test_dispatch_usb_plays_alert_path():
     from orc.dal.audio import stub as audio_stub
 
-    api.dispatch((em.Command(m.Devices(orc.USB.speaker), "/tmp/alert.wav"),), force=True)
+    api.dispatch((em.Command(m.Devices(USB.DESK), "/tmp/alert.wav"),), force=True)
 
     assert audio_stub._alerted == ["/tmp/alert.wav"]
 
@@ -206,8 +231,8 @@ def test_back_on_sched_checks_then_replays():
 
 
 def test_button_ad_hoc_snap(ctx, config_ad_hoc, command_dispatch):
-    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), snapshot=timedelta(hours=3))
-    captured = (em.Command(m.Devices(orc.Light.a), m.ON),)
+    action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), snapshot=timedelta(hours=3))
+    captured = (em.Command(m.Devices(Light.KITCHEN), m.ON),)
     with (
         config_ad_hoc({"r": action}),
         patch.object(api, "capture_lights", return_value=captured),
@@ -222,9 +247,9 @@ def test_button_ad_hoc_snap(ctx, config_ad_hoc, command_dispatch):
 
 
 def test_button_snap_pauses_and_captures_casts(ctx, config_ad_hoc, command_dispatch):
-    cast = m.Devices(orc.Chromecast.x)
-    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON), em.Command(cast, m.STOP)), snapshot=timedelta(hours=3))
-    lights = (em.Command(m.Devices(orc.Light.a), m.ON),)
+    cast = m.Devices(Chromecast.KITCHEN)
+    action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON), em.Command(cast, m.STOP)), snapshot=timedelta(hours=3))
+    lights = (em.Command(m.Devices(Light.KITCHEN), m.ON),)
     devices = (em.Command(cast, 40), em.Command(cast, m.RESUME))
     with (
         config_ad_hoc({"r": action}),
@@ -238,17 +263,17 @@ def test_button_snap_pauses_and_captures_casts(ctx, config_ad_hoc, command_dispa
 
 
 def test_pause_not_stop_changes_only_cast_stop():
-    cast, light = m.Devices(orc.Chromecast.x), m.Devices(orc.Light.a)
+    cast, light = m.Devices(Chromecast.KITCHEN), m.Devices(Light.KITCHEN)
     commands = (em.Command(cast, m.STOP), em.Command(cast, 30), em.Command(light, m.OFF), em.Command(cast, m.RESUME))
     assert api._pause_not_stop(commands) == (em.Command(cast, m.PAUSE), *commands[1:])
 
 
 def test_snap_counts_lights_and_sounds():
-    cast = m.Devices(orc.Chromecast.x)
+    cast = m.Devices(Chromecast.KITCHEN)
     commands = (
-        em.Command(m.Devices(orc.Light.a), 40),
-        em.Command(m.Devices(orc.Light.b), m.OFF),
-        em.Command(m.Devices(orc.Light.c), m.ON),
+        em.Command(m.Devices(Light.KITCHEN), 40),
+        em.Command(m.Devices(Light.DEN), m.OFF),
+        em.Command(m.Devices(Light.LAMP), m.ON),
         em.Command(cast, 30),
         em.Command(cast, m.RESUME),
     )
@@ -265,34 +290,34 @@ def test_snap_counts_lights_and_sounds():
     ],
 )
 def test_capture_sounds_keeps_volume_and_play(state, expected):
-    with patch.object(api, "sound_states", return_value=(replace(state, what=orc.Chromecast.x),)):
+    with patch.object(api, "sound_states", return_value=(replace(state, what=Chromecast.KITCHEN),)):
         captured = api.capture_sounds()
-    assert captured == tuple(em.Command(m.Devices(orc.Chromecast.x), value) for value in expected)
+    assert captured == tuple(em.Command(m.Devices(Chromecast.KITCHEN), value) for value in expected)
 
 
 def test_capture_sounds_skips_usb():
-    usb = m.SoundState(what=orc.USB.speaker, content="song", volume=40, playback=m.Playback.PLAYING)
+    usb = m.SoundState(what=USB.DESK, content="song", volume=40, playback=m.Playback.PLAYING)
     with patch.object(api, "sound_states", return_value=(usb,)):
         assert api.capture_sounds() == ()
 
 
 def test_sound_states_logs_and_skips_unreadable(caplog):
-    usb = m.SoundState(what=orc.USB.speaker, content="song", volume=40)
+    usb = m.SoundState(what=USB.DESK, content="song", volume=40)
 
     def read(w):
-        if w is orc.Chromecast.x:
+        if w is Chromecast.KITCHEN:
             raise OSError("offline")
         return usb
 
     with patch.object(api, "_fetch_sound", side_effect=read):
         assert api.sound_states() == (usb,)
-    assert f"could not read the state of {orc.Chromecast.x.name}" in caplog.text
+    assert f"could not read the state of {Chromecast.KITCHEN.name}" in caplog.text
 
 
 def test_button_ad_hoc_snap_no_stack(ctx, config_ad_hoc, command_dispatch, light_capture):
-    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), snapshot=timedelta(hours=3))
-    reset = _routine("reset", "", em.Command(m.Devices(orc.Light.a), m.OFF))
-    existing = (em.Command(m.Devices(orc.Light.a), m.ON),)
+    action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), snapshot=timedelta(hours=3))
+    reset = _routine("reset", "", em.Command(m.Devices(Light.KITCHEN), m.OFF))
+    existing = (em.Command(m.Devices(Light.KITCHEN), m.ON),)
     snap = m.SnapShot(routine=existing, end=api.local_now() + timedelta(hours=1))
     ctx.engine.save_snapshot(api.ORC_SYSTEM_SNAPSHOT, snap)
     with config_ad_hoc({"r": action}, reset_config=reset):
@@ -307,38 +332,38 @@ def test_button_ad_hoc_snap_no_stack(ctx, config_ad_hoc, command_dispatch, light
 def test_dispatch_routes_ac_cmds_to_broker():
     with patch.object(config.providers.broker, "command") as command:
         api.dispatch(
-            (em.Command(m.Devices(orc.AC.unit), m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75)),),
+            (em.Command(m.Devices(AC.BEDROOM), m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75)),),
             force=True,
         )
-        api.dispatch((em.Command(m.Devices(orc.AC.unit), m.AcState(power=m.ON)),), force=True)
-        api.dispatch((em.Command(m.Devices(orc.AC.unit), m.AcState(power=m.OFF)),), force=True)
+        api.dispatch((em.Command(m.Devices(AC.BEDROOM), m.AcState(power=m.ON)),), force=True)
+        api.dispatch((em.Command(m.Devices(AC.BEDROOM), m.AcState(power=m.OFF)),), force=True)
     assert command.call_args_list == [
-        call(orc.AC.unit, m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75)),
-        call(orc.AC.unit, m.AcState(power=m.ON, mode="cool")),
-        call(orc.AC.unit, m.AcState(power=m.OFF)),
+        call(AC.BEDROOM, m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75)),
+        call(AC.BEDROOM, m.AcState(power=m.ON, mode="cool")),
+        call(AC.BEDROOM, m.AcState(power=m.OFF)),
     ]
 
 
 def test_capture_acs_reads_dev_cache():
-    assert api.capture_acs() == (m.AcStatus(orc.AC.unit, None),)
+    assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, None),)
     with _ac(power="on", mode="cool", temperature=72.4):
-        assert api.capture_acs() == (m.AcStatus(orc.AC.unit, m.AcState(power="on", mode="cool", temperature=72.4)),)
+        assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, m.AcState(power="on", mode="cool", temperature=72.4)),)
     with _ac(power="on", mode="heat", temperature=72):
-        assert api.capture_acs() == (m.AcStatus(orc.AC.unit, m.AcState(power="on", mode="heat", temperature=72)),)
+        assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, m.AcState(power="on", mode="heat", temperature=72)),)
 
 
 def test_ac_on_keeps_remembered_mode():
     with _ac(power="off", mode="dry", fan_mode="low", temperature=77):
-        assert api.ac_command(orc.AC.unit, m.AcState(power=m.ON)) == m.AcState(m.ON, "dry", "low", temperature=77)
+        assert api.ac_command(AC.BEDROOM, m.AcState(power=m.ON)) == m.AcState(m.ON, "dry", "low", temperature=77)
 
 
 def test_ac_on_without_mode_cools():
-    assert api.ac_command(orc.AC.unit, m.AcState(power=m.ON)) == m.AcState(m.ON, "cool")
+    assert api.ac_command(AC.BEDROOM, m.AcState(power=m.ON)) == m.AcState(m.ON, "cool")
 
 
 def test_capture_acs_reads_off_unit():
     with _ac(power="off", mode="cool", temperature=72):
-        assert api.capture_acs() == (m.AcStatus(orc.AC.unit, m.AcState(power="off", mode="cool", temperature=72)),)
+        assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, m.AcState(power="off", mode="cool", temperature=72)),)
 
 
 @pytest.mark.parametrize(
@@ -351,15 +376,15 @@ def test_capture_acs_reads_off_unit():
     ],
 )
 def test_capture_lights_lists_all(attributes, expected):
-    states = [m.DeviceState(m.Device(orc.Light.a.value, "lamp", "hubitat"), attributes, None)] if attributes else []
+    states = [m.DeviceState(m.Device(Light.KITCHEN.value, "lamp", "hubitat"), attributes, None)] if attributes else []
     with patch.object(broker, "snapshot", return_value=states):
         captured = {m.Devices(c.subject).one(): c.value for c in api.capture_lights()}
-    assert captured[orc.Light.a] == expected
-    assert set(captured) == set(orc.Light)
+    assert captured[Light.KITCHEN] == expected
+    assert set(captured) == set(Light)
 
 
 def test_capture_sensors_reads_dev_cache():
-    device = m.DeviceState(m.Device(orc.Sensor.living.value, "living room sensor", "hubitat"), {"temperature": 70}, "2026-01-05 12:00:00")
+    device = m.DeviceState(m.Device(Sensor.HALL.value, "living room sensor", "hubitat"), {"temperature": 70}, "2026-01-05 12:00:00")
     with patch.object(broker, "snapshot", return_value=[device]):
         assert api.capture_sensors() == [
             m.DeviceStatus(name="living room sensor", details={"temperature": 70, "last_activity": "2026-01-05 12:00:00"})
@@ -367,13 +392,13 @@ def test_capture_sensors_reads_dev_cache():
 
 
 def test_capture_sensors_lists_uncached():
-    assert api.capture_sensors() == [m.DeviceStatus(name=orc.Sensor.living.name, details={})]
+    assert api.capture_sensors() == [m.DeviceStatus(name=Sensor.HALL.name, details={})]
 
 
 def test_dispatch_failure_joins_thread():
     with patch.object(config.providers.broker, "command", side_effect=RuntimeError("boom")), ActiveThread.open() as thread:
-        api.dispatch((em.Command(m.Devices(orc.Light.a), m.ON),), force=True)
-    assert [(line.text, line.thread) for line in api.context().log.lines()][0] == ("Dispatch failed for `a`: boom", thread)
+        api.dispatch((em.Command(m.Devices(Light.KITCHEN), m.ON),), force=True)
+    assert [(line.text, line.thread) for line in api.context().log.lines()][0] == ("Dispatch failed for `KITCHEN`: boom", thread)
 
 
 @pytest.mark.parametrize("kind, spoken_on", [("Chromecast", "chromecast"), ("USB", "audio")])
@@ -381,10 +406,10 @@ def test_dispatch_failure_announces_on_attention_kind(kind, spoken_on, monkeypat
     from orc.dal.audio import stub as audio_stub
     from orc.dal.chromecast import stub as chromecast_stub
 
-    device = {"Chromecast": orc.Chromecast.x, "USB": orc.USB.speaker}[kind]
+    device = {"Chromecast": Chromecast.KITCHEN, "USB": USB.DESK}[kind]
     monkeypatch.setattr(config, "settings", config.settings._replace(attention_device=device))
     with patch.object(config.providers.broker, "command", side_effect=RuntimeError("boom")):
-        api.dispatch((em.Command(m.Devices(orc.Light.a), m.ON),), force=True)
+        api.dispatch((em.Command(m.Devices(Light.KITCHEN), m.ON),), force=True)
 
     if spoken_on == "chromecast":
         assert chromecast_stub._announced
@@ -395,12 +420,12 @@ def test_dispatch_failure_announces_on_attention_kind(kind, spoken_on, monkeypat
 
 def test_dispatch_youtube_plays_stream():
     with patch.object(config.providers.chromecast, "play") as play:
-        api.dispatch((em.Command(m.Devices(orc.Chromecast.x), m.YouTubeId("abc")),), force=True)
-    play.assert_called_once_with(orc.Chromecast.x, m.Stream("", "Audio Stream"), "Audio Stream")
+        api.dispatch((em.Command(m.Devices(Chromecast.KITCHEN), m.YouTubeId("abc")),), force=True)
+    play.assert_called_once_with(Chromecast.KITCHEN, m.Stream("", "Audio Stream"), "Audio Stream")
 
 
 def test_dispatch_youtube_fetch_fail_skips_cast():
-    commands = (em.Command(m.Devices(orc.Chromecast.x), m.YouTubeId("abc")), em.Command(m.Devices(orc.Light.a), m.ON))
+    commands = (em.Command(m.Devices(Chromecast.KITCHEN), m.YouTubeId("abc")), em.Command(m.Devices(Light.KITCHEN), m.ON))
     with (
         patch.object(config.providers.chromecast, "fetch_youtube_stream", side_effect=RuntimeError("boom")),
         patch.object(config.providers.chromecast, "play") as play,
@@ -408,45 +433,52 @@ def test_dispatch_youtube_fetch_fail_skips_cast():
     ):
         api.dispatch(commands, force=True)
     play.assert_not_called()
-    command.assert_called_once_with(orc.Light.a, m.ON)
-    assert "Dispatch failed for `x`: boom" in [line.text for line in api.context().log.lines()]
+    command.assert_called_once_with(Light.KITCHEN, m.ON)
+    assert "Dispatch failed for `KITCHEN`: boom" in [line.text for line in api.context().log.lines()]
 
 
 def test_dispatch_usb_speaks_state_error():
     from orc.dal.audio import stub as audio_stub
 
-    api.dispatch((em.Command(m.Devices(orc.USB.speaker), m.ON),), force=True)
+    api.dispatch((em.Command(m.Devices(USB.DESK), m.ON),), force=True)
 
     assert len(audio_stub._spoken) == 1
     assert "USB devices don't support state" in audio_stub._spoken[0]
 
 
-def test_dispatch_presence_minutes_checks_in():
-    api.dispatch((em.Command(m.Devices(Presence.zach), 5),), force=True)
+def test_dispatch_presence_minutes_checks_in(ctx):
+    api.dispatch((em.Command(m.Devices(Presence.ANN), 5),), force=True)
 
-    job = api.context().scheduler.once.call_args
-    assert api.present_names() == {"zach"}
-    assert job.args == (api._expire_presence_job, net.presence.seen()["zach"], "zach")
-    assert job.kwargs == {"id": "presence-zach", "name": "Presence Expire"}
+    [job] = ctx.scheduler.jobs(m.Queue.ADHOC)
+    assert api.present_names() == {"Ann"}
+    assert (job.id, job.name, job.payload) == ("presence-Ann", "Presence Expire", "Ann")
 
 
 def test_presence_timer_expiry_drops_checkin():
-    api.dispatch((em.Command(m.Devices(Presence.zach), 5),), force=True)
+    api.dispatch((em.Command(m.Devices(Presence.ANN), 5),), force=True)
 
-    api._expire_presence_job("zach", ctx=api.context())
+    api._expire_presence_job("Ann", ctx=api.context())
 
     assert api.present_names() == set()
 
 
 @pytest.mark.parametrize("state", [True, 0, -5, m.ON, m.OFF, m.STOP])
 def test_dispatch_presence_rejects_other_state(state):
-    api.dispatch((em.Command(m.Devices(Presence.zach), state),), force=True)
+    api.dispatch((em.Command(m.Devices(Presence.ANN), state),), force=True)
 
     assert api.present_names() == set()
-    assert api.context().log.lines()[0].text == f"Dispatch failed for `zach`: Presence devices only take a number of minutes, got {state!r}"
+    assert api.context().log.lines()[0].text == f"Dispatch failed for `ANN`: Presence devices only take a number of minutes, got {state!r}"
+
+
+def _push_jobs(ctx):
+    return [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.fn.fn is api._push_job]
 
 
 class TestRefreshTagKeys:
+    @pytest.fixture(autouse=True)
+    def alice_tag(self, monkeypatch):
+        monkeypatch.setattr(config, "tags", (m.BleTag("Alice", "Alice Tag"),))
+
     @pytest.fixture(autouse=True)
     def reset_log(self):
         api.context().log.clear()
@@ -500,32 +532,33 @@ class TestLog:
             api.log_external(m.Status(m.Device("1", "lamp a", "hubitat"), "switch", "off", "on", m.Source.EXTERNAL))
         assert [line.thread for line in api.context().log.lines()] == [thread]
 
-    def test_thread_line_notifies(self):
+    def test_thread_line_notifies(self, ctx):
         ActiveTrigger.set(m.Trigger("x", id=X, log_source=m.LogSource.PLUGIN))
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False), ActiveThread.open():
             api.context().log.write("later `x`", notification=m.Notification(("calendar", "dentist")))
-        assert api._ctx.scheduler.now.call_args.args[1] == (
+        [job] = _push_jobs(ctx)
+        assert job.payload == (
             "plugin",
             "later x",
             m.Notification(("calendar", "dentist")),
             None,
         )
 
-    def test_link_rides_push_as_given(self):
+    def test_link_rides_push_as_given(self, ctx):
         notification = m.Notification(("calendar",), "https://meet.google.com/abc?x=1")
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False):
             api.context().log.write("standup", notification=notification)
-        assert api._ctx.scheduler.now.call_args.args[1][2] == notification
+        [job] = _push_jobs(ctx)
+        assert job.payload[2] == notification
 
-    def test_greeted_sub_pushed_alone(self, push_provider, push_subscriptions):
+    def test_greeted_sub_pushed_alone(self, ctx, push_provider, push_subscriptions):
         push_subscriptions = push_subscriptions("ab")
         ActiveTrigger.set(NOTIFY)
         api.subscribe_push(push_subscriptions[0])
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False):
             api.subscribe_push(push_subscriptions[1], greet=True)
-        now = api._ctx.scheduler.now
-        assert now.call_args.args[0] is api._push_job
-        assert now.call_args.args[1] == (
+        [job] = _push_jobs(ctx)
+        assert job.payload == (
             "system",
             "Notifications enabled on this device",
             m.Notification(("greeting",)),
@@ -682,12 +715,11 @@ class TestGetSchedule:
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
 def test_delayed_action_twice_reuses_id(ctx, config_ad_hoc):
-    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
+    action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
     with config_ad_hoc({"r": action}):
         api.run_action("r")
         api.run_action("r")
-    first, second = ctx.scheduler.once.call_args_list
-    assert first.kwargs["id"] == second.kwargs["id"] == "r"
+    assert [job.id for job in ctx.scheduler.jobs(m.Queue.ADHOC)] == ["r"]
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
@@ -701,15 +733,13 @@ def test_routine_listed_twice_gets_two_jobs(ctx, tmp_path):
 
 
 def _pause(scheduler, queue, name):
-    with scheduler._lock:
-        jobs = scheduler.queues()[queue]
-        job = next(job for job in jobs.jobs() if job.name == name)
-        jobs.remove(job.id)
-        jobs.add(replace(job, disable=True))
+    job = next(job for job in scheduler.jobs(queue) if job.name == name)
+    scheduler.pause_job(job.id, True, queue)
 
 
-def _rebuild_ctx(ctx, tmp_path, rules):
+def _rebuild_ctx(ctx, tmp_path, rules, attach):
     ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz)
+    attach(ctx.scheduler, ctx)
     entries = [
         (datetime(2026, 1, 5, 8 + i, tzinfo=config.settings.tz), m.ThemeEntry(time(8 + i, 0), _routine(n, time(8, 0)), n))
         for i, n in enumerate(rules)
@@ -718,8 +748,8 @@ def _rebuild_ctx(ctx, tmp_path, rules):
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
-def test_two_rebuilds_keep_job_paused(ctx, tmp_path):
-    with _rebuild_ctx(ctx, tmp_path, ["a", "b"]):
+def test_two_rebuilds_keep_job_paused(ctx, tmp_path, attach_coordinator):
+    with _rebuild_ctx(ctx, tmp_path, ["a", "b"], attach_coordinator):
         api.rebuild_iot_schedule()
         _pause(ctx.scheduler, m.Queue.IOT, "a")
         api.rebuild_iot_schedule()
@@ -730,17 +760,17 @@ def test_two_rebuilds_keep_job_paused(ctx, tmp_path):
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
-def test_boot_sync_drops_removed_routine_job(ctx, tmp_path):
-    with _rebuild_ctx(ctx, tmp_path, ["a", "b"]):
+def test_boot_sync_drops_removed_routine_job(ctx, tmp_path, attach_coordinator):
+    with _rebuild_ctx(ctx, tmp_path, ["a", "b"], attach_coordinator):
         runner.setup_scheduler(ctx)
-    with _rebuild_ctx(ctx, tmp_path, ["a"]):
+    with _rebuild_ctx(ctx, tmp_path, ["a"], attach_coordinator):
         api.rebuild_iot_schedule()
     assert [job.id for job in ctx.scheduler.jobs(m.Queue.IOT)] == ["iot-a-2026-01-05T08:00"]
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
-def test_repeated_rebuild_keeps_cron_paused(ctx, tmp_path):
-    with _rebuild_ctx(ctx, tmp_path, ["a"]):
+def test_repeated_rebuild_keeps_cron_paused(ctx, tmp_path, attach_coordinator):
+    with _rebuild_ctx(ctx, tmp_path, ["a"], attach_coordinator):
         runner.setup_scheduler(ctx)
         _pause(ctx.scheduler, m.Queue.ADHOC, "Iot Cron")
         for _ in range(3):
@@ -754,7 +784,7 @@ class TestPresence:
 
     @staticmethod
     def _routine(name, trigger):
-        return _routine(name, time(8, 0), em.Command(m.Devices(orc.Light.a), m.OFF, tag=trigger))
+        return _routine(name, time(8, 0), em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=trigger))
 
     def test_mark_and_query(self):
         assert api.present_names() == set()
@@ -780,24 +810,24 @@ class TestPresence:
         rule = self._routine("partner-r", m.Present("Alice"))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once_with(
-            api.squish((em.Command(m.Devices(orc.Light.a), m.OFF, tag=m.Present("Alice")),)), force=False
+            api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=m.Present("Alice")),)), force=False
         )
 
     def test_iot_job_runs_if_presence_unneeded(self, command_dispatch):
-        rule = _routine("r", time(8, 0), em.Command(m.Devices(orc.Light.a), m.OFF))
+        rule = _routine("r", time(8, 0), em.Command(m.Devices(Light.KITCHEN), m.OFF))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(orc.Light.a), m.OFF),)), force=False)
+        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF),)), force=False)
 
     def test_iot_job_system_trigger_bypasses_presence(self, command_dispatch):
         rule = self._routine("reset-r", em.Always())
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(orc.Light.a), m.OFF, tag=em.Always()),)), force=False)
+        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=em.Always()),)), force=False)
 
     def test_iot_job_anyone_runs_if_present(self, command_dispatch):
         api.mark_present(["Bob"], api.local_now())
         rule = self._routine("anyone-r", m.Anyone())
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(orc.Light.a), m.OFF, tag=m.Anyone()),)), force=False)
+        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=m.Anyone()),)), force=False)
 
     def test_iot_job_anyone_skips_if_absent(self, command_dispatch):
         rule = self._routine("anyone-r", m.Anyone())
@@ -836,7 +866,7 @@ class TestPresence:
         entries = [(at, m.ThemeEntry(at.time(), rule, rid)) for rid in ("r1", "r2")]
         with patch.object(api, "get_schedule", return_value=entries):
             api.rebuild_iot_schedule()
-        for job in ctx.scheduler.sync.call_args.args[0]:
+        for job in ctx.scheduler.jobs(m.Queue.IOT):
             job.fn(job.payload, ctx=api.context())
         assert len(_rows()) == 2
 
@@ -852,7 +882,7 @@ class TestPresence:
         with elapsed_schedule(partner, "partner-r"):
             api.replay_day(api.local_now())
         squished = command_dispatch.call_args.args[0]
-        assert [(c.subject.one(), c.value) for c in squished] == [(orc.Light.a, m.OFF)]
+        assert [(c.subject.one(), c.value) for c in squished] == [(Light.KITCHEN, m.OFF)]
 
     def test_replay_day_skips_skip_replay(self, command_dispatch, elapsed_schedule):
         api.mark_present(["Alice"], api.local_now())
@@ -955,12 +985,18 @@ class TestPresence:
     "cfg, expected",
     [
         (
-            [_cmd(Light.a, 10), _cmd(Light.a, m.ON), _cmd(Light.a, 20), _cmd(Light.a, m.ON), _cmd(Light.a, m.OFF)],
-            (_cmd(Light.a, 20), _cmd(Light.a, m.OFF)),
+            [
+                _cmd(Light.KITCHEN, 10),
+                _cmd(Light.KITCHEN, m.ON),
+                _cmd(Light.KITCHEN, 20),
+                _cmd(Light.KITCHEN, m.ON),
+                _cmd(Light.KITCHEN, m.OFF),
+            ],
+            (_cmd(Light.KITCHEN, 20), _cmd(Light.KITCHEN, m.OFF)),
         ),
-        ([_cmd(Light.a, m.ON), _cmd(Light.a, m.OFF)], (_cmd(Light.a, m.OFF),)),
-        ([_cmd(Light.a, 20), _cmd(Light.a, m.ON)], (_cmd(Light.a, 20), _cmd(Light.a, m.ON))),
-        ([_cmd(Light.a, m.OFF), _cmd(Light.a, m.ON)], (_cmd(Light.a, m.ON),)),
+        ([_cmd(Light.KITCHEN, m.ON), _cmd(Light.KITCHEN, m.OFF)], (_cmd(Light.KITCHEN, m.OFF),)),
+        ([_cmd(Light.KITCHEN, 20), _cmd(Light.KITCHEN, m.ON)], (_cmd(Light.KITCHEN, 20), _cmd(Light.KITCHEN, m.ON))),
+        ([_cmd(Light.KITCHEN, m.OFF), _cmd(Light.KITCHEN, m.ON)], (_cmd(Light.KITCHEN, m.ON),)),
     ],
     ids=["dim_then_off", "just_off", "dim_on", "just_on"],
 )
@@ -971,11 +1007,23 @@ def test_squish_one_dev(cfg, expected):
 @pytest.mark.parametrize(
     "commands, expected",
     [
-        ((_cmd(Light, m.OFF), _cmd(Light.a, m.ON)), (_cmd(Light.a, m.ON), _cmd(Light.b, m.OFF), _cmd(Light.c, m.OFF))),
-        ((_cmd(Light, m.ON), _cmd(Light.a, m.ON)), (_cmd(Light.a, m.ON), _cmd(Light.b, m.ON), _cmd(Light.c, m.ON))),
         (
-            (_cmd(Light, m.OFF), _cmd(Light.a, 10), _cmd(Light, m.OFF)),
-            (_cmd(Light.a, 10), _cmd(Light.a, m.OFF), _cmd(Light.b, m.OFF), _cmd(Light.c, m.OFF)),
+            (_cmd(Light, m.OFF), _cmd(Light.KITCHEN, m.ON)),
+            (_cmd(Light.KITCHEN, m.ON), _cmd(Light.DEN, m.OFF), _cmd(Light.LAMP, m.OFF), _cmd(Light.STUDY, m.OFF)),
+        ),
+        (
+            (_cmd(Light, m.ON), _cmd(Light.KITCHEN, m.ON)),
+            (_cmd(Light.KITCHEN, m.ON), _cmd(Light.DEN, m.ON), _cmd(Light.LAMP, m.ON), _cmd(Light.STUDY, m.ON)),
+        ),
+        (
+            (_cmd(Light, m.OFF), _cmd(Light.KITCHEN, 10), _cmd(Light, m.OFF)),
+            (
+                _cmd(Light.KITCHEN, 10),
+                _cmd(Light.KITCHEN, m.OFF),
+                _cmd(Light.DEN, m.OFF),
+                _cmd(Light.LAMP, m.OFF),
+                _cmd(Light.STUDY, m.OFF),
+            ),
         ),
     ],
     ids=["everything_off_start", "double_on", "dim_then_off"],
@@ -985,30 +1033,30 @@ def test_squish_expands(commands, expected):
 
 
 def test_squish_stop_then_volume():
-    commands = (_cmd(Chromecast, "stop"), _cmd(Chromecast, "stop"), _cmd(Chromecast.x, 10))
-    assert api.squish(commands) == (_cmd(Chromecast.x, "stop"), _cmd(Chromecast.x, 10))
+    commands = (_cmd(Chromecast, "stop"), _cmd(Chromecast, "stop"), _cmd(Chromecast.KITCHEN, 10))
+    assert api.squish(commands) == (_cmd(Chromecast.KITCHEN, "stop"), _cmd(Chromecast.KITCHEN, 10))
 
 
 def test_op_cmp_dim():
-    assert api._op_cmp(_cmd(Light.a, 50)) == (0, -1)
+    assert api._op_cmp(_cmd(Light.KITCHEN, 50)) == (0, -1)
 
 
 def test_op_cmp_on():
-    assert api._op_cmp(_cmd(Light.a, m.ON)) == (0, 0)
+    assert api._op_cmp(_cmd(Light.KITCHEN, m.ON)) == (0, 0)
 
 
 def test_op_cmp_off():
-    assert api._op_cmp(_cmd(Light.a, m.OFF)) == (0, 1)
+    assert api._op_cmp(_cmd(Light.KITCHEN, m.OFF)) == (0, 1)
 
 
 def test_op_cmp_sorts_dim_on_off():
-    commands = [_cmd(Light.a, m.OFF), _cmd(Light.b, m.ON), _cmd(Light.c, 50)]
-    assert sorted(commands, key=api._op_cmp) == [_cmd(Light.c, 50), _cmd(Light.b, m.ON), _cmd(Light.a, m.OFF)]
+    commands = [_cmd(Light.KITCHEN, m.OFF), _cmd(Light.DEN, m.ON), _cmd(Light.LAMP, 50)]
+    assert sorted(commands, key=api._op_cmp) == [_cmd(Light.LAMP, 50), _cmd(Light.DEN, m.ON), _cmd(Light.KITCHEN, m.OFF)]
 
 
 def test_op_cmp_sorts_by_type():
-    commands = [_cmd(Chromecast.x, m.ON), _cmd(Light.a, m.ON)]
-    assert sorted(commands, key=api._op_cmp) == [_cmd(Light.a, m.ON), _cmd(Chromecast.x, m.ON)]
+    commands = [_cmd(Chromecast.KITCHEN, m.ON), _cmd(Light.KITCHEN, m.ON)]
+    assert sorted(commands, key=api._op_cmp) == [_cmd(Light.KITCHEN, m.ON), _cmd(Chromecast.KITCHEN, m.ON)]
 
 
 def _routine(name, when, *commands, skip_replay=False):
@@ -1034,20 +1082,20 @@ def test_runtime_ignores_unsaid_field_change():
 
 def test_squish_logs_unsaid_field_conflict():
     commands = (
-        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
-        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON, level=50)),
+        em.Command(m.Devices(Light.KITCHEN), m.LightState(switch=m.ON)),
+        em.Command(m.Devices(Light.KITCHEN), m.LightState(switch=m.ON, level=50)),
     )
     squished = api.squish(commands, log_conflicts=True)
     assert [c.value for c in squished] == [m.LightState(switch=m.ON, level=50)]
     assert [line.text for line in api.context().log.lines()] == [
-        api.Message.CONFLICTING_ARMS.format(device=orc.Light.a.name, states="on, 50")
+        api.Message.CONFLICTING_ARMS.format(device=Light.KITCHEN.name, states="on, 50")
     ]
 
 
 def test_squish_conflict_worker_thread_unset():
     commands = (
-        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.OFF)),
-        em.Command(m.Devices(orc.Light.a), m.LightState(switch=m.ON)),
+        em.Command(m.Devices(Light.KITCHEN), m.LightState(switch=m.OFF)),
+        em.Command(m.Devices(Light.KITCHEN), m.LightState(switch=m.ON)),
     )
     worker = threading.Thread(target=api.squish, args=(commands,), kwargs={"log_conflicts": True})
     worker.start()

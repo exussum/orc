@@ -1,6 +1,6 @@
 setting cleanup_delay_minutes  2
-setting entrance               Sensor.entrance
-setting patio_door             Sensor.patio
+setting entrance               Sensor.HALL
+setting patio_door             Sensor.HALL
 setting active_event           active
 setting inactive_event         inactive
 setting snapshot               45

@@ -1,134 +1,39 @@
 import pytest
+from harness import AC, USB, Chromecast, Light, Presence, Sensor
 
+import orc
+from orc import api
 from orc import model as m
-from orc.model import DeviceEnum
+from orc.dal import net
+from orc.dal.scheduler import Scheduler
+from orc.kernel.declarations import Declarations
 
 
 @pytest.fixture(autouse=True)
-def core_registry(monkeypatch):
-    """Install a registry built from lightweight test enums for the duration of each
-    core test; monkeypatch restores what was there before at teardown.
-
-    ``orc.config`` is a process-wide singleton whose ``registry`` is populated with the
-    real, plugin-inclusive device set at import. The core suite needs a small fixed set
-    of enums instead — but must not leave that override in place: when the plugin suite
-    runs in the same process it asserts against the real registry. So we save/restore
-    rather than clobber. Autouse in this conftest ⇒ scoped to tests/core/."""
-    import orc
-    from orc import api
-    from orc.kernel import declarations
-
-    class Light(DeviceEnum):
-        a = ("1", frozenset([m.Capability.change_level]))
-        b = ("2", frozenset())
-        c = ("3", frozenset())
-        d = ("4", frozenset([m.Capability.change_level, m.Capability.color]))
-
-    class Chromecast(DeviceEnum):
-        x = 1
-
-    class USB(DeviceEnum):
-        speaker = "Speaker"
-
-    class AC(DeviceEnum):
-        unit = "clip-1"
-
-    class Sensor(DeviceEnum):
-        living = "5"
-
-    # Register core dispatch into a fresh builder, then build the registry from the test
-    # enums — mirroring the app's post-api reload so config.registry.dispatch is populated.
-    builder = declarations.Declarations()
-    api.declare_core(builder)
-    monkeypatch.setattr(orc, "Light", Light, raising=False)
-    monkeypatch.setattr(orc, "Chromecast", Chromecast, raising=False)
-    monkeypatch.setattr(orc, "USB", USB, raising=False)
-    monkeypatch.setattr(orc, "AC", AC, raising=False)
-    monkeypatch.setattr(orc, "Sensor", Sensor, raising=False)
-    monkeypatch.setattr(
-        orc.config, "registry", builder.build({"Light": Light, "Chromecast": Chromecast, "USB": USB, "AC": AC, "Sensor": Sensor})
-    )
-    yield
+def core_registry(monkeypatch: pytest.MonkeyPatch) -> m.Registry:
+    decl = Declarations()
+    api.declare_core(decl)
+    registry = decl.build({"Light": Light, "Chromecast": Chromecast, "USB": USB, "AC": AC, "Presence": Presence, "Sensor": Sensor})
+    monkeypatch.setattr(orc.config, "registry", registry)
+    return registry
 
 
 @pytest.fixture(autouse=True)
-def reset_presence():
-    from orc import config
-    from orc.dal import net
-    from orc.interfaces import inbound
-
-    # api's aliases bind the singleton's methods, so reset it in place; no tags keeps the scanner thread off.
-    net.presence.__init__()
-    net.presence.start([], config.settings.tz, inbound.on_heard)
+def reset_presence(monkeypatch: pytest.MonkeyPatch) -> net.Presence:
+    presence = net.Presence()
+    monkeypatch.setattr(net, "presence", presence)
+    monkeypatch.setattr(api, "last_seen", presence.seen)
+    return presence
 
 
 @pytest.fixture(autouse=True)
-def ctx():
-    from unittest.mock import create_autospec
-
-    from orc import api
-
-    context = m.AppContext(create_autospec(m.Scheduler, instance=True), api.runtime())
-    api.set_ctx(context)
-    return context
+def ctx(attach_coordinator) -> m.AppContext:
+    app = m.AppContext(Scheduler(":memory:", orc.config.settings.tz), api.runtime())
+    attach_coordinator(app.scheduler, app)
+    api.set_ctx(app)
+    return app
 
 
 @pytest.fixture
-def command_dispatch():
-    from unittest.mock import patch
-
-    from orc import api
-
-    with patch.object(api, "dispatch") as dispatch:
-        yield dispatch
-
-
-@pytest.fixture
-def light_capture():
-    from unittest.mock import patch
-
-    from orc import api
-
-    with patch.object(api, "capture_lights") as capture:
-        yield capture
-
-
-@pytest.fixture
-def config_ad_hoc():
-    from unittest.mock import patch
-
-    from orc import config
-
-    def install(routines, **overrides):
-        return patch.multiple(config, ad_hoc_routines=routines, **overrides)
-
-    return install
-
-
-@pytest.fixture
-def fake_lan():
-    from unittest.mock import patch
-
-    from orc.dal import net
-
-    class FakeSniffer:
-        def __init__(self, *a, **k):
-            self.results = [net.Ether() / net.ARP(op=2, psrc="10.0.0.2")]
-
-        def start(self): ...
-        def stop(self, *a, **k): ...
-
-    with patch.object(net, "AsyncSniffer", FakeSniffer), patch.object(net, "sendp"):
-        yield
-
-
-@pytest.fixture
-def push_provider():
-    from unittest.mock import create_autospec, patch
-
-    from orc import config
-    from orc.dal.push import stub as push_stub
-
-    provider = create_autospec(push_stub)
-    with patch.object(config, "providers", config.providers._replace(push=provider)):
-        yield provider
+def scheduler_coordinator(ctx: m.AppContext, attach_coordinator) -> None:
+    attach_coordinator(ctx.scheduler, ctx)

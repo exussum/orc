@@ -1,2 +1,2 @@
-react 'Patio fan' AC.living turns on if 'Eq(Sensor.living.contact, "open")' set AC ac:fan_only:low --delay=60
-react 'Fan off' AC.living turns ac:fan_only:low if 'AcIs(AC.living, "ac:cool:low:72")' set AC off
+react 'Patio fan' AC.BEDROOM turns on if 'Eq(Sensor.HALL.contact, "open")' set AC ac:fan_only:low --delay=60
+react 'Fan off' AC.BEDROOM turns ac:fan_only:low if 'AcIs(AC.BEDROOM, "ac:cool:low:72")' set AC off

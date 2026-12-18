@@ -1,11 +1,12 @@
 import re
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 from uuid import UUID
 
 import pytest
 import time_machine
 from flask import Flask
+from harness import Chromecast, Light
 from orc_engine import model as em
 from orc_queue import Job
 
@@ -14,10 +15,30 @@ from orc import api, config
 from orc import model as m
 from orc.interfaces.runner import _build_flask
 from orc.interfaces.web import bp, group_log
-from orc.log import ActiveThread, ActiveTrigger, continue_run
+from orc.log import ActiveThread, ActiveTrigger
 
 MAC = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:130.0) Gecko/20100101 Firefox/130.0"}
 ANDROID = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/128.0 Mobile Safari/537.36"}
+
+
+@pytest.fixture
+def command_dispatch():
+    with patch.object(api, "dispatch") as dispatch:
+        yield dispatch
+
+
+@pytest.fixture
+def light_capture():
+    with patch.object(api, "capture_lights") as capture:
+        yield capture
+
+
+@pytest.fixture
+def config_ad_hoc():
+    def install(routines, **overrides):
+        return patch.multiple(config, ad_hoc_routines=routines, **overrides)
+
+    return install
 
 
 @pytest.fixture
@@ -51,7 +72,7 @@ def flask_client(ctx):
 
 @pytest.mark.parametrize(
     ("host", "title"),
-    [("orc.internal.example", "Orc"), ("orc.internal.example:8000", "Orc"), ("orc.example", "Orc Remote")],
+    [("orc.test", "Orc"), ("orc.test:8000", "Orc"), ("orc.example", "Orc Remote")],
     ids=["internal", "internal-port", "remote"],
 )
 def test_manifest_titles_remote_host(flask_client, host, title):
@@ -71,43 +92,42 @@ def test_console_plugin(flask_client, ctx):
 
 
 def test_console_sched_routine(flask_client, command_dispatch):
-    rule = _routine("r", "", em.Command(m.Devices(orc.Light.a), m.OFF, tag=em.Always()))
+    rule = _routine("r", "", em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=em.Always()))
     with patch.object(config, "schedule_routines", {"r": rule}):
         flask_client.get("/api/run/r")
-    command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(orc.Light.a), m.OFF, tag=em.Always()),)), force=True)
+    command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=em.Always()),)), force=True)
 
 
 def test_console_ad_hoc(flask_client, config_ad_hoc, command_dispatch):
-    reset = _routine("reset", "", em.Command(m.Devices(orc.Light.a), m.OFF))
-    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),))
+    reset = _routine("reset", "", em.Command(m.Devices(Light.KITCHEN), m.OFF))
+    action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),))
     with config_ad_hoc({"r": action}, reset_config=reset):
         flask_client.get("/api/run/r")
     command_dispatch.assert_called_once_with((*reset.commands, *action.commands), force=True)
 
 
 def test_console_ad_hoc_no_reset(flask_client, config_ad_hoc, command_dispatch):
-    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), reset=False)
+    action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), reset=False)
     with config_ad_hoc({"r": action}):
         flask_client.get("/api/run/r")
     command_dispatch.assert_called_once_with(api.squish(action.commands), force=True)
 
 
 def test_delayed_ad_hoc_nests_under_queued_entry(flask_client, ctx, config_ad_hoc, command_dispatch):
-    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
-    scheduled = []
-    ctx.scheduler.once.side_effect = lambda fn, when, **kwargs: scheduled.append(continue_run(fn))
+    action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
     with config_ad_hoc({"r": action}), time_machine.travel(api.local_now(), tick=False) as frozen:
         flask_client.get("/api/run/r")
+        [job] = ctx.scheduler.jobs(m.Queue.ADHOC)
         frozen.shift(timedelta(minutes=7))
-        scheduled[0]()
+        job.fn()
     [queued] = group_log(api.context().log.lines())
     assert [child.text for child in queued.children] == ["Running `r`"]
     command_dispatch.assert_called_once_with(action.commands, force=True)
 
 
 def test_console_ad_hoc_snap_skipped_for_web(flask_client, ctx, config_ad_hoc, command_dispatch, light_capture):
-    action = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), snapshot=timedelta(hours=3))
-    reset = _routine("reset", "", em.Command(m.Devices(orc.Light.a), m.OFF))
+    action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), snapshot=timedelta(hours=3))
+    reset = _routine("reset", "", em.Command(m.Devices(Light.KITCHEN), m.OFF))
     with config_ad_hoc({"r": action}, reset_config=reset):
         flask_client.get("/api/run/r")
     assert api.ORC_SYSTEM_SNAPSHOT not in ctx.engine.snapshots()
@@ -122,13 +142,13 @@ def test_console_unknown_returns_404(flask_client, config_ad_hoc):
 
 
 def test_room_on(flask_client, config_rooms, command_dispatch):
-    config_rooms({"Living Room": _room(em.Command(m.Devices(orc.Light.a), m.ON))})
+    config_rooms({"Living Room": _room(em.Command(m.Devices(Light.KITCHEN), m.ON))})
     flask_client.get("/api/room/Living Room?state=on")
-    command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(orc.Light.a), m.ON),)), force=True)
+    command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.ON),)), force=True)
 
 
 def test_room_off_turns_all_off(flask_client, config_rooms, command_dispatch):
-    config_rooms({"Living Room": _room(em.Command(m.Devices(orc.Light.a), m.ON))})
+    config_rooms({"Living Room": _room(em.Command(m.Devices(Light.KITCHEN), m.ON))})
     flask_client.get("/api/room/Living Room?state=off")
     (cmds,), _ = command_dispatch.call_args
     assert all(c.value == m.OFF for c in cmds)
@@ -137,15 +157,15 @@ def test_room_off_turns_all_off(flask_client, config_rooms, command_dispatch):
 def test_room_follow(flask_client, config_rooms, command_dispatch):
     config_rooms(
         {
-            "Living Room": _room(em.Command(m.Devices(orc.Light.a), m.ON)),
-            "Bedroom": _room(em.Command(m.Devices(orc.Light.b), m.ON)),
+            "Living Room": _room(em.Command(m.Devices(Light.KITCHEN), m.ON)),
+            "Bedroom": _room(em.Command(m.Devices(Light.DEN), m.ON)),
         }
     )
     flask_client.get("/api/room/Living Room?state=follow")
     expected = (
-        em.Command(m.Devices(orc.Light.a), m.OFF),
-        em.Command(m.Devices(orc.Light.b), m.OFF),
-        em.Command(m.Devices(orc.Light.a), m.ON),
+        em.Command(m.Devices(Light.KITCHEN), m.OFF),
+        em.Command(m.Devices(Light.DEN), m.OFF),
+        em.Command(m.Devices(Light.KITCHEN), m.ON),
     )
     command_dispatch.assert_called_once_with(expected, force=True)
 
@@ -205,15 +225,15 @@ def test_durations_returns_stats(flask_client, duration_lookup):
 
 
 def test_durations_list_unrun_delayed_action(flask_client, config_ad_hoc, duration_lookup):
-    dog = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="Dog", delay=timedelta(minutes=6))
+    dog = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), name="Dog", delay=timedelta(minutes=6))
     with config_ad_hoc({"AD_HOC_DOG": dog}):
         response = flask_client.get("/api/durations")
     assert response.get_json() == {"AD_HOC_DOG": {"avg": 0.0, "samples": 0, "delay": "0:06:00"}}
 
 
 def test_actions_lists_arrow_callables(flask_client, config_ad_hoc, config_rooms, duration_lookup):
-    dog = m.AdhocAction((em.Command(m.Devices(orc.Light.b), m.ON),), name="Dog", delay=timedelta(minutes=6))
-    config_rooms({"Living Room": _room(em.Command(m.Devices(orc.Light.a), m.ON))})
+    dog = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), name="Dog", delay=timedelta(minutes=6))
+    config_rooms({"Living Room": _room(em.Command(m.Devices(Light.KITCHEN), m.ON))})
     duration_lookup.return_value = {"Living Room": (4, 3.0)}
     with config_ad_hoc({"AD_HOC_DOG": dog}):
         response = flask_client.get("/api/actions")
@@ -225,23 +245,30 @@ def test_actions_lists_arrow_callables(flask_client, config_ad_hoc, config_rooms
 
 
 @pytest.mark.parametrize(("disable", "marked"), [(False, True), (True, False)], ids=["queued", "skipped"])
-def test_scene_page_marks_queued_run(flask_client, ctx, disable, marked):
+def test_scene_page_marks_queued_run(flask_client, ctx, config_ad_hoc, disable, marked):
     run_at = datetime(2026, 1, 5, 16, 12, tzinfo=config.settings.tz)
-    queued = Job(run_at, None, print, id="AD_HOC_DOG", disable=disable)
-    ctx.scheduler.jobs.side_effect = lambda queue: [queued] if queue == m.Queue.ADHOC else []
-    body = flask_client.get("/").get_data(as_text=True)
+    dog = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), name="Dog", delay=timedelta(minutes=6), section="scene")
+    ctx.scheduler.once(_noop, run_at, id="AD_HOC_DOG", queue=m.Queue.ADHOC)
+    if disable:
+        ctx.scheduler.pause_job("AD_HOC_DOG", True, m.Queue.ADHOC)
+    with config_ad_hoc({"AD_HOC_DOG": dog}):
+        body = flask_client.get("/").get_data(as_text=True)
     assert (f'data-queued-until="{run_at.isoformat()}"' in body) is marked
 
 
+def _noop() -> None:
+    pass
+
+
 @pytest.mark.parametrize("paused", [True, False])
-def test_pause_sets_absolute_state(flask_client, ctx, paused):
-    ctx.scheduler.pause_job.return_value = True
+def test_pause_sets_absolute_state(flask_client, ctx, scheduler_coordinator, paused):
+    ctx.scheduler.once(_noop, datetime(2100, 1, 1, tzinfo=UTC), id="iot-x", queue=m.Queue.IOT)
     flask_client.get(f"/api/schedule/iot/iot-x/pause?paused={int(paused)}")
-    ctx.scheduler.pause_job.assert_called_once_with("iot-x", paused, "iot")
+    [job] = ctx.scheduler.jobs(m.Queue.IOT)
+    assert job.disable is paused
 
 
-def test_pause_unknown_job_returns_404(flask_client, ctx):
-    ctx.scheduler.pause_job.return_value = False
+def test_pause_unknown_job_returns_404(flask_client, scheduler_coordinator):
     response = flask_client.get("/api/schedule/iot/nope/pause?paused=1")
     assert response.status_code == 404
 
@@ -265,14 +292,14 @@ def test_dev_kind_picks_handler(flask_client):
     from orc.dal.chromecast import stub as chromecast_stub
 
     with patch.object(config.providers.broker, "command") as command:
-        response = flask_client.get("/api/device/Chromecast/x?state=35")
+        response = flask_client.get("/api/device/Chromecast/KITCHEN?state=35")
     assert response.status_code == 200
-    assert chromecast_stub._volumes == {orc.Chromecast.x: 35}
+    assert chromecast_stub._volumes == {Chromecast.KITCHEN: 35}
     command.assert_not_called()
 
 
 def test_devices_batch_one_row_one_dispatch(flask_client, command_dispatch):
-    body = {"devices": [{"kind": "Light", "name": "a", "state": "on"}, {"kind": "Light", "name": "b", "state": "on"}]}
+    body = {"devices": [{"kind": "Light", "name": "KITCHEN", "state": "on"}, {"kind": "Light", "name": "DEN", "state": "on"}]}
     assert flask_client.post("/api/devices", json=body).status_code == 200
     [row] = group_log(api.context().log.lines())
     assert len([row.head, *row.children]) == 2
@@ -291,7 +318,7 @@ def test_devices_batch_malformed_returns_400(flask_client):
 
 
 def test_dev_page_dry_leaves_fan_unsaid(flask_client, command_dispatch):
-    flask_client.get("/api/device/AC/unit?state=ac:dry::75")
+    flask_client.get("/api/device/AC/BEDROOM?state=ac:dry::75")
     (commands,), _ = command_dispatch.call_args
     (command,) = commands
     assert command.value.fan_mode is None
@@ -442,7 +469,7 @@ def test_system_jobs_show_date_once_with_run(flask_client):
     with patch("orc.interfaces.web._scheduled_queues", return_value=[("adhoc", None, rows)]):
         html = flask_client.get("/system/").get_data(as_text=True)
     assert html.count("Wednesday, January 2") == 1 and html.count("Thursday, January 3") == 1
-    assert 'class="orc-btn orc-job-run w-8 h-8 p-0" data-queue="adhoc" data-id="b"' in html
+    assert f'class="orc-btn orc-job-run w-8 h-8 p-0" data-queue="{m.Queue.ADHOC}" data-id="b"' in html
     assert html.count('class="orc-enable sr-only peer"') == 3 and 'data-id="a" data-name="First" checked' in html
     assert 'data-id="c" data-name="Third" checked' not in html
 

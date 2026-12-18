@@ -5,15 +5,24 @@ from orc_extras import yolink
 
 import orc
 from orc import model as m
+from orc.kernel.declarations import Declarations
 from orc.log import ActiveTrigger
 
+Leak = m.DeviceEnum("Leak", {"KITCHEN": "leak-1"}, module=__name__)
+DEVICE_ENUMS = {"Leak": Leak}
 EVENT = m.Broker("leak-1", origin="yolink", log_source=m.LogSource.PLUGIN)
 
 
 def test_yolink_registers_with_core():
     assert "Leak" in orc.config.registry.devices
-    assert hasattr(orc, "Leak")  # enum built from the registered device type
-    assert yolink.setup in orc.config.registry.setup_hooks
+    assert orc.config.devices.Leak is Leak
+
+
+def test_yolink_declares_setup_and_secrets():
+    builder = Declarations()
+    yolink.declare(builder)
+    assert yolink.setup in builder.setup_hooks
+    assert set(builder.secrets) == {"YOLINK_ID", "YOLINK_SECRET"}
 
 
 def test_simulate_unknown_sensor_returns_false(ctx):
