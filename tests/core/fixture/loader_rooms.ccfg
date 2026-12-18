@@ -1,7 +1,0 @@
-version 6
-device define Light
-device add Light KITCHEN kitchen-1
-device add Light HALL hall-1
-device seal Light
-room Kitchen Light.KITCHEN on
-room Kitchen Light.HALL off

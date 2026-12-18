@@ -763,7 +763,7 @@ class TestPresence:
     ctx = object()
 
     @staticmethod
-    def _routine(name, trigger):
+    def _presence_routine(name, trigger):
         return _routine(name, time(8, 0), em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=trigger))
 
     def test_mark_and_query(self):
@@ -781,13 +781,13 @@ class TestPresence:
         assert api.present_names() == set()
 
     def test_iot_job_skips_if_absent(self, command_dispatch):
-        rule = self._routine("partner-r", m.Present("Alice"))
+        rule = self._presence_routine("partner-r", m.Present("Alice"))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_not_called()
 
     def test_iot_job_runs_if_present(self, command_dispatch):
         api.mark_present(["Alice"], api.local_now())
-        rule = self._routine("partner-r", m.Present("Alice"))
+        rule = self._presence_routine("partner-r", m.Present("Alice"))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once_with(
             api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=m.Present("Alice")),)), force=False
@@ -799,18 +799,18 @@ class TestPresence:
         command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF),)), force=False)
 
     def test_iot_job_system_trigger_bypasses_presence(self, command_dispatch):
-        rule = self._routine("reset-r", em.Always())
+        rule = self._presence_routine("reset-r", em.Always())
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=em.Always()),)), force=False)
 
     def test_iot_job_anyone_runs_if_present(self, command_dispatch):
         api.mark_present(["Bob"], api.local_now())
-        rule = self._routine("anyone-r", m.Anyone())
+        rule = self._presence_routine("anyone-r", m.Anyone())
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=m.Anyone()),)), force=False)
 
     def test_iot_job_anyone_skips_if_absent(self, command_dispatch):
-        rule = self._routine("anyone-r", m.Anyone())
+        rule = self._presence_routine("anyone-r", m.Anyone())
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_not_called()
 
@@ -819,21 +819,21 @@ class TestPresence:
         [(m.Weather(m.WeatherCondition.SUNNY), "nobody home"), (m.Present("cora"), "cora absent")],
     )
     def test_skip_log_blames_absence(self, command_dispatch, trigger, detail):
-        rule = self._routine("skip-r", trigger)
+        rule = self._presence_routine("skip-r", trigger)
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_not_called()
         assert _rows() == [("Running `skip-r`", [f"skipped: {detail}"])]
 
     def test_iot_job_skip_log_lists_weather(self, command_dispatch):
         api.mark_present(["Alice"], api.local_now())
-        rule = self._routine("cloudy-r", m.Weather(m.WeatherCondition.CLOUDY))
+        rule = self._presence_routine("cloudy-r", m.Weather(m.WeatherCondition.CLOUDY))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_not_called()
         assert any("CLOUDY" in child for _, children in _rows() for child in children)
 
     def test_iot_job_logs_weather_as_child(self, command_dispatch):
         api.mark_present(["Alice"], api.local_now())
-        rule = self._routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
+        rule = self._presence_routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
         ActiveTrigger.set(m.Trigger("r", log_source=m.LogSource.ROUTINE))
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once()
@@ -841,7 +841,7 @@ class TestPresence:
         assert api.context().log.last_action == "Running `sunny-r`"
 
     def test_same_named_routines_get_two_rows(self, ctx):
-        rule = self._routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
+        rule = self._presence_routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
         at = datetime(2026, 1, 5, 18, tzinfo=config.settings.tz)
         entries = [(at, m.ThemeEntry(at.time(), rule, rid)) for rid in ("r1", "r2")]
         with patch.object(api, "get_schedule", return_value=entries):
@@ -851,14 +851,14 @@ class TestPresence:
         assert len(_rows()) == 2
 
     def test_replay_day_skips_absent_people(self, command_dispatch, elapsed_schedule):
-        partner = self._routine("partner-r", m.Present("Alice"))
+        partner = self._presence_routine("partner-r", m.Present("Alice"))
         with elapsed_schedule(partner, "partner-r"):
             api.replay_day(api.local_now())
         command_dispatch.assert_called_once_with((), force=True)
 
     def test_replay_day_runs_present_people(self, command_dispatch, elapsed_schedule):
         api.mark_present(["Alice"], api.local_now())
-        partner = self._routine("partner-r", m.Present("Alice"))
+        partner = self._presence_routine("partner-r", m.Present("Alice"))
         with elapsed_schedule(partner, "partner-r"):
             api.replay_day(api.local_now())
         squished = command_dispatch.call_args.args[0]
@@ -866,7 +866,7 @@ class TestPresence:
 
     def test_replay_day_skips_skip_replay(self, command_dispatch, elapsed_schedule):
         api.mark_present(["Alice"], api.local_now())
-        meeting = replace(self._routine("meeting-r", m.Present("Alice")), tags=frozenset({m.SKIP_REPLAY_TAG}))
+        meeting = replace(self._presence_routine("meeting-r", m.Present("Alice")), tags=frozenset({m.SKIP_REPLAY_TAG}))
         with elapsed_schedule(meeting, "meeting-r"):
             api.replay_day(api.local_now())
         command_dispatch.assert_called_once_with((), force=True)
