@@ -88,21 +88,22 @@ def push_subscriptions():
     return build
 
 
-class TestRestoreScene:
-    def test_restore_with_snap(self, command_dispatch, snapshot_commands):
-        api._ctx.engine.save_snapshot("test", m.SnapShot(routine=snapshot_commands, end=FUTURE))
-        api.restore_scene("test", ())
-        assert command_dispatch.call_args_list == [call(snapshot_commands, force=True)]
+def test_restore_with_snap(command_dispatch, snapshot_commands):
+    api._ctx.engine.save_snapshot("test", m.SnapShot(routine=snapshot_commands, end=FUTURE))
+    api.restore_scene("test", ())
+    assert command_dispatch.call_args_list == [call(snapshot_commands, force=True)]
 
-    def test_restore_without_snap(self, command_dispatch, snapshot_commands):
-        api.restore_scene("test", snapshot_commands)
-        assert command_dispatch.call_args_list == [call(snapshot_commands, force=True)]
 
-    def test_restore_drops_expired_snap(self, command_dispatch, snapshot_commands):
-        api._ctx.engine.save_snapshot("test", m.SnapShot(routine=snapshot_commands, end=PAST))
-        api.restore_scene("test", snapshot_commands)
-        assert command_dispatch.call_args_list == [call(snapshot_commands, force=True)]
-        assert not api._ctx.engine.snapshots()
+def test_restore_without_snap(command_dispatch, snapshot_commands):
+    api.restore_scene("test", snapshot_commands)
+    assert command_dispatch.call_args_list == [call(snapshot_commands, force=True)]
+
+
+def test_restore_drops_expired_snap(command_dispatch, snapshot_commands):
+    api._ctx.engine.save_snapshot("test", m.SnapShot(routine=snapshot_commands, end=PAST))
+    api.restore_scene("test", snapshot_commands)
+    assert command_dispatch.call_args_list == [call(snapshot_commands, force=True)]
+    assert not api._ctx.engine.snapshots()
 
 
 @patch("orc.dal.broker.stub.command")
