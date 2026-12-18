@@ -4,7 +4,7 @@ from example import model as m
 from orc_engine import cast
 
 from orc.kernel.declarations import Declarations
-from tests.helpers import plugin_config
+from tests.harness import plugin_config
 
 
 def test_example_declares_cfg_keys():

@@ -3,13 +3,13 @@ import sqlite3
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 from unittest import mock
 
 import pytest
 
-HOUSE_DIR = Path(__file__).parent / "house"
-os.environ["ORC_CONFIG_DIR"] = str(HOUSE_DIR)
+from tests.harness import HOUSE
+
+os.environ["ORC_CONFIG_DIR"] = str(HOUSE)
 os.environ["ORC_QUIET_STUBS"] = "1"
 
 import orc  # noqa: E402
@@ -20,8 +20,7 @@ from orc.dal.scheduler import Scheduler  # noqa: E402
 from orc.dal.sqlite import init_db  # noqa: E402
 from orc.kernel.declarations import Declarations  # noqa: E402
 from orc.log import ActiveThread, ActiveTrigger  # noqa: E402
-from tests.harness import DEVICES  # noqa: E402
-from tests.helpers import manual_coordinator  # noqa: E402
+from tests.harness import DEVICES, manual_coordinator  # noqa: E402
 
 orc.config.load()
 

@@ -4,7 +4,7 @@ import pytest
 
 from orc import api, config
 from orc import model as m
-from tests.helpers import manual_coordinator
+from tests.harness import manual_coordinator
 
 
 @pytest.fixture

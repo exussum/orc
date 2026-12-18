@@ -12,7 +12,7 @@ from orc_extras.calendar.plugins import ALARM, WARNING, CalendarJob, address, li
 
 import orc.interfaces.web
 from orc import model as m
-from tests.helpers import queued, texts
+from tests.harness import queued, texts
 
 TZ = ZoneInfo("America/New_York")
 START = datetime(2026, 1, 6, 1, tzinfo=ZoneInfo("UTC"))

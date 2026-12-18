@@ -13,8 +13,7 @@ from orc import model as m
 from orc.kernel.declarations import Declarations
 from orc.kernel.loader import load_plugin_config
 from orc.model import Devices
-from tests.harness import Chromecast, Light, Sensor
-from tests.helpers import plugin_config
+from tests.harness import Chromecast, Light, Sensor, plugin_config
 
 LIGHTS_OFF = em.Command(Devices(Light), "off")
 SILENCE = em.Command(Devices(Chromecast), "stop")

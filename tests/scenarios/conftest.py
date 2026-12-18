@@ -1,4 +1,4 @@
-"""Scenario harness: boots orc's real loader from this directory's config.ccfg, routes
+"""Scenario harness: boots orc's real loader from tests/harness/fixtures/scenarios, routes
 sensor messages through the broker's receive path, and records the light commands
 that reach the adapter. Queued jobs are held until ``House.drain_job_queue()`` runs them.
 """
@@ -12,7 +12,6 @@ import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NamedTuple
 
@@ -28,8 +27,8 @@ from orc.interfaces.runner import _build_flask
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger, continue_run
 from orc.security import FMDN_SERVICE_UUID
+from tests.harness import SCENARIOS
 
-HERE = Path(__file__).parent
 # Device targets from config.ccfg mapped to fixed ids; a target missing here is a virtual device.
 ZIGBEE = {
     "bedroom lamp": ("3", frozenset()),
@@ -295,7 +294,7 @@ def house(monkeypatch):
     try:
         monkeypatch.setattr(decorators, "connection", lambda: contextlib.nullcontext(conn))
         sqlite.init_db()
-        monkeypatch.setenv("ORC_CONFIG_DIR", str(HERE))
+        monkeypatch.setenv("ORC_CONFIG_DIR", str(SCENARIOS))
         config.load(m.Secrets(), ZIGBEE)
         net.presence.__init__()  # BLE presence is process-wide state; start each scenario empty
         net.presence.start(config.tags, config.settings.tz, inbound.on_heard)

@@ -6,7 +6,7 @@ Generated: 2026-12-04
 
 Never refresh on your own. Before relying on it, compare `date +%F` with **Generated**; over 30 days older: say so and check each entry you use against the code. Refresh only when asked.
 
-Refresh: list the layout (`ls src/orc src/orc/interfaces src/orc/dal src/orc/static src/orc/templates extras/src/orc_extras tests tests/core tests/extras tests/house tests/scenarios tests/live tests/js`); confirm every file and function named here, in `plugins.md` and `tests.md` exists (`ls`, `grep -rn "def <name>" src extras/src`); fix or delete stale entries; add new top-level modules, backends, plugins, pages and JS (one line each); set **Generated** to `date +%F`; say it was refreshed.
+Refresh: list the layout (`ls src/orc src/orc/interfaces src/orc/dal src/orc/static src/orc/templates extras/src/orc_extras tests tests/core tests/extras tests/harness tests/harness/fixtures tests/scenarios tests/live tests/js`); confirm every file and function named here, in `plugins.md` and `tests.md` exists (`ls`, `grep -rn "def <name>" src extras/src`); fix or delete stale entries; add new top-level modules, backends, plugins, pages and JS (one line each); set **Generated** to `date +%F`; say it was refreshed.
 
 Within 30 days: answer from the map. Something named here gone: grep and fix this file.
 
@@ -37,7 +37,7 @@ Within 30 days: answer from the map. Something named here gone: grep and fix thi
 - `dal/push/webpush.py`: Web Push. `static/push-sw.js` opens a notification's link, or `/api/push/open?url=…` for a meeting link on a Mac, which redirects Meet to `orc-chrome://…`; that scheme is a tiny AppleScript app built from `src/mac/` into `static/generated/meet-in-chrome.sh`, installed by the `curl … | sh` line on the System page.
 - `kernel/`: config loading. `loader.py`: `GRAMMAR` (core `.ccfg` lines), `CONFIG_VERSION`, `parse_config` (a serializer per keyword), `validate`, `check_secrets`; `cast.py` turns device and state text into objects; `declarations.py` collects plugin `declare()` hooks, and `_check_contract` fails a load when a plugin module holds `orc`, the config object or `orc.api`. Meaning of lines: `model/`; version bumps: `commit`. A plugin's lines are declared in its `__init__.py`.
 - `templates/` (Jinja; macros in `macros.html`) and `static/`: a script per page (`schedule.js`, `system.js`, `device.js`, `scene.js`, `presence.js`) plus `orc.js` (exports `get`, `wire`, `pauseJob`, `dialogFor`, `startProgress`, `hardRefresh`, `hooks`; wires `runAction` onto `.orc-runner` / `.orc-config-runner`). `dialogFor(templates, templateId, closeId)` clones a `<dialog>` from a template holder and wires its close button (react, travel, memleak). Core hooks `static/hooks/`; vendored libs `static/vendor/`; build output `static/generated/` (own `.gitignore`). No page script imports another's. `device.js` paints swatches from `data-*` (`swatchColour`, `paintSwatch`). Tailwind input: `src/css/tailwind.src.css`.
-- Config: sample `src/config.ccfg` (stub providers except the adapter); tests `tests/house/config.ccfg`, scenarios their own.
+- Config: sample `src/config.ccfg` (stub providers except the adapter); tests: `tests/harness/fixtures/` (`house/`, `scenarios/`, `loader/`, `plugins/`).
 
 Plugins (`extras/src/orc_extras/`): `plugins.md`. Tests: `tests.md`. Rules engine: external `orc_engine` in `.venv/lib/python3.*/site-packages/orc_engine/`: `engine.md`.
 

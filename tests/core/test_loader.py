@@ -1,7 +1,6 @@
 import re
 from datetime import UTC, time, timedelta
 from functools import cache
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -17,9 +16,7 @@ from orc.dal.secrets import bws
 from orc.dal.secrets import stub as secrets_stub
 from orc.kernel import loader
 from orc.kernel.loader import CONFIG_VERSION, ConfigError, parse_config, validate
-
-FIXTURE = Path(__file__).parent / "fixture"
-
+from tests.harness import LOADER
 
 _PARSE_ERRORS = [
     ("device_type_not_defined", "name 'Foo' is not defined — device types must be defined and sealed first"),
@@ -86,7 +83,7 @@ def test_condition_holds_against_world():
 
 @cache
 def parse(case):
-    return parse_config((FIXTURE / f"{case}.ccfg").read_text())
+    return parse_config((LOADER / f"{case}.ccfg").read_text())
 
 
 def test_devs_build_enums_with_rooms():
@@ -105,7 +102,7 @@ def test_devs_without_zigbee_get_virtual_ids():
 
 
 def test_devs_resolve_zigbee_ids():
-    parsed = parse_config((FIXTURE / "core.ccfg").read_text(), zigbee_config={"h1": ("5", frozenset())})
+    parsed = parse_config((LOADER / "core.ccfg").read_text(), zigbee_config={"h1": ("5", frozenset())})
     assert parsed.enums["Light"]["LAMP"].value == "5"
     assert parsed.enums["Light"]["LAMP"] not in parsed.virtual_devices
 

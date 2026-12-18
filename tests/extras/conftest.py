@@ -7,7 +7,7 @@ import time_machine
 import orc
 from orc import api
 from orc import model as m
-from tests.helpers import NOW
+from tests.harness import NOW
 
 
 @pytest.fixture(autouse=True)

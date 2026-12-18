@@ -15,7 +15,7 @@ from orc_extras.travel.dal.flight import stub as flight_stub
 
 import orc
 from orc.kernel.declarations import Declarations
-from tests.helpers import plugin_config, queued, texts
+from tests.harness import plugin_config, queued, texts
 
 ARRIVE = datetime(2026, 1, 1, 12, tzinfo=UTC)
 

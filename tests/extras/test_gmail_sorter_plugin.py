@@ -7,7 +7,7 @@ from orc_extras.gmail_sorter.model import Classify, Rule
 
 from orc import model as m
 from orc.kernel.declarations import Declarations
-from tests.helpers import plugin_config, texts
+from tests.harness import plugin_config, texts
 
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
 

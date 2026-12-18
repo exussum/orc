@@ -19,8 +19,7 @@ from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound, runner
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger
-from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor
-from tests.helpers import manual_coordinator, queued
+from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor, manual_coordinator, queued
 
 Light._sort = 0
 Chromecast._sort = 1
