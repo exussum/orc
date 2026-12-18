@@ -17,6 +17,7 @@ jobs:
       with:
         lfs: true
     - name: Set up Python 3.14
+      id: python
       uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
       with:
         python-version: "3.14"
@@ -34,7 +35,7 @@ jobs:
         path: |
           ~/.local
           ~/.opengrep
-        key: tools-${{ runner.os }}-${{ steps.week.outputs.week }}-${{ hashFiles('.github/workflows/ci.yml') }}
+        key: tools-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ steps.week.outputs.week }}-${{ hashFiles('.github/workflows/ci.yml') }}
     - name: Add local bin to PATH
       run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
     - name: Install uv
