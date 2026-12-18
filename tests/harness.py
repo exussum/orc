@@ -13,5 +13,17 @@ class Light(m.DeviceEnum):
 Chromecast = m.DeviceEnum("Chromecast", {"KITCHEN": "kitchen-cast"}, module=__name__)
 USB = m.DeviceEnum("USB", {"DESK": "Speaker"}, module=__name__)
 AC = m.DeviceEnum("AC", {"BEDROOM": "clip-1"}, module=__name__)
-Presence = m.DeviceEnum("Presence", {"ANN": "Ann", "BO": "Bo"}, module=__name__)
-Sensor = m.DeviceEnum("Sensor", {"HALL": "5"}, module=__name__)
+Presence = m.DeviceEnum("Presence", {"ANN": "Ann", "BO": "Bo", "CY": "Cy"}, module=__name__)
+Sensor = m.DeviceEnum("Sensor", {"HALL": "5", "PATIO": "7", "FRONT": "8"}, module=__name__)
+Button = m.DeviceEnum("Button", {"REMOTE": "6"}, module=__name__)
+
+
+DEVICES = {
+    "Light": Light,
+    "Chromecast": Chromecast,
+    "USB": USB,
+    "AC": AC,
+    "Presence": Presence,
+    "Sensor": Sensor,
+    "Button": Button,
+}

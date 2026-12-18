@@ -12,8 +12,7 @@ from orc_extras.calendar.plugins import ALARM, WARNING, CalendarJob, address, li
 
 import orc.interfaces.web
 from orc import model as m
-
-from .conftest import queued, texts
+from tests.helpers import queued, texts
 
 TZ = ZoneInfo("America/New_York")
 START = datetime(2026, 1, 6, 1, tzinfo=ZoneInfo("UTC"))
@@ -244,11 +243,6 @@ def test_choose_page_skips_map_for_meeting(flask_client):
     assert "<iframe" not in html
 
 
-def _jobs(queue):
-    with queue.coordinator_lock:
-        return queue.jobs()
-
-
 def _run_due(queue, ctx):
     for _ in range(20):
         with queue.coordinator_lock:
@@ -265,7 +259,7 @@ def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
     ctx.api.calculate_theme.return_value = None
     ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)  # setup() does this at boot
     queue = ctx.scheduler.queues()[plugins.QUEUE]
-    ctx.api.fetch_jobs.side_effect = lambda name: _jobs(queue)
+    ctx.api.fetch_jobs.side_effect = lambda name: ctx.scheduler.jobs(plugins.QUEUE)
     ctx.config.secrets.other = {"ICS": "https://feed.example/a.ics"}
     ical = icalendar.Event()
     ical.add("uid", "A")

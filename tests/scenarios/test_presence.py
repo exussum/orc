@@ -2,63 +2,63 @@ from datetime import timedelta
 
 
 def test_repeat_ble_sighting_is_silent(house):
-    house.ble_hears("Rex")
-    house.ble_hears("Rex")
+    house.ble_hears("Bo")
+    house.ble_hears("Bo")
 
-    assert house.present() == {"Rex"}
-    assert house.activity() == ["Presence detected: `Rex`"]
+    assert house.present() == {"Bo"}
+    assert house.activity() == ["Presence detected: `Bo`"]
 
 
 def test_rescan_finds_ble_and_lan_people(house):
-    house.rescan(ble=("Rex",), lan=("Alice",))
+    house.rescan(ble=("Bo",), lan=("Cy",))
 
-    assert house.present() == {"Rex", "Alice"}
-    assert house.activity() == ["Presence rescan", "Presence detected: `Rex`", "Presence detected: `Alice`"]
+    assert house.present() == {"Bo", "Cy"}
+    assert house.activity() == ["Presence rescan", "Presence detected: `Bo`", "Presence detected: `Cy`"]
 
 
 def test_lan_scan_keeps_person_until_expiry(house):
-    house.rescan(lan=("Alice",))  # hour 0
+    house.rescan(lan=("Cy",))  # hour 0
     house.advance(timedelta(hours=2))
-    house.cron_scan(lan=("Alice",))  # hour 2: a sighting refreshes her
+    house.cron_scan(lan=("Cy",))  # hour 2: a sighting refreshes Cy
     house.advance(timedelta(hours=8))  # hour 10: 8h after the last sighting, inside the 9h window
     house.cron_scan()
     kept = house.present()
     house.advance(timedelta(hours=2))  # hour 12: 10h after the last sighting, outside it
     house.cron_scan()
 
-    assert kept == {"Alice"}
+    assert kept == {"Cy"}
     assert house.present() == set()
-    assert house.activity() == ["Presence lost: `Alice`", "Presence rescan", "Presence detected: `Alice`"]
+    assert house.activity() == ["Presence lost: `Cy`", "Presence rescan", "Presence detected: `Cy`"]
 
 
 def test_rescan_after_expiry_keeps_person_gone(house):
-    house.rescan(lan=("Alice",))
+    house.rescan(lan=("Cy",))
     house.advance(timedelta(hours=11))
     house.cron_scan()
     house.rescan()
 
     assert house.present() == set()
-    assert house.activity() == ["Presence rescan", "Presence lost: `Alice`", "Presence rescan", "Presence detected: `Alice`"]
+    assert house.activity() == ["Presence rescan", "Presence lost: `Cy`", "Presence rescan", "Presence detected: `Cy`"]
 
 
 def test_expired_ble_person_is_probed_then_marked_gone(house):
-    house.ble_hears("Rex")  # hour 0
+    house.ble_hears("Bo")  # hour 0
     house.advance(timedelta(hours=10))
-    house.cron_scan()  # Rex is not heard over BLE
+    house.cron_scan()  # Bo is not heard over BLE
     lost = house.present()
-    house.ble_hears("Rex")  # Rex comes back in range; his tag is heard passively
+    house.ble_hears("Bo")  # Bo comes back in range; Bo's tag is heard passively
 
-    assert house.probed == [["Rex"]]
+    assert house.probed == [["Bo"]]
     assert lost == set()
-    assert house.present() == {"Rex"}
-    assert house.activity() == ["Presence detected: `Rex`", "Presence lost: `Rex`", "Presence detected: `Rex`"]
+    assert house.present() == {"Bo"}
+    assert house.activity() == ["Presence detected: `Bo`", "Presence lost: `Bo`", "Presence detected: `Bo`"]
 
 
 def test_cron_scan_skips_probe_for_heard_tag(house):
-    house.ble_hears("Rex")
+    house.ble_hears("Bo")
     house.advance(timedelta(hours=1))
     house.cron_scan()
 
     assert house.probed == []
-    assert house.present() == {"Rex"}
-    assert house.activity() == ["Presence detected: `Rex`"]
+    assert house.present() == {"Bo"}
+    assert house.activity() == ["Presence detected: `Bo`"]

@@ -6,7 +6,6 @@ from uuid import UUID
 import pytest
 import time_machine
 from flask import Flask
-from harness import Chromecast, Light
 from orc_engine import model as em
 from orc_queue import Job
 
@@ -16,29 +15,10 @@ from orc import model as m
 from orc.interfaces.runner import _build_flask
 from orc.interfaces.web import bp, group_log
 from orc.log import ActiveThread, ActiveTrigger
+from tests.harness import Chromecast, Light
 
 MAC = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:130.0) Gecko/20100101 Firefox/130.0"}
 ANDROID = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/128.0 Mobile Safari/537.36"}
-
-
-@pytest.fixture
-def command_dispatch():
-    with patch.object(api, "dispatch") as dispatch:
-        yield dispatch
-
-
-@pytest.fixture
-def light_capture():
-    with patch.object(api, "capture_lights") as capture:
-        yield capture
-
-
-@pytest.fixture
-def config_ad_hoc():
-    def install(routines, **overrides):
-        return patch.multiple(config, ad_hoc_routines=routines, **overrides)
-
-    return install
 
 
 @pytest.fixture

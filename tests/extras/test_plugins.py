@@ -13,32 +13,13 @@ from orc import model as m
 from orc.dal.mqtt import hubitat
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger, Log
-from orc.model import DeviceEnum
-
-from .conftest import NOW, plugin_config, queued, texts
+from tests.harness import Chromecast, Light
+from tests.helpers import NOW, plugin_config, queued, texts
 
 EVENT = m.Broker("5", origin="hubitat", log_source=m.LogSource.EXTERNAL)
 
 _NIGHTTIME = datetime(2024, 1, 1, 3, tzinfo=UTC)
 _FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
-
-
-class Light(DeviceEnum):
-    KITCHEN = ("1", frozenset([m.Capability.change_level]))
-    DEN = ("2", frozenset())
-    LAMP = ("3", frozenset())
-    STUDY = ("4", frozenset([m.Capability.change_level, m.Capability.color]))
-
-
-class Chromecast(DeviceEnum):
-    KITCHEN = "kitchen-cast"
-
-
-class Sensor(DeviceEnum):
-    HALL = "5"
-
-
-DEVICE_ENUMS = {"Light": Light, "Chromecast": Chromecast, "Sensor": Sensor}
 
 
 @pytest.fixture

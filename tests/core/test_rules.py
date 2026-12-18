@@ -1,7 +1,7 @@
-from harness import Light
 from orc_engine import model as em
 
 from orc import model as m
+from tests.harness import Light
 
 
 def test_devices_cmd_keys_dict_by_value():

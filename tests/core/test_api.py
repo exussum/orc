@@ -8,7 +8,6 @@ from uuid import UUID
 import orc_queue as oq
 import pytest
 import time_machine
-from harness import AC, USB, Chromecast, Light, Presence, Sensor
 from orc_engine import model as em
 
 from orc import api, config, plugins
@@ -20,6 +19,8 @@ from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound, runner
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger
+from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor
+from tests.helpers import manual_coordinator, queued
 
 Light._sort = 0
 Chromecast._sort = 1
@@ -30,26 +31,6 @@ NOTIFY = m.Trigger("notify", log_source=m.LogSource.SYSTEM)
 TRIGGER = m.Trigger("test", log_source=m.LogSource.SYSTEM)
 PAST = datetime(2000, 1, 1, tzinfo=config.settings.tz)
 X, Y = UUID(int=1), UUID(int=2)
-
-
-@pytest.fixture
-def command_dispatch():
-    with patch.object(api, "dispatch") as dispatch:
-        yield dispatch
-
-
-@pytest.fixture
-def light_capture():
-    with patch.object(api, "capture_lights") as capture:
-        yield capture
-
-
-@pytest.fixture
-def config_ad_hoc():
-    def install(routines, **overrides):
-        return patch.multiple(config, ad_hoc_routines=routines, **overrides)
-
-    return install
 
 
 @pytest.fixture
@@ -387,12 +368,14 @@ def test_capture_sensors_reads_dev_cache():
     device = m.DeviceState(m.Device(Sensor.HALL.value, "living room sensor", "hubitat"), {"temperature": 70}, "2026-01-05 12:00:00")
     with patch.object(broker, "snapshot", return_value=[device]):
         assert api.capture_sensors() == [
-            m.DeviceStatus(name="living room sensor", details={"temperature": 70, "last_activity": "2026-01-05 12:00:00"})
+            m.DeviceStatus(name="living room sensor", details={"temperature": 70, "last_activity": "2026-01-05 12:00:00"}),
+            m.DeviceStatus(name=Sensor.PATIO.name, details={}),
+            m.DeviceStatus(name=Sensor.FRONT.name, details={}),
         ]
 
 
 def test_capture_sensors_lists_uncached():
-    assert api.capture_sensors() == [m.DeviceStatus(name=Sensor.HALL.name, details={})]
+    assert api.capture_sensors() == [m.DeviceStatus(name=member.name, details={}) for member in Sensor]
 
 
 def test_dispatch_failure_joins_thread():
@@ -470,10 +453,6 @@ def test_dispatch_presence_rejects_other_state(state):
     assert api.context().log.lines()[0].text == f"Dispatch failed for `ANN`: Presence devices only take a number of minutes, got {state!r}"
 
 
-def _push_jobs(ctx):
-    return [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.fn.fn is api._push_job]
-
-
 class TestRefreshTagKeys:
     @pytest.fixture(autouse=True)
     def alice_tag(self, monkeypatch):
@@ -536,7 +515,7 @@ class TestLog:
         ActiveTrigger.set(m.Trigger("x", id=X, log_source=m.LogSource.PLUGIN))
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False), ActiveThread.open():
             api.context().log.write("later `x`", notification=m.Notification(("calendar", "dentist")))
-        [job] = _push_jobs(ctx)
+        [job] = queued(ctx, api._push_job)
         assert job.payload == (
             "plugin",
             "later x",
@@ -548,7 +527,7 @@ class TestLog:
         notification = m.Notification(("calendar",), "https://meet.google.com/abc?x=1")
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False):
             api.context().log.write("standup", notification=notification)
-        [job] = _push_jobs(ctx)
+        [job] = queued(ctx, api._push_job)
         assert job.payload[2] == notification
 
     def test_greeted_sub_pushed_alone(self, ctx, push_provider, push_subscriptions):
@@ -557,7 +536,7 @@ class TestLog:
         api.subscribe_push(push_subscriptions[0])
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False):
             api.subscribe_push(push_subscriptions[1], greet=True)
-        [job] = _push_jobs(ctx)
+        [job] = queued(ctx, api._push_job)
         assert job.payload == (
             "system",
             "Notifications enabled on this device",
@@ -737,9 +716,9 @@ def _pause(scheduler, queue, name):
     scheduler.pause_job(job.id, True, queue)
 
 
-def _rebuild_ctx(ctx, tmp_path, rules, attach):
+def _rebuild_ctx(ctx, tmp_path, rules):
     ctx.scheduler = Scheduler(str(tmp_path / "jobs.sqlite"), config.settings.tz)
-    attach(ctx.scheduler, ctx)
+    manual_coordinator(ctx.scheduler, ctx)
     entries = [
         (datetime(2026, 1, 5, 8 + i, tzinfo=config.settings.tz), m.ThemeEntry(time(8 + i, 0), _routine(n, time(8, 0)), n))
         for i, n in enumerate(rules)
@@ -748,8 +727,8 @@ def _rebuild_ctx(ctx, tmp_path, rules, attach):
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
-def test_two_rebuilds_keep_job_paused(ctx, tmp_path, attach_coordinator):
-    with _rebuild_ctx(ctx, tmp_path, ["a", "b"], attach_coordinator):
+def test_two_rebuilds_keep_job_paused(ctx, tmp_path):
+    with _rebuild_ctx(ctx, tmp_path, ["a", "b"]):
         api.rebuild_iot_schedule()
         _pause(ctx.scheduler, m.Queue.IOT, "a")
         api.rebuild_iot_schedule()
@@ -760,17 +739,17 @@ def test_two_rebuilds_keep_job_paused(ctx, tmp_path, attach_coordinator):
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
-def test_boot_sync_drops_removed_routine_job(ctx, tmp_path, attach_coordinator):
-    with _rebuild_ctx(ctx, tmp_path, ["a", "b"], attach_coordinator):
+def test_boot_sync_drops_removed_routine_job(ctx, tmp_path):
+    with _rebuild_ctx(ctx, tmp_path, ["a", "b"]):
         runner.setup_scheduler(ctx)
-    with _rebuild_ctx(ctx, tmp_path, ["a"], attach_coordinator):
+    with _rebuild_ctx(ctx, tmp_path, ["a"]):
         api.rebuild_iot_schedule()
     assert [job.id for job in ctx.scheduler.jobs(m.Queue.IOT)] == ["iot-a-2026-01-05T08:00"]
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 7, tzinfo=config.settings.tz), tick=False)
-def test_repeated_rebuild_keeps_cron_paused(ctx, tmp_path, attach_coordinator):
-    with _rebuild_ctx(ctx, tmp_path, ["a"], attach_coordinator):
+def test_repeated_rebuild_keeps_cron_paused(ctx, tmp_path):
+    with _rebuild_ctx(ctx, tmp_path, ["a"]):
         runner.setup_scheduler(ctx)
         _pause(ctx.scheduler, m.Queue.ADHOC, "Iot Cron")
         for _ in range(3):

@@ -13,7 +13,6 @@ import time_machine
 from command_cfg import ConfigError
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from harness import USB, Chromecast
 from orc_engine import model as em
 from orc_queue import Job, utcnow
 from pychromecast.error import RequestTimeout
@@ -31,6 +30,7 @@ from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
 from orc.log import ActiveTrigger, new_run_as
 from orc.model import BleKey
+from tests.harness import USB, Chromecast
 
 TRIGGER = m.Trigger("test", log_source=m.LogSource.SYSTEM)
 VAPID_PRIVATE_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"

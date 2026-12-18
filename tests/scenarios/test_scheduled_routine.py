@@ -6,5 +6,5 @@ def test_scheduled_routine_logs_running_row(house):
 
 def test_scheduled_skip_logs_child_line(house):
     house.run_scheduled("ROUTINE_NIGHT")
-    assert house.log_rows() == [("routine", "Running `Night`", ["skipped: zach absent"])]
+    assert house.log_rows() == [("routine", "Running `Night`", ["skipped: Ann absent"])]
     assert house.ctx.log.last_action == "Running `Night`"

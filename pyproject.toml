@@ -87,7 +87,6 @@ enable_error_code = ["explicit-override"]
 
 [tool.pytest.ini_options]
 minversion = "9.0"
-pythonpath = [ "src", "data/src", "extras/src", "tests/support" ]
 testpaths = [ "tests" ]
 addopts = "--allow-hosts=127.0.0.1,::1 --import-mode=importlib"
 markers = [ "plugins(*modules): plugin packages a scenario boots" ]
@@ -123,10 +122,11 @@ path = "scripts/hatch_build.py"
 [dependency-groups]
 dev = [
     "orc_extras",
+    "orc_example",
 ]
 
 [tool.uv.workspace]
-members = ["extras", "data"]
+members = ["extras", "data", "examples/plugin"]
 
 [tool.uv.sources]
 orc-queue = { git = "https://github.com/exussum/orc-queue", tag = "v0.0.7" }
@@ -134,4 +134,5 @@ orc-engine = { git = "https://github.com/exussum/orc-engine", tag = "v0.1.9" }
 orc = { workspace = true }
 orc_data = { workspace = true, editable = false }
 orc_extras = { workspace = true }
+orc_example = { workspace = true }
 command-cfg = { git = "https://github.com/exussum/command-cfg", tag = "v1.1.1" }

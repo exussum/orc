@@ -9,8 +9,12 @@ from orc.kernel.declarations import Declarations
 from orc.log import ActiveTrigger
 
 Leak = m.DeviceEnum("Leak", {"KITCHEN": "leak-1"}, module=__name__)
-DEVICE_ENUMS = {"Leak": Leak}
 EVENT = m.Broker("leak-1", origin="yolink", log_source=m.LogSource.PLUGIN)
+
+
+@pytest.fixture(autouse=True)
+def leak_registry(harness_registry, monkeypatch):
+    monkeypatch.setattr(orc.config, "registry", Declarations().build({"Leak": Leak}))
 
 
 def test_yolink_registers_with_core():

@@ -15,9 +15,8 @@ from orc import api
 from orc import model as m
 from orc.dal.mqtt import hubitat
 from orc.log import ActiveTrigger
-from orc.model import DeviceEnum
-
-from .conftest import NOW, plugin_config, queued, texts
+from tests.harness import AC, DEVICES, Chromecast, Light, Sensor
+from tests.helpers import NOW, plugin_config, queued, texts
 
 TRIGGER = m.Trigger("react", log_source=model.Log.REACT)
 EVENT = m.Broker("3", origin="hubitat", log_source=m.LogSource.EXTERNAL)
@@ -25,28 +24,6 @@ _PAUSE_ERRORS = [
     ("react_pause_zero", ConfigError, "Invalid --pause 0"),
     ("react_pause_mismatch", ValueError, "same --pause"),
 ]
-
-
-class Light(DeviceEnum):
-    KITCHEN = ("1", frozenset([m.Capability.change_level]))
-    DEN = ("2", frozenset())
-    LAMP = ("3", frozenset())
-    STUDY = ("4", frozenset([m.Capability.change_level, m.Capability.color]))
-
-
-class AC(DeviceEnum):
-    BEDROOM = "clip-1"
-
-
-class Chromecast(DeviceEnum):
-    KITCHEN = "kitchen-cast"
-
-
-class Sensor(DeviceEnum):
-    HALL = "5"
-
-
-DEVICE_ENUMS = {"Light": Light, "AC": AC, "Chromecast": Chromecast, "Sensor": Sensor}
 
 
 @pytest.fixture
@@ -95,7 +72,7 @@ def ruleset(ctx):
 @pytest.fixture
 def device_report(ctx):
     def device_report(device_id, attributes, old=None, trigger=None):
-        name = next((e.name for cls in DEVICE_ENUMS.values() for e in cls if e.value == device_id), device_id)
+        name = next((e.name for cls in DEVICES.values() for e in cls if e.value == device_id), device_id)
         state = m.DeviceState(m.Device(device_id, name, "hubitat"), attributes, None)
         known = ctx.api.device_states.return_value
         others = [s for s in known if s.device.id != device_id] if isinstance(known, list) else []
@@ -141,14 +118,10 @@ def dispatches(ctx):
     return lambda: [(e.subject.one(), e.value) for c in ctx.api.dispatch.call_args_list for e in c.args[0]]
 
 
-def _queued_react(ctx):
-    return [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.fn.fn is plugins._run_react]
-
-
 @pytest.fixture
 def deferred_run(ctx):
     def deferred_run():
-        [job] = _queued_react(ctx)
+        [job] = queued(ctx, plugins._run_react)
         plugins._run_react(job.payload, ctx=ctx)
 
     return deferred_run
@@ -211,7 +184,7 @@ def test_sleep_cancels_pending_job(ctx, pending_jobs):
 def test_run_react_dispatches_action(ctx, ruleset, dispatches, deferred_run, device_report):
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10), {"3": Light.LAMP})
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = _queued_react(ctx)
+    [job] = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert dispatches() == [(Light.LAMP, m.OFF)]
@@ -221,7 +194,7 @@ def test_queued_run_react_job_dispatches(ctx, ruleset, dispatches, device_report
     # Regression: the queue passes only `ctx` and `payload` by name, so _run_react must name its payload `payload`.
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10), {"3": Light.LAMP})
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = _queued_react(ctx)
+    [job] = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     job.context = ctx
     queue_api.run(job)
@@ -330,7 +303,7 @@ def test_if_ac_cool_gates_delayed_rule(ctx, ac_state, fires, ruleset, deferred_r
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ac_report(ac_state)
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = _queued_react(ctx)
+    [job] = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires
@@ -342,7 +315,7 @@ def test_if_cast_playing_gates_delayed_rule(ctx, playback, fires, ruleset, defer
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ctx.api.sound_states.return_value = (m.SoundState(Chromecast.KITCHEN, None, 30, playback),)
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = _queued_react(ctx)
+    [job] = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires
@@ -354,7 +327,7 @@ def test_if_light_on_gates_delayed_rule(ctx, desk, fires, ruleset, deferred_run,
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ctx.api.device_states.return_value = [m.DeviceState(m.Device("2", "desk", "hubitat"), {"switch": desk}, None)]
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = _queued_react(ctx)
+    [job] = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires
@@ -594,7 +567,7 @@ def test_bad_pause_rejected(ctx, case, error, message):
 
 
 def test_fn_args_resolve(ctx):
-    namespace = react.build_namespace(Sensor.HALL, DEVICE_ENUMS)
+    namespace = react.build_namespace(Sensor.HALL, DEVICES)
     dewpoint = namespace["dewpoint"]
     assert namespace["self"] == m.Devices(Sensor.HALL)
     assert dewpoint(namespace["Sensor"].HALL, "temperature", "humidity").args[0] == m.Devices(Sensor.HALL)

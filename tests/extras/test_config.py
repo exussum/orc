@@ -12,25 +12,9 @@ import orc
 from orc import model as m
 from orc.kernel.declarations import Declarations
 from orc.kernel.loader import load_plugin_config
-from orc.model import DeviceEnum, Devices
-
-from .conftest import plugin_config
-
-
-class Light(DeviceEnum):
-    KITCHEN = ("1", frozenset([m.Capability.change_level]))
-    DEN = ("2", frozenset())
-    LAMP = ("3", frozenset())
-    STUDY = ("4", frozenset([m.Capability.change_level, m.Capability.color]))
-
-
-class Chromecast(DeviceEnum):
-    KITCHEN = "kitchen-cast"
-
-
-class Sensor(DeviceEnum):
-    HALL = "5"
-
+from orc.model import Devices
+from tests.harness import Chromecast, Light, Sensor
+from tests.helpers import plugin_config
 
 LIGHTS_OFF = em.Command(Devices(Light), "off")
 SILENCE = em.Command(Devices(Chromecast), "stop")
@@ -38,7 +22,6 @@ DOG = em.Command(Devices(Chromecast), "resume")
 RESET = em.Command(Devices(Light), "on")
 DAY = em.Command(Devices(Light), 20)
 NIGHT = em.Command(Devices(Light), 1)
-DEVICE_ENUMS = {"Light": Light, "Chromecast": Chromecast, "Sensor": Sensor}
 
 
 @pytest.fixture

@@ -6,6 +6,7 @@ requires-python = "==3.14.*"
 members = [
     "orc",
     "orc-data",
+    "orc-example",
     "orc-extras",
 ]
 
@@ -1174,6 +1175,7 @@ test = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "orc-example" },
     { name = "orc-extras" },
 ]
 
@@ -1221,7 +1223,10 @@ requires-dist = [
 provides-extras = ["test", "lint"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "orc-extras", editable = "extras" }]
+dev = [
+    { name = "orc-example", editable = "examples/plugin" },
+    { name = "orc-extras", editable = "extras" },
+]
 
 [[package]]
 name = "orc-data"
@@ -1235,6 +1240,17 @@ source = { git = "https://github.com/exussum/orc-engine?tag=v0.1.9#2d58ace911ccb
 dependencies = [
     { name = "cryptography" },
 ]
+
+[[package]]
+name = "orc-example"
+version = "0.0.1"
+source = { editable = "examples/plugin" }
+dependencies = [
+    { name = "orc" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "orc", editable = "." }]
 
 [[package]]
 name = "orc-extras"
