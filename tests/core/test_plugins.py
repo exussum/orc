@@ -59,33 +59,33 @@ class TestButtons:
         assert "No Such Routine" in line.text
 
 
-class TestBattery:
-    @pytest.mark.parametrize(
-        "old, new, expected",
-        [("20", "5", True), ("5", "5", False), ("5", "80", False), (None, "5", True)],
-    )
-    def test_notifies_on_entering_critical(self, ctx, old, new, expected):
-        on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
-        device = m.Device("16", "front door", "hubitat")
-        with patch.object(ctx.scheduler, "now") as now:
-            on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
-        assert texts(ctx) == []  # queued, not written inline
-        if expected:
-            func, payload = now.call_args[0]
-            func(payload, ctx=ctx)
-            [line] = ctx.log.lines()
-            assert line.text == "Low battery on `front door` (CRITICAL)"
-            assert line.notified
-            [push] = queued(ctx, api._push_job)
-            assert push.payload[2] == m.Notification(("battery", "front door"), "/device/")
-        else:
-            now.assert_not_called()
+@pytest.mark.parametrize(
+    "old, new, expected",
+    [("20", "5", True), ("5", "5", False), ("5", "80", False), (None, "5", True)],
+)
+def test_notifies_on_entering_critical(ctx, old, new, expected):
+    on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
+    device = m.Device("16", "front door", "hubitat")
+    with patch.object(ctx.scheduler, "now") as now:
+        on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
+    assert texts(ctx) == []  # queued, not written inline
+    if expected:
+        func, payload = now.call_args[0]
+        func(payload, ctx=ctx)
+        [line] = ctx.log.lines()
+        assert line.text == "Low battery on `front door` (CRITICAL)"
+        assert line.notified
+        [push] = queued(ctx, api._push_job)
+        assert push.payload[2] == m.Notification(("battery", "front door"), "/device/")
+    else:
+        now.assert_not_called()
 
-    def test_ignores_other_attrs(self, ctx):
-        on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
-        device = m.Device("16", "front door", "hubitat")
-        on_event(m.Status(device, "motion", "inactive", "active", hubitat.HubitatSource.HUBITAT))
-        assert texts(ctx) == []
+
+def test_ignores_other_attrs(ctx):
+    on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
+    device = m.Device("16", "front door", "hubitat")
+    on_event(m.Status(device, "motion", "inactive", "active", hubitat.HubitatSource.HUBITAT))
+    assert texts(ctx) == []
 
 
 TRIGGER = m.Broker("16", origin="hubitat", log_source=m.LogSource.EXTERNAL)

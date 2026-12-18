@@ -23,11 +23,6 @@ from orc.log import ActiveThread, ActiveTrigger  # noqa: E402
 from tests.harness import DEVICES  # noqa: E402
 from tests.helpers import manual_coordinator  # noqa: E402
 
-
-def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addoption("--live", default=None, metavar="CONFIG_DIR", help="run tests/live against the config in CONFIG_DIR")
-
-
 orc.config.load()
 
 

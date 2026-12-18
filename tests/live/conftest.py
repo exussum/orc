@@ -1,4 +1,4 @@
-"""Live tests: real devices from the house config passed as --live CONFIG_DIR. Skipped without --live.
+"""Live tests: real devices from the house config passed as --live CONFIG_DIR, which only these tests accept and require.
 
 The house config (and every hostname in it) lives outside this repo; tests name devices by their config name only.
 """
@@ -11,10 +11,18 @@ from orc import config
 from orc import model as m
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--live", default=None, metavar="CONFIG_DIR", help="run tests/live against the config in CONFIG_DIR")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if config.getoption("--live") is None:
+        raise pytest.UsageError("tests/live needs --live CONFIG_DIR")
+
+
 @pytest.fixture(autouse=True)
-def live_dir(request):
-    if (value := request.config.getoption("--live")) is None:
-        pytest.skip("live test: run with --live CONFIG_DIR")
+def live_dir(request, socket_enabled):
+    value = request.config.getoption("--live")
     path = Path(value).expanduser()
     if not (path / "config.ccfg").is_file():
         pytest.fail(f"--live {value}: no config.ccfg there")

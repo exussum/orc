@@ -41,119 +41,129 @@ def mqtt_client(monkeypatch):
     return client
 
 
-class TestOnMessage:
-    def test_dev_doc_cached(self):
-        doc = _doc()
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", doc))
-        (state,) = broker.snapshot()
-        assert state.device == m.Device("17", "entrance bulb 1", "hubitat")
-        assert state.attributes == {"switch": "off", "level": "20"}
-        assert state.last_activity == doc["lastActivity"]
-
-    def test_hub_id_captured_from_topic(self):
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
-        assert hubitat.hub_id == HUB
-
-    def test_non_dev_topics_ignored(self):
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/location", {"id": 1, "name": "home"}))
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/variables", {"variables": []}))
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17/commands/on", b""))
-        assert broker.snapshot() == []
-
-    def test_bad_payload_ignored(self):
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", b"not json"))
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", {"unexpected": "shape"}))
-        assert broker.snapshot() == []
-
-    def test_handler_failure_logged_not_raised(self, monkeypatch, caplog):
-        monkeypatch.setattr(hubitat, "_document", lambda topic, doc: 1 / 0)
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
-        (record,) = [r for r in caplog.records if r.levelname == "ERROR"]
-        assert record.exc_info[0] is ZeroDivisionError
-
-    def test_update_replaces_dev(self):
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc(attributes={"switch": "on", "level": "80"})))
-        (device,) = broker.snapshot()
-        assert device.attributes == {"switch": "on", "level": "80"}
-
-    def test_snap_sorted_by_id(self):
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/54", _doc(id=54, name="kitchen overhead")))
-        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/1", _doc(id=1, name="office floor lamp")))
-        assert [d.device.id for d in broker.snapshot()] == ["1", "54"]
+def test_dev_doc_cached():
+    doc = _doc()
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", doc))
+    (state,) = broker.snapshot()
+    assert state.device == m.Device("17", "entrance bulb 1", "hubitat")
+    assert state.attributes == {"switch": "off", "level": "20"}
+    assert state.last_activity == doc["lastActivity"]
 
 
-class TestListeners:
-    def test_fires_per_attr_incl_unchanged(self, mqtt_events):
-        broker.add_status_listener(lambda s: mqtt_events.append((s.device.id, s.attribute, s.old, s.new)))
-        _seen(56, name="balcony door", contact="closed", battery="100")
-        assert mqtt_events == []
-        _receive([_doc(id=56, name="balcony door", attributes={"contact": "open", "battery": "100"})])
-        assert ("56", "contact", "closed", "open") in mqtt_events
-        assert ("56", "battery", "100", "100") in mqtt_events  # republished unchanged, still delivered
-
-    def test_status_clears_stale_thread(self, mqtt_events):
-        broker.add_status_listener(lambda s: mqtt_events.append(ActiveThread.get()))
-        _seen(56, name="balcony door", contact="closed")
-        ActiveThread.set(uuid4())
-        _receive([_doc(id=56, name="balcony door", attributes={"contact": "open"})])
-        assert mqtt_events == [None]
-
-    def test_failing_listener_spares_cache_and_others(self, mqtt_events):
-        broker.add_status_listener(lambda s: 1 / 0)
-        broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
-        _seen(56, name="balcony door", contact="closed")
-        _receive([_doc(id=56, name="balcony door", attributes={"contact": "open"})])
-        assert mqtt_events == ["contact"]
-        assert broker.snapshot()[0].attributes == {"contact": "open"}
-
-    def test_replayed_doc_updates_cache_silently(self, mqtt_events):
-        broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
-        doc = _doc(id=56, name="balcony door", attributes={"contact": "open"})
-        _receive([doc, doc])  # first sighting, then a replay (reconnect flood, hub republish)
-        assert mqtt_events == []
-        assert broker.snapshot()[0].attributes == {"contact": "open"}
-
-    def test_doc_differing_in_last_activity_fires(self, mqtt_events):
-        broker.add_status_listener(lambda s: mqtt_events.append((s.attribute, s.old, s.new)))
-        _seen(56, name="balcony door", contact="open")
-        _receive([_doc(id=56, name="balcony door", attributes={"contact": "open"}, last_activity="2026-07-29T00:00:05+0000")])
-        assert mqtt_events == [("contact", "open", "open")]
+def test_hub_id_captured_from_topic():
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
+    assert hubitat.hub_id == HUB
 
 
-class TestButtonEvents:
-    def test_fires_listener_as_change_without_before(self, mqtt_events):
-        broker.add_status_listener(lambda s: mqtt_events.append((s.device.id, s.device.name, s.attribute, s.old, s.new)))
-        _seen(10, name="remote", pushed="1")
-        mqtt._on_message(on_message, None, None, _button_msg("held"))
-        assert mqtt_events == [("10", "remote", "held", None, 1)]
+def test_non_dev_topics_ignored():
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/location", {"id": 1, "name": "home"}))
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/variables", {"variables": []}))
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17/commands/on", b""))
+    assert broker.snapshot() == []
 
-    @pytest.mark.parametrize(
-        "path, payloads",
-        [
-            ("button/1", [{"event_type": "held", "button": 1, "timestamp": "2026-07-29T22:42:37+0000"}]),
-            ("button/1", [b""]),
-            ("commands/release", [b"1"]),
-            ("button/1", [b"not json", {"unexpected": "shape"}]),
-        ],
-        ids=["press_from_a_device_the_hub_never_exported", "clearing_publish", "command_echo", "bad_payload"],
-    )
-    def test_ignored(self, mqtt_events, path, payloads):
-        broker.add_status_listener(lambda *a: mqtt_events.append(a))
-        for payload in payloads:
-            mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/10/{path}", payload, retain=False))
-        assert mqtt_events == []
 
-    def test_failing_listener_spares_others(self, mqtt_events):
-        broker.add_status_listener(lambda s: 1 / 0)
-        broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
-        _seen(10, name="remote", pushed="1")
-        mqtt._on_message(on_message, None, None, _button_msg("pushed"))
-        assert mqtt_events == ["pushed"]
+def test_bad_payload_ignored():
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", b"not json"))
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", {"unexpected": "shape"}))
+    assert broker.snapshot() == []
 
-    def test_button_event_skips_dev_cache(self):
-        mqtt._on_message(on_message, None, None, _button_msg("pushed"))
-        assert broker.snapshot() == []
+
+def test_handler_failure_logged_not_raised(monkeypatch, caplog):
+    monkeypatch.setattr(hubitat, "_document", lambda topic, doc: 1 / 0)
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
+    (record,) = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert record.exc_info[0] is ZeroDivisionError
+
+
+def test_update_replaces_dev():
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc(attributes={"switch": "on", "level": "80"})))
+    (device,) = broker.snapshot()
+    assert device.attributes == {"switch": "on", "level": "80"}
+
+
+def test_snap_sorted_by_id():
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/54", _doc(id=54, name="kitchen overhead")))
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/1", _doc(id=1, name="office floor lamp")))
+    assert [d.device.id for d in broker.snapshot()] == ["1", "54"]
+
+
+def test_fires_per_attr_incl_unchanged(mqtt_events):
+    broker.add_status_listener(lambda s: mqtt_events.append((s.device.id, s.attribute, s.old, s.new)))
+    _seen(56, name="balcony door", contact="closed", battery="100")
+    assert mqtt_events == []
+    _receive([_doc(id=56, name="balcony door", attributes={"contact": "open", "battery": "100"})])
+    assert ("56", "contact", "closed", "open") in mqtt_events
+    assert ("56", "battery", "100", "100") in mqtt_events  # republished unchanged, still delivered
+
+
+def test_status_clears_stale_thread(mqtt_events):
+    broker.add_status_listener(lambda s: mqtt_events.append(ActiveThread.get()))
+    _seen(56, name="balcony door", contact="closed")
+    ActiveThread.set(uuid4())
+    _receive([_doc(id=56, name="balcony door", attributes={"contact": "open"})])
+    assert mqtt_events == [None]
+
+
+def test_failing_listener_spares_cache_and_others(mqtt_events):
+    broker.add_status_listener(lambda s: 1 / 0)
+    broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
+    _seen(56, name="balcony door", contact="closed")
+    _receive([_doc(id=56, name="balcony door", attributes={"contact": "open"})])
+    assert mqtt_events == ["contact"]
+    assert broker.snapshot()[0].attributes == {"contact": "open"}
+
+
+def test_replayed_doc_updates_cache_silently(mqtt_events):
+    broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
+    doc = _doc(id=56, name="balcony door", attributes={"contact": "open"})
+    _receive([doc, doc])  # first sighting, then a replay (reconnect flood, hub republish)
+    assert mqtt_events == []
+    assert broker.snapshot()[0].attributes == {"contact": "open"}
+
+
+def test_doc_differing_in_last_activity_fires(mqtt_events):
+    broker.add_status_listener(lambda s: mqtt_events.append((s.attribute, s.old, s.new)))
+    _seen(56, name="balcony door", contact="open")
+    _receive([_doc(id=56, name="balcony door", attributes={"contact": "open"}, last_activity="2026-07-29T00:00:05+0000")])
+    assert mqtt_events == [("contact", "open", "open")]
+
+
+def test_fires_listener_as_change_without_before(mqtt_events):
+    broker.add_status_listener(lambda s: mqtt_events.append((s.device.id, s.device.name, s.attribute, s.old, s.new)))
+    _seen(10, name="remote", pushed="1")
+    mqtt._on_message(on_message, None, None, _button_msg("held"))
+    assert mqtt_events == [("10", "remote", "held", None, 1)]
+
+
+@pytest.mark.parametrize(
+    "path, payloads",
+    [
+        ("button/1", [{"event_type": "held", "button": 1, "timestamp": "2026-07-29T22:42:37+0000"}]),
+        ("button/1", [b""]),
+        ("commands/release", [b"1"]),
+        ("button/1", [b"not json", {"unexpected": "shape"}]),
+    ],
+    ids=["press_from_a_device_the_hub_never_exported", "clearing_publish", "command_echo", "bad_payload"],
+)
+def test_ignored(mqtt_events, path, payloads):
+    broker.add_status_listener(lambda *a: mqtt_events.append(a))
+    for payload in payloads:
+        mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/10/{path}", payload, retain=False))
+    assert mqtt_events == []
+
+
+def test_failing_listener_spares_others(mqtt_events):
+    broker.add_status_listener(lambda s: 1 / 0)
+    broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
+    _seen(10, name="remote", pushed="1")
+    mqtt._on_message(on_message, None, None, _button_msg("pushed"))
+    assert mqtt_events == ["pushed"]
+
+
+def test_button_event_skips_dev_cache():
+    mqtt._on_message(on_message, None, None, _button_msg("pushed"))
+    assert broker.snapshot() == []
 
 
 class TestRouting:
