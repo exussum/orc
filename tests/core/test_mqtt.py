@@ -5,8 +5,8 @@ from uuid import uuid4
 
 import paho.mqtt.client as paho
 import pytest
+from harness import AC, Chromecast, Light
 
-import orc
 from orc import model as m
 from orc.collections import LockedDict
 from orc.dal import broker
@@ -210,15 +210,15 @@ class TestRouting:
 
     def test_cmd_routes_by_dev_type(self, mqtt_client):
         mqtt.register(_Adapter())
-        mqtt.command(orc.AC.unit, "cool")
+        mqtt.command(AC.BEDROOM, "cool")
         assert mqtt_client.published == [("clip/command/clip-1", '{"set": "cool"}', False)]
         with pytest.raises(LookupError):
-            mqtt.command(orc.Chromecast.x, 10)
+            mqtt.command(Chromecast.KITCHEN, 10)
 
     def test_cmd_raises_if_broker_away(self, mqtt_client):
         mqtt_client.publish = lambda *a, **k: SimpleNamespace(rc=paho.MQTT_ERR_NO_CONN)
         with pytest.raises(ConnectionError, match="not currently connected"):
-            mqtt.command(orc.Light.a, m.ON)
+            mqtt.command(Light.KITCHEN, m.ON)
 
 
 class TestPublishLight:
@@ -229,44 +229,44 @@ class TestPublishLight:
     @pytest.mark.parametrize(
         "device, value, command, payload",
         [
-            ("a", m.ON, "on", None),
-            ("a", m.OFF, "off", None),
-            ("a", 42, "setLevel", "42"),
-            ("b", 0, "off", None),
+            ("KITCHEN", m.ON, "on", None),
+            ("KITCHEN", m.OFF, "off", None),
+            ("KITCHEN", 42, "setLevel", "42"),
+            ("DEN", 0, "off", None),
         ],
         ids=["on", "off", "brightness", "brightness_zero_without_capability"],
     )
     def test_publishes_cmd(self, device, value, command, payload):
-        device = orc.Light[device]
+        device = Light[device]
         mqtt.command(device, value)
         assert self.published == [(f"hubitat/{HUB}/devices/{device.value}/commands/{command}", payload, False)]
 
     def test_brightness_without_cap_raises(self):
         with pytest.raises(ValueError):
-            mqtt.command(orc.Light.b, 42)
+            mqtt.command(Light.DEN, 42)
         assert self.published == []
 
     def test_unstarted_client_raises(self, monkeypatch):
         monkeypatch.setattr(mqtt, "_client", None)
         with pytest.raises(RuntimeError):
-            mqtt.command(orc.Light.a, m.ON)
+            mqtt.command(Light.KITCHEN, m.ON)
 
     def test_held_bulb_state_publishes_nothing(self):
         _seen(1, switch="on", level="20")
-        mqtt.command(orc.Light.a, 20)
+        mqtt.command(Light.KITCHEN, 20)
         assert self.published == []
 
     def test_hue_publishes_set_color_alone(self):
-        mqtt.command(orc.Light.d, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
+        mqtt.command(Light.STUDY, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
         ((topic, payload, retain),) = self.published
         assert (topic, json.loads(payload), retain) == (f"hubitat/{HUB}/devices/4/commands/setColor", {"hue": 8, "saturation": 87}, False)
 
     def test_ct_publishes_kelvin_alone(self):
-        mqtt.command(orc.Light.d, m.LightState(switch=m.ON, color_temperature=2700, color_mode=m.ColorMode.CT))
+        mqtt.command(Light.STUDY, m.LightState(switch=m.ON, color_temperature=2700, color_mode=m.ColorMode.CT))
         assert self.published == [(f"hubitat/{HUB}/devices/4/commands/setColorTemperature", "2700", False)]
 
     def test_ct_with_level_publishes_both(self):
-        mqtt.command(orc.Light.d, m.LightState(switch=m.ON, level=100, color_temperature=3000, color_mode=m.ColorMode.CT))
+        mqtt.command(Light.STUDY, m.LightState(switch=m.ON, level=100, color_temperature=3000, color_mode=m.ColorMode.CT))
         assert self.published == [
             (f"hubitat/{HUB}/devices/4/commands/setColorTemperature", "3000", False),
             (f"hubitat/{HUB}/devices/4/commands/setLevel", "100", False),
@@ -274,7 +274,7 @@ class TestPublishLight:
 
     def test_color_without_cap_raises(self):
         with pytest.raises(ValueError, match="does not support colour"):
-            mqtt.command(orc.Light.a, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
+            mqtt.command(Light.KITCHEN, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
         assert self.published == []
 
 
@@ -285,12 +285,12 @@ class TestStatusSource:
 
     def test_commanded_switch_orc(self):
         _seen(1, switch="off", level="20")
-        mqtt.command(orc.Light.a, m.ON)
+        mqtt.command(Light.KITCHEN, m.ON)
         assert self.sources(switch="on", level="20")["switch"] is m.Source.ORC
 
     def test_unmoved_attrs_from_device(self):
         _seen(1, switch="off", level="20", battery="90")
-        mqtt.command(orc.Light.a, m.ON)
+        mqtt.command(Light.KITCHEN, m.ON)
         sources = self.sources(switch="on", level="20", battery="90")
         assert sources["level"] is sources["battery"] is hubitat.HubitatSource.HUBITAT
 
@@ -307,13 +307,13 @@ class TestExternalChanges:
         broker.add_status_listener(lambda s: s.source is m.Source.EXTERNAL and self.external_statuses.append((s.attribute, s.old, s.new)))
 
     def test_commanded_change_not_external(self):
-        mqtt.command(orc.Light.a, 42)
+        mqtt.command(Light.KITCHEN, 42)
         _seen(1, switch="off", level="20")
         _receive([_doc(id=1, attributes={"switch": "on", "level": "42"})])
         assert self.external_statuses == []
 
     def test_unasked_value_external(self):
-        mqtt.command(orc.Light.a, 42)
+        mqtt.command(Light.KITCHEN, 42)
         _seen(1, switch="on", level="20")
         _receive([_doc(id=1, attributes={"switch": "on", "level": "80"})])
         assert self.external_statuses == [("level", "20", "80")]
@@ -324,7 +324,7 @@ class TestExternalChanges:
         assert self.external_statuses == []
 
     def test_matching_doc_consumes_cmd(self):
-        mqtt.command(orc.Light.a, m.ON)
+        mqtt.command(Light.KITCHEN, m.ON)
         _seen(1, switch="off")
         _receive([_doc(id=1, attributes={"switch": "on"})])
         _receive([_doc(id=1, attributes={"switch": "off"})])
@@ -352,7 +352,7 @@ class TestExternalChanges:
 
     def test_hue_one_off_external(self):
         _seen(4, switch="on", level="100", hue="8", saturation="57", colorMode="RGB", colorTemperature="2202")
-        mqtt.command(orc.Light.d, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
+        mqtt.command(Light.STUDY, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
         _receive(
             [
                 _doc(
@@ -372,7 +372,7 @@ class TestExternalChanges:
 
     def test_rounded_ct_confirms_cmd(self):
         _seen(4, switch="on", level="100", hue="8", saturation="57", colorMode="RGB", colorTemperature="2202")
-        mqtt.command(orc.Light.d, m.LightState(switch=m.ON, color_temperature=3000, color_mode=m.ColorMode.CT))
+        mqtt.command(Light.STUDY, m.LightState(switch=m.ON, color_temperature=3000, color_mode=m.ColorMode.CT))
         _receive(
             [
                 _doc(

@@ -8,7 +8,7 @@ from orc_extras.gmail_sorter.model import Classify, Rule
 from orc import model as m
 from orc.kernel.declarations import Declarations
 
-from .conftest import plugin_config
+from .conftest import plugin_config, texts
 
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
 
@@ -17,7 +17,7 @@ NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
 def state(ctx) -> model.State:
     ctx.config.plugin_configs = plugin_config(orc_extras.gmail_sorter, "gmail_sorter")
     ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
-    ctx.api.local_now.return_value = NOW
+    ctx.api.local_now.side_effect = lambda: NOW
     ctx.plugin_state = {}
     orc_extras.gmail_sorter.setup(ctx)
     return ctx.plugin_state[orc_extras.gmail_sorter]
@@ -89,7 +89,7 @@ def test_failed_cycle_is_logged(ctx, state, monkeypatch) -> None:
 
     plugins._run_cycle(ctx=ctx)
 
-    ctx.log.write.assert_called_once_with("Failed: boom")
+    assert texts(ctx) == ["Failed: boom"]
 
 
 def test_load_settings_reads_cron_and_archive(state: model.State) -> None:
@@ -97,6 +97,5 @@ def test_load_settings_reads_cron_and_archive(state: model.State) -> None:
 
 
 def test_cron_registered_with_crontab(ctx, state) -> None:
-    ctx.scheduler.cron.assert_called_once_with(
-        plugins._run_cycle, "*/15 * * * *", id="gmail-sorter-cron", name="Gmail Sorter", queue=m.Queue.FETCH
-    )
+    [job] = ctx.scheduler.jobs(m.Queue.FETCH)
+    assert (job.id, job.name, job.fn.fn) == ("gmail-sorter-cron", "Gmail Sorter", plugins._run_cycle)

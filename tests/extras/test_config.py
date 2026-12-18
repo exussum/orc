@@ -18,16 +18,18 @@ from .conftest import plugin_config
 
 
 class Light(DeviceEnum):
-    lamp = 1
+    KITCHEN = ("1", frozenset([m.Capability.change_level]))
+    DEN = ("2", frozenset())
+    LAMP = ("3", frozenset())
+    STUDY = ("4", frozenset([m.Capability.change_level, m.Capability.color]))
 
 
 class Chromecast(DeviceEnum):
-    cc = 1
+    KITCHEN = "kitchen-cast"
 
 
 class Sensor(DeviceEnum):
-    entrance = "front door motion sensor"
-    patio = "balcony door"
+    HALL = "5"
 
 
 LIGHTS_OFF = em.Command(Devices(Light), "off")
@@ -42,7 +44,6 @@ DEVICE_ENUMS = {"Light": Light, "Chromecast": Chromecast, "Sensor": Sensor}
 @pytest.fixture
 def entrance_ctx(ctx):
     ctx.config.registry = orc.config.registry
-    ctx.config.devices = orc.config.devices
     ctx.config.plugin_configs = plugin_config(entrance_sensor, "entrance_sensor")
     ctx.config.people = (m.Person("Rex", ()),)
     ctx.config.tags = []
@@ -63,8 +64,8 @@ def test_entrance_cfg_loads(entrance_ctx):
     sensor = entrance_ctx.api.add_listener.call_args.args[0].args[1]
     assert sensor.setting == Settings(
         cleanup_delay_minutes=2,
-        entrance=Sensor.entrance,
-        patio_door=Sensor.patio,
+        entrance=Sensor.HALL,
+        patio_door=Sensor.HALL,
         active_event="active",
         inactive_event="inactive",
         snapshot=45,

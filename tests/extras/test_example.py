@@ -16,6 +16,7 @@ def test_example_declares_cfg_keys():
 
 def test_example_cfg_loads(ctx):
     ctx.plugin_state = {}
+    ctx.config.secrets.other = {"FOO_KEY": "placeholder", "BAR_KEY": "placeholder"}
     ctx.config.plugin_configs = plugin_config(example, "example")
     example.setup(ctx)
     rt = ctx.plugin_state[example]

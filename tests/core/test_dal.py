@@ -13,13 +13,13 @@ import time_machine
 from command_cfg import ConfigError
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from harness import USB, Chromecast
 from orc_engine import model as em
 from orc_queue import Job, utcnow
 from pychromecast.error import RequestTimeout
 from pykeepass import create_database
 from pywebpush import WebPushException
 
-import orc
 from orc import config, security
 from orc import model as m
 from orc.dal import net, push, sqlite
@@ -27,7 +27,6 @@ from orc.dal.chromecast.pychromecast import _strip_googlevideo_params
 from orc.dal.findhub import nova
 from orc.dal.holiday import polygon
 from orc.dal.push import webpush
-from orc.dal.scheduler import Scheduler
 from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
 from orc.log import ActiveTrigger, new_run_as
@@ -52,7 +51,7 @@ def test_unresolvable_cast_host_reads_silent():
     from orc.dal.chromecast import pychromecast
 
     with patch.object(socket, "gethostbyname", side_effect=socket.gaierror("no such host")):
-        assert pychromecast.fetch_state(orc.Chromecast.x) == m.SoundState(what=orc.Chromecast.x, content=None, volume=0)
+        assert pychromecast.fetch_state(Chromecast.KITCHEN) == m.SoundState(what=Chromecast.KITCHEN, content=None, volume=0)
 
 
 @pytest.mark.parametrize(
@@ -62,14 +61,14 @@ def test_unresolvable_cast_host_reads_silent():
 )
 def test_cast_volume_rounds_level(level, volume):
     with _fake_cast(level=level):
-        assert _cast_dal().fetch_state(orc.Chromecast.x).volume == volume
+        assert _cast_dal().fetch_state(Chromecast.KITCHEN).volume == volume
 
 
 @pytest.mark.parametrize("running, queries", [(False, 0), (True, 1)], ids=["idle", "media_app_running"])
 def test_cast_read_skips_idle_media_query(running, queries):
     # update_status on a cast with no media app running launches one, and the launch chimes
     with _fake_cast(media_app_running=running) as mc:
-        _cast_dal().fetch_state(orc.Chromecast.x)
+        _cast_dal().fetch_state(Chromecast.KITCHEN)
     assert mc.update_status.call_count == queries
 
 
@@ -77,7 +76,7 @@ def test_cast_play_reconnects_after_quit():
     stale = _make_cast(app_id="CC1AD845")
     fresh = _make_cast()
     with _fake_cast(casts=[stale, fresh]):
-        _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3", "song"), "song")
+        _cast_dal().play(Chromecast.KITCHEN, m.Stream("https://example.com/a.mp3", "song"), "song")
     stale.quit_app.assert_called_once()
     stale.media_controller.play_media.assert_not_called()
     fresh.media_controller.play_media.assert_called_once()
@@ -86,21 +85,21 @@ def test_cast_play_reconnects_after_quit():
 def test_cast_play_idle_skips_quit():
     cast = _make_cast(app_id=None)
     with _fake_cast(casts=[cast]):
-        _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3", "song"), "song")
+        _cast_dal().play(Chromecast.KITCHEN, m.Stream("https://example.com/a.mp3", "song"), "song")
     cast.quit_app.assert_not_called()
 
 
 def test_cast_play_load_error_raises():
     with _fake_cast(casts=[_make_cast(player_state="IDLE", idle_reason="ERROR")]):
         with pytest.raises(RuntimeError, match="failed to load 'song'"):
-            _cast_dal().play(orc.Chromecast.x, m.Stream("https://example.com/a.mp3", "song"), "song")
+            _cast_dal().play(Chromecast.KITCHEN, m.Stream("https://example.com/a.mp3", "song"), "song")
 
 
 def test_cast_speak_retries_once():
     cast = _make_cast()
     _load_outcomes(cast.media_controller, ("IDLE", "ERROR"), ("PLAYING", None))
     with _fake_cast(casts=[cast]):
-        _cast_dal().speak(orc.Chromecast.x, "hello")
+        _cast_dal().speak(Chromecast.KITCHEN, "hello")
     assert cast.media_controller.play_media.call_count == 2
 
 
@@ -109,7 +108,7 @@ def test_cast_speak_fails_after_two_tries():
     _load_outcomes(cast.media_controller, ("IDLE", "ERROR"), ("IDLE", "ERROR"))
     with _fake_cast(casts=[cast]):
         with pytest.raises(RuntimeError, match="failed to load announcement"):
-            _cast_dal().speak(orc.Chromecast.x, "hello")
+            _cast_dal().speak(Chromecast.KITCHEN, "hello")
     assert cast.media_controller.play_media.call_count == 2
 
 
@@ -121,7 +120,7 @@ def test_cast_speak_fails_after_two_tries():
 def test_cast_pause_acts_only_when_playing(state, calls):
     cast = _make_cast(media_app_running=True, player_state=state)
     with _fake_cast(casts=[cast]):
-        _cast_dal().pause(orc.Chromecast.x)
+        _cast_dal().pause(Chromecast.KITCHEN)
     assert cast.media_controller.pause.call_count == calls
 
 
@@ -133,14 +132,14 @@ def test_cast_pause_acts_only_when_playing(state, calls):
 def test_cast_resume_acts_only_when_paused(state, calls):
     cast = _make_cast(media_app_running=True, player_state=state)
     with _fake_cast(casts=[cast]):
-        _cast_dal().resume(orc.Chromecast.x)
+        _cast_dal().resume(Chromecast.KITCHEN)
     assert cast.media_controller.play.call_count == calls
 
 
 def test_cast_pause_idle_never_queries():
     cast = _make_cast(media_app_running=False)
     with _fake_cast(casts=[cast]):
-        _cast_dal().pause(orc.Chromecast.x)
+        _cast_dal().pause(Chromecast.KITCHEN)
     mc = cast.media_controller
     mc.update_status.assert_not_called()
     mc.pause.assert_not_called()
@@ -150,7 +149,7 @@ def test_cast_read_timeout_reads_silent():
     cast = _make_cast()
     cast.wait = Mock(side_effect=RequestTimeout("connect", 1))
     with _fake_cast(casts=[cast]):
-        assert _cast_dal().fetch_state(orc.Chromecast.x) == m.SoundState(what=orc.Chromecast.x, content=None, volume=0)
+        assert _cast_dal().fetch_state(Chromecast.KITCHEN) == m.SoundState(what=Chromecast.KITCHEN, content=None, volume=0)
 
 
 def _cast_dal():
@@ -369,8 +368,8 @@ def _job(id, run_at, *, disable=False):
 
 
 @pytest.fixture
-def scheduler(tmp_path):
-    return Scheduler(str(tmp_path / "jobs.sqlite"), UTC)
+def scheduler(ctx):
+    return ctx.scheduler
 
 
 def test_once_same_id_replaces_job(scheduler):
@@ -382,29 +381,25 @@ def test_once_same_id_replaces_job(scheduler):
     assert job.run_at == later
 
 
-def _queue(scheduler, *jobs):
-    with scheduler._lock:
-        for job in jobs:
-            scheduler.queues()[m.Queue.IOT].add(job)
-
-
-def test_sync_adds_missing_keeps_paused(scheduler):
+def test_sync_adds_missing_keeps_paused(scheduler, scheduler_coordinator):
     later = utcnow() + timedelta(hours=1)
-    _queue(scheduler, _job("a", later, disable=True))
+    scheduler.sync([_job("a", later)], m.Queue.IOT)
+    scheduler.pause_job("a", True, m.Queue.IOT)
     scheduler.sync([_job("a", later), _job("b", later)], m.Queue.IOT)
     assert {job.id: job.disable for job in scheduler.jobs(m.Queue.IOT)} == {"a": True, "b": False}
 
 
 def test_sync_removes_unwanted_keeps_past_due(scheduler):
     now = utcnow()
-    _queue(scheduler, _job("past", now - timedelta(minutes=1)), _job("gone", now + timedelta(hours=1)))
+    scheduler.sync([_job("past", now - timedelta(minutes=1)), _job("gone", now + timedelta(hours=1))], m.Queue.IOT)
     scheduler.sync([], m.Queue.IOT)
     assert [job.id for job in scheduler.jobs(m.Queue.IOT)] == ["past"]
 
 
-def test_sync_updates_payload_keeps_pause(scheduler):
+def test_sync_updates_payload_keeps_pause(scheduler, scheduler_coordinator):
     later = utcnow() + timedelta(hours=1)
-    _queue(scheduler, Job(later, None, _noop, "old", id="a", name="a", disable=True))
+    scheduler.sync([Job(later, None, _noop, "old", id="a", name="a")], m.Queue.IOT)
+    scheduler.pause_job("a", True, m.Queue.IOT)
     scheduler.sync([Job(later, None, _noop, "new", id="a", name="a")], m.Queue.IOT)
     [job] = scheduler.jobs(m.Queue.IOT)
     assert (job.payload, job.disable) == ("new", True)
@@ -413,7 +408,7 @@ def test_sync_updates_payload_keeps_pause(scheduler):
 def test_sync_skips_identical_job(scheduler):
     later = utcnow() + timedelta(hours=1)
     rule = em.Rule((), name="r", tags=frozenset({"t"}))
-    _queue(scheduler, Job(later, None, _noop, m.IotJob(rule, "r"), id="a", name="a"))
+    scheduler.sync([Job(later, None, _noop, m.IotJob(rule, "r"), id="a", name="a")], m.Queue.IOT)
     events = []
     oq.on(scheduler.events, oq.Event.MODIFIED, lambda **kw: events.append(kw))
     scheduler.sync([Job(later, None, _noop, m.IotJob(rule, "r"), id="a", name="a")], m.Queue.IOT)
@@ -427,7 +422,7 @@ class _Counted(Job):
 
 def test_sync_keeps_unset_fields(scheduler):
     later = utcnow() + timedelta(hours=1)
-    _queue(scheduler, _Counted(later, None, _noop, "old", id="a", name="a", runs=3))
+    scheduler.sync([_Counted(later, None, _noop, "old", id="a", name="a", runs=3)], m.Queue.IOT)
     scheduler.sync([Job(later, None, _noop, "new", id="a", name="a")], m.Queue.IOT)
     [job] = scheduler.jobs(m.Queue.IOT)
     assert (job.payload, job.runs) == ("new", 3)
@@ -681,10 +676,10 @@ def test_stale_card_cache_clears_on_open_failure():
             patch.object(audio.system_volume, "card_index_for_serial", side_effect=[1, 2]) as lookup,
             patch.object(audio.pyaudio, "PyAudio", return_value=pa),
         ):
-            assert audio._find_output_device(orc.USB.speaker.value)[0] == 1
+            assert audio._find_output_device(USB.DESK.value)[0] == 1
             with pytest.raises(OSError):
-                audio._play_stream(orc.USB.speaker, [b""], 1, 48000)
-            assert audio._find_output_device(orc.USB.speaker.value)[0] == 2
+                audio._play_stream(USB.DESK, [b""], 1, 48000)
+            assert audio._find_output_device(USB.DESK.value)[0] == 2
         assert lookup.call_count == 2
     finally:
         audio._find_output_device.cache_clear()
