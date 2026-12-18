@@ -43,4 +43,3 @@
 ## In tests
 - Autouse `reset_process_state` clears trigger and `ActiveThread` around every test.
 - Scenario `House` (`tests/scenarios/conftest.py`) feeds `broker.receive`, so the app builds triggers; `_run` sets a queued job's trigger first. `house.log_rows()`/`house.activity()` read `group_log(log.lines())`: the grouped view (header = oldest line).
-- Stored queue jobs that no longer load are deleted at startup (owner accepts), so payload or function moves need no migration.

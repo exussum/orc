@@ -1,6 +1,6 @@
 # Owner's rules and design principles
 
-From the owner's earlier project brief (`projects/orc/CLAUDE.md` in the sibling deploy repo, 2026-11-07), kept where the code still agrees (checked 2026-12-04). Decisions, not facts the code shows: don't move code toward a different principle without asking. Read before a design change, a review, or touching boot, persistence, presence, alerts or plugins.
+Decisions, not facts the code shows: don't move code toward a different principle without asking. Read before a design change, a review, or touching boot, persistence, presence, alerts or plugins. Rules only: file locations go in `map.md`, how the code behaves in its topic note.
 
 ## Working rules
 
@@ -23,8 +23,8 @@ From the owner's earlier project brief (`projects/orc/CLAUDE.md` in the sibling 
 - Every trigger is built at its call site, never a shared constant: the log joins a trigger's lines into its open thread by trigger identity (`model/triggers.md`).
 - command-cfg factories return NamedTuples or models, never dicts.
 - Timezones: every datetime aware in `config.settings.tz`; "now" is `api.local_now()`; every scheduler trigger gets the tz; external times converted at the boundary (iCal `.astimezone(tz)`, open-meteo's `timezone` parameter). A naive datetime is a bug.
-- Python 3.14 syntax in use; run with `uv run python`, never the system interpreter. CPython upgrades are opportunistic.
-- Never touch `sys.path` or set pytest's `pythonpath`. Importable code is an installed workspace package; tests import shared modules as `tests.<module>` (`tests.md`).
+- Newest Python syntax (`requires-python`); CPython upgrades are opportunistic.
+- Never touch `sys.path` or set pytest's `pythonpath`. Importable code is an installed workspace package.
 
 ## Runtime
 
@@ -38,7 +38,7 @@ From the owner's earlier project brief (`projects/orc/CLAUDE.md` in the sibling 
 ## Persistence
 
 - `jobs_db` runs WAL on the Pi's SD card, so every write counts: no per-event rows; throttle what must persist (durations written in batches). Not backed up.
-- Ask, with reason and alternatives, before a schema change breaking existing rows in `orc_lg_tv` (webOS pairing keys: re-pairing the TV) or `orc_theme_override`. `orc_travel_places` is a cache but refilling costs API calls. `orc_durations`, `orc_push_subscriptions` (refills when a device opens the System page) and the queue stores are expendable; stored queue jobs that no longer load are dropped at startup, so job payloads change freely.
+- Ask, with reason and alternatives, before a schema change breaking existing rows in `orc_lg_tv` (webOS pairing keys: re-pairing the TV) or `orc_theme_override`. `orc_travel_places` is a cache but refilling costs API calls. `orc_durations`, `orc_push_subscriptions` and the queue stores are expendable; job payloads change freely.
 
 ## Product boundaries
 
@@ -54,7 +54,7 @@ From the owner's earlier project brief (`projects/orc/CLAUDE.md` in the sibling 
 ## Releases and dependencies
 
 - Rollback is revert and redeploy: the registry keeps only the latest build. Deploys are batched, on demand; interdependent orc and deploy-config changes deploy together.
-- Dependencies exact-pinned, bumped by dependabot; bump freely when useful. `orc`, `orc_data`, `orc_extras` stay at 0.0.1, so installs use `--reinstall-package`, never a version bump.
+- Dependencies exact-pinned, bumped by dependabot; bump freely when useful. `orc`, `orc_data`, `orc_extras` never get a version bump, so installs use `--reinstall-package`.
 - GPLv3: new dependencies and vendored assets must be license-compatible.
 
 ## Docs and UI

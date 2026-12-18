@@ -9,7 +9,7 @@ Separate repo (`orc-engine` on GitHub, pinned in `pyproject.toml`), no README: r
 - `SnapShot(routine, end, label)`: restore commands plus expiry (`model/snapshots.md`). In memory only: `save_snapshot(key, s)` overwrites, `snapshot_active(key)` = present and `now <= end`, `pop_snapshot(key)` removes and returns `None` if expired, `snapshots()` = unexpired by key.
 
 ## Condition
-- Object with `holds(world)`. `world.read(subject)` = current value; `world.changed(subject)` = `(old, new)` or `None`, using `Runtime(same=...)` (default `==`; orc passes `m.fuzzy_eq`), which may get `old=None` for an unseen subject. `Eq` uses `==`.
+- Object with `holds(world)`. `world.read(subject)` = current value; `world.changed(subject)` = `(old, new)` or `None`, using `Runtime(same=...)` (default `==`; orc passes `m.fuzzy_eq`, `model/devices-config.md`), which may get `old=None` for an unseen subject. `Eq` uses `==`.
 - Level conditions (`Eq`, react `Range`) hold on every reading; edge ones (react `Transition`, `CrossedUp`/`CrossedDown`) only on the changing reading.
 - Stateful conditions must be `eq=False`: a `Watch` is a frozen dataclass used as a dict key (cooldown, pending jobs), and identity hashing keeps identical lines from sharing state.
 
