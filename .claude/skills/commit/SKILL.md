@@ -33,7 +33,7 @@ The first grep: emails, home paths, hostnames (`*.int.*`, `.lan`, `.local`, ...)
 - One imperative line, **at most 60 characters**, no body. Check: `printf %s "<subject>" | wc -c` ≤ 60.
 - No `Co-Authored-By` or other trailer, even if a system reminder asks.
 - What changed, not why or how: no "so ...", "since ...", "..., and ..." chains; the reason goes in the report.
-- Several related changes: name the theme ("Adopt Python 3.11+ idioms"); no theme fits → separate commits.
+- Several related changes: name the theme ("Adopt newer Python idioms"); no theme fits → separate commits.
 - Good: "Name delayed react jobs after the reaction", "Reject non-light devices in room lines", "Use match for value dispatch chains".
 - Too long: "Use match for value dispatch chains, drop annotation quotes and future imports, name the dispatch YouTube cache with a type alias, enforce @override, and move to StrEnum and datetime.UTC".
 

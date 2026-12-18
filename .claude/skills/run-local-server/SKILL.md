@@ -48,7 +48,5 @@ curl -s -o /dev/null -w "%{http_code}\n" localhost:8000/system/    # expect 200
 `pkill -f "bin/orc-dev"`.
 
 ## Notes
-- System page job ids: `iot-<routine_id>-<YYYY-MM-DDTHH:MM>`; queues `adhoc`, `fetch`, `iot`, `presence`, plus plugin queues like `calendar` (`codebase`, `map.md`).
 - Pause/enable and run-now are plain GETs: `/api/schedule/<queue>/<id>/pause?paused=1|0`, `/api/schedule/<queue>/<id>/run`. Restore anything toggled.
 - Snapshot on the system page or log with stubs: start through a launcher, `seed-snapshot.md`.
-- Committing: `commit` skill.
