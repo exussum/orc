@@ -25,7 +25,7 @@ Each hook fires only for matching files (no `.py` → no mypy, pytest; node-chec
 - Nothing changed / whole tree: `pre-commit run <hook> --all-files` per fast hook.
 - One hook: `pre-commit run <id> --files ...`.
 - `ruff format` rewrites; "Failed — files were modified by this hook" means fixed: rerun, report changed files.
-- `pytest` runs every suite under `tests/` in one `pytest -n 8`; `js-tests` runs `tests/js` with `node --test` (installs `tests/js/node_modules` first time) when `src/orc/static/` or `tests/js/` changed. `live` needs `--live CONFIG_DIR` (`live-house-devices/live-tests.md`). One failing test's full output: `uv run --extra test pytest -q <path>::<test>`.
+- `pytest` runs core, extras and scenarios (`testpaths`) in one `pytest -n 8`; `js-tests` runs `tests/js` with `node --test` (installs `tests/js/node_modules` first time) when `src/orc/static/` or `tests/js/` changed. `live` needs `--live CONFIG_DIR` (`live-house-devices/live-tests.md`). One failing test's full output: `uv run --extra test pytest -q <path>::<test>`.
 
 ## Tips
 - `KeyError` on a dict a fixture never filled: a hand-built plugin state fixture likely needs a new field (`codebase/tests.md`).
