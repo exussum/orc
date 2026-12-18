@@ -1,5 +1,5 @@
-react 'Lamp on at arrival' Sensor.ENTRANCE_SENSOR turns active set Light.BEDROOM_LAMP on
-react 'Lamp off after desk' Light.LIVING_ROOM turns on set off --delay=600
-react 'Living room on at arrival' Sensor.ENTRANCE_SENSOR turns active set Light.LIVING_ROOM on
-react 'AC cool on arrival' Sensor.ENTRANCE_SENSOR turns active set AC.LIVING_ROOM_AC ac:cool:low:75
-react 'AC off on clear' Sensor.ENTRANCE_SENSOR turns inactive set AC.LIVING_ROOM_AC off
+react 'Lamp on at arrival' Sensor.HALL turns active set Light.LAMP on
+react 'Lamp off after desk' Light.DEN turns on set off --delay=600
+react 'Living room on at arrival' Sensor.HALL turns active set Light.DEN on
+react 'AC cool on arrival' Sensor.HALL turns active set AC.BEDROOM ac:cool:low:75
+react 'AC off on clear' Sensor.HALL turns inactive set AC.BEDROOM off

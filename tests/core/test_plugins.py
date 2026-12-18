@@ -1,7 +1,6 @@
 from unittest.mock import patch
 
 import pytest
-from harness import Light
 
 from orc import api, config
 from orc import model as m
@@ -9,12 +8,8 @@ from orc.dal import broker
 from orc.dal.mqtt import hubitat
 from orc.log import ActiveTrigger
 from orc.plugins import battery, buttons
-
-
-@pytest.fixture
-def log_call(ctx):
-    with patch.object(ctx.log, "write") as write:
-        yield write
+from tests.harness import Light
+from tests.helpers import queued, texts
 
 
 @pytest.fixture
@@ -56,12 +51,12 @@ class TestButtons:
         now.assert_not_called()
         action_run.assert_not_called()
 
-    def test_unknown_action_logs(self, ctx, action_run, log_call):
+    def test_unknown_action_logs(self, ctx, action_run):
         action_run.return_value = False
         with patch.object(api, "alert"):
             buttons._run_button(("No Such Routine", m.Button("1", log_source=m.LogSource.EXTERNAL)), ctx=ctx)
-        log_call.assert_called_once()
-        assert "No Such Routine" in log_call.call_args[0][0]
+        [line] = ctx.log.lines()
+        assert "No Such Routine" in line.text
 
 
 class TestBattery:
@@ -69,27 +64,28 @@ class TestBattery:
         "old, new, expected",
         [("20", "5", True), ("5", "5", False), ("5", "80", False), (None, "5", True)],
     )
-    def test_notifies_on_entering_critical(self, ctx, log_call, old, new, expected):
+    def test_notifies_on_entering_critical(self, ctx, old, new, expected):
         on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
         device = m.Device("16", "front door", "hubitat")
         with patch.object(ctx.scheduler, "now") as now:
             on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
-        log_call.assert_not_called()  # queued, not written inline
+        assert texts(ctx) == []  # queued, not written inline
         if expected:
             func, payload = now.call_args[0]
             func(payload, ctx=ctx)
-            log_call.assert_called_once_with(
-                "Low battery on `front door` (CRITICAL)",
-                notification=m.Notification(("battery", "front door"), "/device/"),
-            )
+            [line] = ctx.log.lines()
+            assert line.text == "Low battery on `front door` (CRITICAL)"
+            assert line.notified
+            [push] = queued(ctx, api._push_job)
+            assert push.payload[2] == m.Notification(("battery", "front door"), "/device/")
         else:
             now.assert_not_called()
 
-    def test_ignores_other_attrs(self, ctx, log_call):
+    def test_ignores_other_attrs(self, ctx):
         on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
         device = m.Device("16", "front door", "hubitat")
         on_event(m.Status(device, "motion", "inactive", "active", hubitat.HubitatSource.HUBITAT))
-        log_call.assert_not_called()
+        assert texts(ctx) == []
 
 
 TRIGGER = m.Broker("16", origin="hubitat", log_source=m.LogSource.EXTERNAL)

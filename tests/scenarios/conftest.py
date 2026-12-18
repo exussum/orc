@@ -32,12 +32,12 @@ from orc.security import FMDN_SERVICE_UUID
 HERE = Path(__file__).parent
 # Device targets from config.ccfg mapped to fixed ids; a target missing here is a virtual device.
 ZIGBEE = {
-    "bedroom lamp": ("1", frozenset()),
+    "bedroom lamp": ("3", frozenset()),
     "living room desk": ("2", frozenset()),
-    "entrance motion": ("16", frozenset()),
-    "patio door": ("56", frozenset()),
-    "front door": ("3", frozenset()),
-    "scene": ("40", frozenset()),
+    "entrance motion": ("5", frozenset()),
+    "patio door": ("7", frozenset()),
+    "front door": ("8", frozenset()),
+    "scene": ("6", frozenset()),
 }
 
 
@@ -160,7 +160,7 @@ class House:
         self.ble_in_scan: tuple[str, ...] = ()  # tagged people heard while a LAN scan runs
 
     def report(self, device: str, attribute: str, value: Any) -> None:
-        """Deliver a status for the configured device named ``device``, e.g. ``ENTRANCE_SENSOR``."""
+        """Deliver a status for the configured device named ``device``, e.g. ``HALL``."""
         payload = json.dumps({"attribute": attribute, "value": value}).encode()
         device_id = next(m_.value for m_ in _members() if m_.name == device)
         self.network.active = True

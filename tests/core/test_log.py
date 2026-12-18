@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
-from harness import Light
 from orc_engine import model as em
 
 from orc import api
@@ -14,6 +13,7 @@ from orc import model as m
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
 from orc.log import ActiveThread, ActiveTrigger, Log, continue_run
+from tests.harness import Light
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
 MANUAL = m.Trigger("press", log_source=m.LogSource.MANUAL)

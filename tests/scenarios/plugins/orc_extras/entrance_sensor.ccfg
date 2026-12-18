@@ -1,14 +1,14 @@
 setting cleanup_delay_minutes  12
-setting entrance               Sensor.ENTRANCE_SENSOR
-setting patio_door             Sensor.PATIO_DOOR
+setting entrance               Sensor.HALL
+setting patio_door             Sensor.PATIO
 setting active_event           active
 setting inactive_event         inactive
 setting snapshot               50
-setting listener               zach
+setting listener               Ann
 
 message log_present   'Trigger sensor off: skip (people present)'
 message log_door_open 'Trigger sensor off: skip (patio door open)'
-message log_absent    'Trigger sensor off: skip (zach home)'
+message log_absent    'Trigger sensor off: skip (Ann home)'
 message log_shutdown  'Trigger sensor off: applying OFF'
 message log_nobody    'Entrance motion with nobody tracked before or after'
 

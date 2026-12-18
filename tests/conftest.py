@@ -8,29 +8,20 @@ from unittest import mock
 
 import pytest
 
-CORE_CONFIG_DIR = Path(__file__).parent / "core"
-os.environ["ORC_CONFIG_DIR"] = str(CORE_CONFIG_DIR)
+HOUSE_DIR = Path(__file__).parent / "house"
+os.environ["ORC_CONFIG_DIR"] = str(HOUSE_DIR)
 os.environ["ORC_QUIET_STUBS"] = "1"
 
-from orc_queue import api as oq  # noqa: E402
-
 import orc  # noqa: E402
-from orc import decorators  # noqa: E402
+from orc import api, decorators  # noqa: E402
 from orc import model as m  # noqa: E402
-from orc.dal import audio, broker, chromecast, sqlite  # noqa: E402
+from orc.dal import audio, broker, chromecast, net, sqlite  # noqa: E402
 from orc.dal.scheduler import Scheduler  # noqa: E402
 from orc.dal.sqlite import init_db  # noqa: E402
+from orc.kernel.declarations import Declarations  # noqa: E402
 from orc.log import ActiveThread, ActiveTrigger  # noqa: E402
-
-
-def manual_coordinator(scheduler: Scheduler, ctx: m.AppContext) -> None:
-    # pause_job, cancel and run read the coordinator that start() builds; tests never start the scheduler thread
-    scheduler._coordinator = oq.ManualCoordinator(*scheduler.queues().values(), context=ctx)
-
-
-@pytest.fixture
-def attach_coordinator():
-    return manual_coordinator
+from tests.harness import DEVICES  # noqa: E402
+from tests.helpers import manual_coordinator  # noqa: E402
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -77,3 +68,28 @@ def jobs_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[sqlite3.Connection]:
     init_db()
     yield conn
     conn.close()
+
+
+@pytest.fixture(autouse=True)
+def harness_registry(monkeypatch: pytest.MonkeyPatch) -> m.Registry:
+    decl = Declarations()
+    api.declare_core(decl)
+    registry = decl.build(DEVICES)
+    monkeypatch.setattr(orc.config, "registry", registry)
+    return registry
+
+
+@pytest.fixture(autouse=True)
+def reset_presence(monkeypatch: pytest.MonkeyPatch) -> net.Presence:
+    presence = net.Presence()
+    monkeypatch.setattr(net, "presence", presence)
+    monkeypatch.setattr(api, "last_seen", presence.seen)
+    return presence
+
+
+@pytest.fixture(autouse=True)
+def ctx() -> m.AppContext:
+    app = m.AppContext(Scheduler(":memory:", orc.config.settings.tz), api.runtime())
+    manual_coordinator(app.scheduler, app)
+    api.set_ctx(app)
+    return app

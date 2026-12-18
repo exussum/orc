@@ -8,14 +8,14 @@ LATE = datetime(2024, 1, 2, 4, tzinfo=UTC)  # 23:00 America/New_York
 
 def test_arrival_in_daytime_runs_day_window(house):
     house.at(NOON)
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.report("HALL", "motion", "active")
     house.drain_job_queue()
 
     assert house.commands() == [
-        ("BEDROOM_LAMP", "on"),
-        ("LIVING_ROOM", "on"),
-        ("BEDROOM_LAMP", "off"),  # the cleanup finds nobody home and applies the shutdown
-        ("LIVING_ROOM", "off"),
+        ("LAMP", "on"),
+        ("DEN", "on"),
+        ("LAMP", "off"),  # the cleanup finds nobody home and applies the shutdown
+        ("DEN", "off"),
     ]
     assert house.log_rows() == [
         (
@@ -33,12 +33,12 @@ def test_arrival_in_daytime_runs_day_window(house):
 
 def test_arrival_at_night_runs_night_window(house):
     house.at(LATE)
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.report("HALL", "motion", "active")
     house.drain_job_queue()
 
     assert house.commands() == [
-        ("BEDROOM_LAMP", "off"),  # the night window only silences the Chromecast; the cleanup's shutdown turns the lights off
-        ("LIVING_ROOM", "off"),
+        ("LAMP", "off"),  # the night window only silences the Chromecast; the cleanup's shutdown turns the lights off
+        ("DEN", "off"),
     ]
     assert house.log_rows() == [
         (
@@ -56,14 +56,14 @@ def test_arrival_at_night_runs_night_window(house):
 
 def test_motion_clear_runs_inside_routine(house):
     house.at(NOON)
-    house.report("ENTRANCE_SENSOR", "motion", "inactive")
+    house.report("HALL", "motion", "inactive")
     house.drain_job_queue()
 
     assert house.commands() == [
-        ("BEDROOM_LAMP", "off"),  # the inside routine
-        ("LIVING_ROOM", "off"),
-        ("BEDROOM_LAMP", "off"),  # then the cleanup's shutdown
-        ("LIVING_ROOM", "off"),
+        ("LAMP", "off"),  # the inside routine
+        ("DEN", "off"),
+        ("LAMP", "off"),  # then the cleanup's shutdown
+        ("DEN", "off"),
     ]
     assert house.log_rows() == [
         (
@@ -80,18 +80,18 @@ def test_motion_clear_runs_inside_routine(house):
 
 
 def test_visit_with_someone_inside_skips_shutdown(house):
-    house.lan_sees("Alice")
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.lan_sees("Cy")
+    house.report("HALL", "motion", "active")
     house.drain_job_queue()
 
-    assert house.present() == {"Alice"}
+    assert house.present() == {"Cy"}
     assert house.log_rows() == [
         (
             "entrance",
             "Entrance sensor triggered",
             [
                 "Applying `Day` rules",
-                "Presence detected: `Alice`",
+                "Presence detected: `Cy`",
                 "Running `Silence`",
                 "Trigger sensor off: skip (people present)",
             ],
@@ -100,10 +100,10 @@ def test_visit_with_someone_inside_skips_shutdown(house):
 
 
 def test_two_sensor_triggers_make_two_log_rows(house):
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.report("HALL", "motion", "active")
     house.drain_job_queue()
     house.advance(timedelta(minutes=1))
-    house.report("ENTRANCE_SENSOR", "motion", "inactive")
+    house.report("HALL", "motion", "inactive")
     house.drain_job_queue()
 
     assert house.log_rows() == [
@@ -131,19 +131,19 @@ def test_two_sensor_triggers_make_two_log_rows(house):
 
 
 def test_clear_during_visit_nests_under_same_row(house):
-    house.lan_sees("Alice")
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.lan_sees("Cy")
+    house.report("HALL", "motion", "active")
     house.run_next_job()  # the arrival runs and queues the cleanup
     house.advance(timedelta(seconds=60))  # the sensor clears a minute later, before the cleanup runs
-    house.report("ENTRANCE_SENSOR", "motion", "inactive")
+    house.report("HALL", "motion", "inactive")
     house.drain_job_queue()
 
     assert house.commands() == [
-        ("BEDROOM_LAMP", "on"),  # the Day window
-        ("LIVING_ROOM", "on"),
-        ("BEDROOM_LAMP", "off"),  # the inside routine
-        ("LIVING_ROOM", "off"),
-        ("LIVING_ROOM_AC", AcState(power="off")),  # the sensor's clear react
+        ("LAMP", "on"),  # the Day window
+        ("DEN", "on"),
+        ("LAMP", "off"),  # the inside routine
+        ("DEN", "off"),
+        ("BEDROOM", AcState(power="off")),  # the sensor's clear react
     ]
     assert house.log_rows() == [
         (
@@ -153,7 +153,7 @@ def test_clear_during_visit_nests_under_same_row(house):
                 "Applying `Day` rules",
                 "Running `Entrance Off`",
                 "Running `AC off on clear`",
-                "Presence detected: `Alice`",
+                "Presence detected: `Cy`",
                 "Running `Silence`",
                 "Trigger sensor off: skip (people present)",
             ],
@@ -162,21 +162,21 @@ def test_clear_during_visit_nests_under_same_row(house):
 
 
 def test_ble_during_visit_counts_only_at_cleanup(house):
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.report("HALL", "motion", "active")
     house.run_next_job()  # the arrival pauses presence and queues the cleanup
     house.advance(timedelta(seconds=1))
-    house.ble_hears("Rex")  # heard while presence is paused, so the listener drops it
-    house.probe_answers("Rex")  # Rex's tag answers the cleanup's probe
+    house.ble_hears("Bo")  # heard while presence is paused, so the listener drops it
+    house.probe_answers("Bo")  # Bo's tag answers the cleanup's probe
     house.drain_job_queue()
 
-    assert house.commands() == [("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")]
+    assert house.commands() == [("LAMP", "on"), ("DEN", "on")]
     assert house.log_rows() == [
         (
             "entrance",
             "Entrance sensor triggered",
             [
                 "Applying `Day` rules",
-                "Presence detected: `Rex`",
+                "Presence detected: `Bo`",
                 "Running `Silence`",
                 "Trigger sensor off: skip (people present)",
             ],
@@ -185,12 +185,12 @@ def test_ble_during_visit_counts_only_at_cleanup(house):
 
 
 def test_visit_with_patio_door_open_skips_shutdown(house):
-    house.report("PATIO_DOOR", "contact", "open")
+    house.report("PATIO", "contact", "open")
     house.advance(timedelta(seconds=30))
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.report("HALL", "motion", "active")
     house.drain_job_queue()
 
-    assert house.commands() == [("BEDROOM_LAMP", "on"), ("LIVING_ROOM", "on")]
+    assert house.commands() == [("LAMP", "on"), ("DEN", "on")]
     assert house.log_rows() == [
         (
             "entrance",
@@ -204,16 +204,16 @@ def test_visit_with_patio_door_open_skips_shutdown(house):
     ]
 
 
-def test_visit_with_only_zach_home_resumes(house):
-    house.report("ENTRANCE_SENSOR", "motion", "active")
-    house.probe_answers("zach")  # zach's tag answers the cleanup's probe; nothing is heard during the visit
+def test_visit_with_only_ann_home_resumes(house):
+    house.report("HALL", "motion", "active")
+    house.probe_answers("Ann")  # Ann's tag answers the cleanup's probe; nothing is heard during the visit
     house.drain_job_queue()
 
     assert house.commands() == [
-        ("BEDROOM_LAMP", "on"),  # the Day window
-        ("LIVING_ROOM", "on"),
-        ("BEDROOM_LAMP", "on"),  # Resume
-        ("LIVING_ROOM", "on"),
+        ("LAMP", "on"),  # the Day window
+        ("DEN", "on"),
+        ("LAMP", "on"),  # Resume
+        ("DEN", "on"),
     ]
     assert house.log_rows() == [
         (
@@ -221,44 +221,44 @@ def test_visit_with_only_zach_home_resumes(house):
             "Entrance sensor triggered",
             [
                 "Applying `Day` rules",
-                "Presence detected: `zach`",
+                "Presence detected: `Ann`",
                 "Running `Resume`",
-                "Trigger sensor off: skip (zach home)",
+                "Trigger sensor off: skip (Ann home)",
             ],
         ),
     ]
 
 
 def test_sensor_drives_ac_react_lines_in_visit(house):
-    house.report("ENTRANCE_SENSOR", "motion", "inactive")
+    house.report("HALL", "motion", "inactive")
     house.drain_job_queue()
     house.commands()
     house.advance(timedelta(minutes=1))
 
-    house.report("ENTRANCE_SENSOR", "motion", "active")  # the arrival cools the AC
+    house.report("HALL", "motion", "active")  # the arrival cools the AC
     house.run_ready_jobs()
     house.advance(timedelta(seconds=60))
-    house.report("ENTRANCE_SENSOR", "motion", "inactive")  # the clear switches it off
+    house.report("HALL", "motion", "inactive")  # the clear switches it off
     house.run_ready_jobs()
     house.advance(timedelta(seconds=60))
-    house.report("ENTRANCE_SENSOR", "motion", "active")  # the next arrival cools it again
+    house.report("HALL", "motion", "active")  # the next arrival cools it again
     house.run_ready_jobs()
 
     cool = AcState(power="on", mode=AcMode.COOL, fan_mode="low", temperature=75)
     assert house.commands() == [
-        ("BEDROOM_LAMP", "on"),  # the Day window
-        ("LIVING_ROOM", "on"),
-        ("BEDROOM_LAMP", "on"),  # the arrival reacts
-        ("LIVING_ROOM", "on"),
-        ("LIVING_ROOM_AC", cool),
-        ("BEDROOM_LAMP", "off"),  # the inside routine
-        ("LIVING_ROOM", "off"),
-        ("LIVING_ROOM_AC", AcState(power="off")),  # the clear react
-        ("BEDROOM_LAMP", "on"),  # the next arrival's Day window
-        ("LIVING_ROOM", "on"),
-        ("BEDROOM_LAMP", "on"),  # its reacts
-        ("LIVING_ROOM", "on"),
-        ("LIVING_ROOM_AC", cool),
+        ("LAMP", "on"),  # the Day window
+        ("DEN", "on"),
+        ("LAMP", "on"),  # the arrival reacts
+        ("DEN", "on"),
+        ("BEDROOM", cool),
+        ("LAMP", "off"),  # the inside routine
+        ("DEN", "off"),
+        ("BEDROOM", AcState(power="off")),  # the clear react
+        ("LAMP", "on"),  # the next arrival's Day window
+        ("DEN", "on"),
+        ("LAMP", "on"),  # its reacts
+        ("DEN", "on"),
+        ("BEDROOM", cool),
     ]
     assert house.log_rows()[0] == (
         "entrance",
@@ -279,31 +279,31 @@ def test_sensor_drives_ac_react_lines_in_visit(house):
 
 
 def test_rescan_during_visit_gets_own_row(house):
-    house.rescan(lan=("Alice",))
+    house.rescan(lan=("Cy",))
     house.advance(timedelta(minutes=1))
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.report("HALL", "motion", "active")
     house.run_ready_jobs()  # the cleanup stays queued, so the visit is still open
     house.advance(timedelta(seconds=30))
-    house.rescan(lan=("Alice",))
+    house.rescan(lan=("Cy",))
 
-    assert house.log_rows()[0] == ("manual", "Presence rescan", ["Presence lost: `Alice`", "Presence detected: `Alice`"])
+    assert house.log_rows()[0] == ("manual", "Presence rescan", ["Presence lost: `Cy`", "Presence detected: `Cy`"])
 
 
 def test_expire_during_visit_gets_own_row(house):
-    house.rescan(lan=("Alice",))
+    house.rescan(lan=("Cy",))
     house.advance(timedelta(minutes=1))
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.report("HALL", "motion", "active")
     house.run_ready_jobs()
     house.advance(timedelta(seconds=30))
-    house.expire("Alice")
+    house.expire("Cy")
 
-    assert house.log_rows()[0] == ("manual", "Presence expired: `Alice`", ["Presence lost: `Alice`"])
+    assert house.log_rows()[0] == ("manual", "Presence expired: `Cy`", ["Presence lost: `Cy`"])
 
 
 def test_checkin_during_visit_gets_own_row(house):
-    house.report("ENTRANCE_SENSOR", "motion", "active")
+    house.report("HALL", "motion", "active")
     house.run_ready_jobs()
     house.advance(timedelta(seconds=30))
-    house.checkin("Alice")
+    house.checkin("Cy")
 
-    assert house.log_rows()[0] == ("manual", "Presence checked in: `Alice`", ["Presence detected: `Alice`"])
+    assert house.log_rows()[0] == ("manual", "Presence checked in: `Cy`", ["Presence detected: `Cy`"])

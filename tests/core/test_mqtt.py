@@ -5,7 +5,6 @@ from uuid import uuid4
 
 import paho.mqtt.client as paho
 import pytest
-from harness import AC, Chromecast, Light
 
 from orc import model as m
 from orc.collections import LockedDict
@@ -14,6 +13,7 @@ from orc.dal.broker import paho as mqtt
 from orc.dal.mqtt import hubitat, none
 from orc.interfaces.inbound import on_message
 from orc.log import ActiveThread
+from tests.harness import AC, Chromecast, Light
 
 HUB = "05bd449a-6f6d-45a6-b2e6-7ecb91105f7e"
 

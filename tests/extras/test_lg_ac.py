@@ -16,11 +16,12 @@ from orc_extras.lg_ac.dal.capture import Capture
 from orc_extras.lg_ac.dal.mqtt import stub
 from orc_extras.lg_ac.dal.mqtt.thinq import Thinq
 
-from orc.model import OFF, ON, AcMode, AcState, Device, DeviceEnum, DeviceStatus, Source, Status
+from orc.model import OFF, ON, AcMode, AcState, Device, DeviceStatus, Source, Status
+from tests.harness import AC
 
 MODEL = "WIN_056905_WW"
-DEVICE_ID = "clip-123"
-UNIT = SimpleNamespace(value="clip-1", name="LIVING")
+DEVICE_ID = AC.BEDROOM.value
+UNIT = AC.BEDROOM
 FM = api.load_fieldmap(MODEL)
 assert FM is not None
 
@@ -211,8 +212,7 @@ def reset_thinq_stub():
 @pytest.fixture
 def flask_client():
     app = Flask(__name__)
-    ac = DeviceEnum("AC", {"LIVING": (DEVICE_ID, frozenset(), None, "Living AC")}, module="orc")  # type: ignore[call-arg,arg-type]
-    app.orc = _orc(ac.LIVING)  # type: ignore[attr-defined]
+    app.orc = _orc(AC.BEDROOM)  # type: ignore[attr-defined]
     app.register_blueprint(web.lg_ac_bp)
     return app.test_client()
 

@@ -1,4 +1,4 @@
-`Trigger` (`src/orc/model.py`) says what caused a log row and which part writes its lines. Subclasses: `Broker(origin)`, `Query`, `Cron`, `Scheduled`, `Integration`, `Manual`, `Button`, `System`.
+`Trigger` (`src/orc/model.py`) says what caused a log row and which part writes its lines. Used directly for most causes; two subclasses: `Broker(origin)` and `Button` (`api.run_action` checks for it to take the snapshot path).
 
 ## The type
 - `Trigger(name, *, log_source, id=<uuid4>)`, frozen. `name` is the cause (`str(trigger)`; `Broker` prints `origin:name`): device id, routine id, person or a word like `"boot"`. `id` is keyword-only, a fresh `uuid.UUID` per instance; `__post_init__` raises `TypeError` otherwise (not a hex string).
@@ -7,7 +7,7 @@
 - Tests needing equal triggers share `id=` (e.g. `UUID(int=1)`).
 
 ## The active trigger
-`api`, `Log` and plugins read it rather than take one. `ActiveTrigger` (`src/orc/log.py`), per thread: `set(t)` (returns `t`), `get()`, `clear()` (to `DEFAULT`, `System("unset")`), `update(**changes)` = `set(replace(get(), ...))`. Nothing clears it between jobs on its own. The log thread is a separate slot, `ActiveThread`.
+`api`, `Log` and plugins read it rather than take one. `ActiveTrigger` (`src/orc/log.py`), per thread: `set(t)` (returns `t`), `get()`, `clear()` (to `DEFAULT`, `Trigger("unset")`), `update(**changes)` = `set(replace(get(), ...))`. Nothing clears it between jobs on its own. The log thread is a separate slot, `ActiveThread`.
 - `Log.write` reads it for the badge (`log_source`) and `ActiveThread.get()` for the thread.
 - `api.dispatch` reads it once and sets it in each pool worker, so per-device lines land in the caller's thread.
 - `api.notify` titles a push with `log_source.capitalize()`.
@@ -29,15 +29,15 @@
 
 ## Where triggers are built (the edges)
 **Rule:** build a trigger only where something outside orc calls in (paho loop, BLE scanner, Flask, `orc_queue`, process start), then set it active. Elsewhere use the active one and re-source with `ActiveTrigger.update`. Core builds triggers only in `src/orc/interfaces/`, `dal/broker/__init__.py`, `plugins/` and `api`; plugins build their own.
-- **Boot** (`interfaces/runner.py`): `Boot` holds `System("boot")` and one `thread`; `_step` sets both before and after each step body, so boot lines share the thread. Boot presence and tag-key checks are `now` jobs queued after `Cron("presence")`/`Cron("findhub")` are set, so carry the boot thread.
-- **Crons** (`interfaces/inbound.py`, registered by `runner.setup_scheduler`): `rebuild_iot_cron` `Cron("iot")`, `check_presence_cron` `Cron("presence")`, `refresh_tag_keys_cron` `Cron("findhub")`.
-- **Queue events** (`inbound.on_expired`, `on_cancelled`, in `fresh()`): `System("expired")`; `Manual(job.id)` for a cancelled ad hoc.
+- **Boot** (`interfaces/runner.py`): `Boot` holds `Trigger("boot")` and one `thread`; `_step` sets both before and after each step body, so boot lines share the thread. Boot presence and tag-key checks are `now` jobs queued after `Trigger("presence")`/`Trigger("findhub")` are set, so carry the boot thread.
+- **Crons** (`interfaces/inbound.py`, registered by `runner.setup_scheduler`): `rebuild_iot_cron` `Trigger("iot")`, `check_presence_cron` `Trigger("presence")`, `refresh_tag_keys_cron` `Trigger("findhub")`.
+- **Queue events** (`inbound.on_expired`, `on_cancelled`, in `fresh()`): `Trigger("expired")`; `Trigger(job.id)` for a cancelled ad hoc.
 - **MQTT**: paho -> `inbound.on_message(topic, payload)` -> `api.receive_mqtt` -> `broker.receive`: one `Broker(topic, origin="mqtt", log_source=EXTERNAL)` per message; per decoded status, inside `fresh()`, sets `replace(trigger, name=device.id, origin=device.source)` and calls `listener(status)` for each. All listeners for one message share an id.
-- **BLE**: `inbound.on_heard(person, when)` sets `Query("ble")` only when nothing is active (trigger `DEFAULT`, no thread); inside a run it leaves both alone. `dal/net.py`'s listener calls it on its own service thread, so production sightings get `Query("ble")` with no thread, and that thread keeps it.
-- **Web**: requests start threadless (`before_request`); routes set `Manual(...)` (`Query("theme")` for the system page's theme read). Checkin, expire, devices and rescan routes write inside `with ActiveThread.open():`. Plugin `web.py` sets its own (`lg_ac` pairing sets a `Broker`).
-- **Scheduled routines**: `api.rebuild_iot_schedule` queues each theme entry as `carry_as(run_schedule_routine, Scheduled(routine_id))`.
+- **BLE**: `inbound.on_heard(person, when)` sets `Trigger("ble")` only when nothing is active (trigger `DEFAULT`, no thread); inside a run it leaves both alone. `dal/net.py`'s listener calls it on its own service thread, so production sightings get `Trigger("ble")` with no thread, and that thread keeps it.
+- **Web**: requests start threadless (`before_request`); routes set `Trigger(...)` (`Trigger("theme")` for the system page's theme read). Checkin, expire, devices and rescan routes write inside `with ActiveThread.open():`. Plugin `web.py` sets its own (`lg_ac` pairing sets a `Broker`).
+- **Scheduled routines**: `api.rebuild_iot_schedule` queues each theme entry as `carry_as(run_schedule_routine, Trigger(routine_id))`.
 - **Buttons** (`plugins/buttons.py`): `_on_event` queues `_run_button` with `Button(device.id, id=<active id>)`, keeping the message's trigger; an unknown action re-sources to `SYSTEM`.
-- **Plugins**: calendar, travel `Integration(summary)`; gmail_sorter `Integration(login)`; YoLink `dal/yosmart.py` `Broker(name, origin="yolink")` per connect, disconnect, report; react, battery, YoLink `_on_transition` re-source with `update(log_source=...)`; entrance sets the visit thread (`plugins.md`).
+- **Plugins**: calendar, travel `Trigger(summary)`; gmail_sorter `Trigger(login)`; YoLink `dal/yosmart.py` `Broker(name, origin="yolink")` per connect, disconnect, report; react, battery, YoLink `_on_transition` re-source with `update(log_source=...)`; entrance sets the visit thread (`plugins.md`).
 - **Holiday**: `_base_theme` logs a failed holiday check under `update(log_source=SYSTEM)`.
 
 ## In tests

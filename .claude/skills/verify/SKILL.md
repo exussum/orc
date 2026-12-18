@@ -20,10 +20,10 @@ for hook in check-merge-conflict end-of-file-fixer trailing-whitespace ruff-chec
 
 `xargs`, not unquoted `$FILES`: zsh doesn't word-split, so `--files $FILES` passed one bogus name and every hook said "no files to check". The `[ -n ]` guard stops an empty `--files` running pre-commit on every file.
 
-Each hook fires only for matching files (no `.py` → no mypy, pytest; node-check only `.js`; pytest `-n 8`). Commit-only (slower or rewrite locks): `opengrep`, `pip-audit` (lock changed), `pylock`, `uv-lock`. `.pre-commit-config.yaml` is the source of truth. To commit after: `commit` skill.
+Each hook fires only for matching files (no `.py` → no mypy, pytest; node-check only `.js`; pytest `-n 8`). Commit-only (slower, rewrite locks, or can't run here): `opengrep`, `pip-audit` (lock changed), `pylock`, `uv-lock`, `betterleaks`, `betterleaks-config`, `protect-sample-config`. `.pre-commit-config.yaml` is the source of truth. To commit after: `commit` skill.
 
 - Nothing changed / whole tree: `pre-commit run <hook> --all-files` per fast hook.
-- One hook: `pre-commit run <id> --files ...`. Commit-only ids: `opengrep`, `betterleaks`, `betterleaks-config`, `protect-sample-config`, `uv-lock`, `pylock`, `pip-audit`.
+- One hook: `pre-commit run <id> --files ...`.
 - `ruff format` rewrites; "Failed — files were modified by this hook" means fixed: rerun, report changed files.
 - `pytest` runs every suite under `tests/` in one `pytest -n 8`; `js-tests` runs `tests/js` with `node --test` (installs `tests/js/node_modules` first time) when `src/orc/static/` or `tests/js/` changed. `live` needs `--live CONFIG_DIR` (`live-house-devices/live-tests.md`). One failing test's full output: `uv run --extra test pytest -q <path>::<test>`.
 
