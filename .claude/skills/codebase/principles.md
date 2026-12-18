@@ -1,6 +1,6 @@
 # Owner's rules and design principles
 
-Decisions, not facts the code shows: don't move code toward a different principle without asking. Read before a design change, a review, or touching boot, persistence, presence, alerts or plugins.
+Decisions, not facts the code shows: don't move code toward a different principle without asking. Read before a design change, a review, or touching boot, persistence, presence, alerts or plugins. Rules only: file locations go in `map.md`, how the code behaves in its topic note.
 
 ## Working rules
 
