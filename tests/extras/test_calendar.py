@@ -6,13 +6,17 @@ from zoneinfo import ZoneInfo
 import icalendar
 import pytest
 from flask import Flask
+from orc_engine import cast
+from orc_extras import calendar
 from orc_extras.calendar import api, plugins, web
 from orc_extras.calendar.api import EventDestination, RecentEvent
-from orc_extras.calendar.plugins import ALARM, WARNING, CalendarJob, address, link
+from orc_extras.calendar.plugins import ALARM, CONFIG, GRAMMAR, SERIALIZERS, WARNING, CalendarJob, Feed, address, link
 
 import orc.interfaces.web
 from orc import model as m
-from tests.harness import queued, texts
+from orc.kernel.declarations import Declarations
+from orc.kernel.loader import load_plugin_config
+from tests.harness import plugin_config, queued, texts
 
 TZ = ZoneInfo("America/New_York")
 START = datetime(2026, 1, 6, 1, tzinfo=ZoneInfo("UTC"))
@@ -279,3 +283,27 @@ def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
     plugins._schedule(backend, settings, [("work", "ICS", None)], ctx=ctx)
     _run_due(queue, ctx)
     assert len(chimes()) == 1
+
+
+def test_calendar_declares_feeds_as_urls():
+    builder = Declarations(plugin_configs=plugin_config(calendar, "calendar"))
+    calendar.declare(builder)
+    assert builder.secrets == {"ICS_URL": cast.url, "ICS_URL_PERSONAL": cast.url}
+
+
+def test_calendar_cfg_loads(ctx):
+    ctx.config.plugin_configs = plugin_config(calendar, "calendar")
+    loaded = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
+    assert loaded.setting == calendar.plugins.Settings(
+        backend="orc_extras.calendar.dal.stub",
+        cron="10,25,40,55 8-21 * * *",
+        window_hours=20,
+        max_events=50,
+        warning_minutes=2,
+        http_timeout=120,
+    )
+    assert loaded.feed == [
+        Feed("work", "ICS_URL", "work day"),
+        Feed("personal", "ICS_URL_PERSONAL", "day off"),
+        Feed("backup", "ICS_URL", None),
+    ]
