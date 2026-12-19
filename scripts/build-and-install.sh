@@ -14,10 +14,10 @@ done
 DEPLOY="${ORC_DEPLOY_USER:-root}@$ORC_DEPLOY_HOST"
 CTRL="-o ControlMaster=auto -o ControlPath=/tmp/orc-ssh-%r@%h:%p -o ControlPersist=60"
 REQS=$(mktemp)
-trap 'rm -f "$REQS"' EXIT
-# The registry serves the git and workspace packages, so they are pinned by version instead of by source.
-uv export --locked --no-emit-workspace --no-hashes --quiet | grep -v ' @ ' > "$REQS" \
-    && python3 -I -c 'import tomllib; [print(p["name"] + "==" + p["version"]) for p in tomllib.load(open("uv.lock", "rb"))["package"] if "registry" not in p["source"]]' >> "$REQS" \
+trap 'rm -f "$REQS" "$REQS.json"' EXIT
+# The Pi installs what upload.sh publishes and their runtime dependencies, all from the registry, so every package is pinned by version.
+uv export --locked --no-dev --no-hashes --quiet --format cyclonedx1.5 --package orc --package orc-extras --package orc-data > "$REQS.json" \
+    && jq -r '([.metadata.component] + .components)[] | "\(.name)==\(.version)" + (first(.properties[]? | select(.name == "uv:package:marker") | " ; " + .value) // "")' "$REQS.json" > "$REQS" \
     && sh scripts/upload.sh $FULL \
     && ssh $CTRL "$DEPLOY" true \
     && scp $CTRL "$REQS" "$DEPLOY:/tmp/orc-requirements.txt" \
