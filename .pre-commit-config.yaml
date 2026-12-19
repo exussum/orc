@@ -69,17 +69,19 @@ repos:
         pass_filenames: false
         files: ^(pyproject\.toml|uv\.lock|pylock\.toml)$
 
+  - repo: https://github.com/pypa/pip-audit
+    rev: v2.10.1
+    hooks:
       # CVE-2024-23342: Minerva timing attack on ecdsa's P-256 signing, keygen and
       # ECDH. Affects every release ever published and upstream won't fix — constant
       # time is out of scope for them. orc only multiplies on SECP160r1 to derive a
       # public EID (security.py) and signs nothing; its P-256 goes through cryptography.
       - id: pip-audit
-        name: pip-audit
-        entry: pip-audit --locked . --ignore-vuln PYSEC-2026-1325
-        language: system
-        pass_filenames: false
+        args: [--locked, ., --ignore-vuln, PYSEC-2026-1325]
         files: ^(pyproject\.toml|uv\.lock)$
 
+  - repo: local
+    hooks:
       - id: mypy
         name: mypy
         entry: uv run --extra lint mypy
