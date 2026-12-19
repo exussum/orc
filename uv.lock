@@ -450,8 +450,8 @@ wheels = [
 
 [[package]]
 name = "command-cfg"
-version = "1.1.1"
-source = { git = "https://github.com/exussum/command-cfg?tag=v1.1.1#cdd22774a4afdc61dbe1b75647b3e0e9cd05fa20" }
+version = "1.2.0"
+source = { git = "https://github.com/exussum/command-cfg?tag=v1.2.0#aafba6e2c2279c21a0ec32b2fb03dab4781a5292" }
 dependencies = [
     { name = "lark" },
 ]
@@ -1188,7 +1188,7 @@ requires-dist = [
     { name = "audioop-lts", marker = "python_full_version >= '3.13'", specifier = "==0.2.2" },
     { name = "bleak", specifier = "==3.0.2" },
     { name = "broadlink", specifier = "==0.19.0" },
-    { name = "command-cfg", git = "https://github.com/exussum/command-cfg?tag=v1.1.1" },
+    { name = "command-cfg", git = "https://github.com/exussum/command-cfg?tag=v1.2.0" },
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "dlx", specifier = "==1.0.4" },
     { name = "ecdsa", specifier = "==0.19.2" },

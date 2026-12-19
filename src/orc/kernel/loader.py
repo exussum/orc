@@ -105,7 +105,7 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         "tag": array(m.BleTag),
         "version": each(_version, default=dict, types={"number": int}),
     }
-    objects = command_cfg.load(text, GRAMMAR, serializers, variables=os.environ)
+    objects = command_cfg.load(text, GRAMMAR, serializers, variables=os.environ, define="let")
     if unsealed := objects["device"].members.keys() - objects["device"].enums.keys():
         raise ConfigError(f"Device types defined but never sealed: {sorted(unsealed)}")
     return SimpleNamespace(
@@ -217,7 +217,7 @@ def load_plugin_config(
     # from declare() runs before the registry exists and gets no devices.
     registry = getattr(config, "registry", None)
     device = raw(lambda rows, objects: SimpleNamespace(enums=dict(registry.devices.items()) if registry else {}))
-    return SimpleNamespace(**command_cfg.load(text, grammar, {"device": device, **serializers}, variables=os.environ))
+    return SimpleNamespace(**command_cfg.load(text, grammar, {"device": device, **serializers}, variables=os.environ, define="let"))
 
 
 def resolve_backend(value: ModuleType | None) -> ModuleType:
