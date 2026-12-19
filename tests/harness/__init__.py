@@ -38,6 +38,7 @@ LOADER = FIXTURES / "loader"
 PLUGINS = FIXTURES / "plugins"
 
 NOW = datetime(2024, 1, 1, 15, tzinfo=UTC)
+NOON = datetime(2024, 1, 1, 17, tzinfo=UTC)  # 12:00 America/New_York, the scenario config's tz
 
 
 def plugin_config(plugin, name: str) -> dict[str, str]:

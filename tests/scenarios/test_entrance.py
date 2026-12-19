@@ -1,8 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
 from orc.model import AcMode, AcState
+from tests.harness import NOON
 
-NOON = datetime(2024, 1, 1, 17, tzinfo=UTC)  # 12:00 America/New_York, the configured tz
 LATE = datetime(2024, 1, 2, 4, tzinfo=UTC)  # 23:00 America/New_York
 
 

@@ -1,6 +1,4 @@
-from datetime import UTC, datetime
-
-NOON = datetime(2024, 1, 1, 17, tzinfo=UTC)
+from tests.harness import NOON
 
 
 def test_button_press_runs_off_network_thread(house):

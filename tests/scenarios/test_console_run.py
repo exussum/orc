@@ -1,6 +1,4 @@
-from datetime import UTC, datetime
-
-NOON = datetime(2024, 1, 1, 17, tzinfo=UTC)
+from tests.harness import NOON
 
 
 def test_console_ad_hoc_reset_no_conflict(house):
