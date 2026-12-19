@@ -1,4 +1,4 @@
-version 6
+version 7
 
 setting base_url         https://orc.test
 setting lan_domain       orc.test
