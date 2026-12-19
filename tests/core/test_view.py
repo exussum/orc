@@ -241,14 +241,14 @@ def _noop() -> None:
 
 
 @pytest.mark.parametrize("paused", [True, False])
-def test_pause_sets_absolute_state(flask_client, ctx, scheduler_coordinator, paused):
+def test_pause_sets_absolute_state(flask_client, ctx, paused):
     ctx.scheduler.once(_noop, datetime(2100, 1, 1, tzinfo=UTC), id="iot-x", queue=m.Queue.IOT)
     flask_client.get(f"/api/schedule/iot/iot-x/pause?paused={int(paused)}")
     [job] = ctx.scheduler.jobs(m.Queue.IOT)
     assert job.disable is paused
 
 
-def test_pause_unknown_job_returns_404(flask_client, scheduler_coordinator):
+def test_pause_unknown_job_returns_404(flask_client):
     response = flask_client.get("/api/schedule/iot/nope/pause?paused=1")
     assert response.status_code == 404
 

@@ -381,7 +381,7 @@ def test_once_same_id_replaces_job(scheduler):
     assert job.run_at == later
 
 
-def test_sync_adds_missing_keeps_paused(scheduler, scheduler_coordinator):
+def test_sync_adds_missing_keeps_paused(scheduler):
     later = utcnow() + timedelta(hours=1)
     scheduler.sync([_job("a", later)], m.Queue.IOT)
     scheduler.pause_job("a", True, m.Queue.IOT)
@@ -396,7 +396,7 @@ def test_sync_removes_unwanted_keeps_past_due(scheduler):
     assert [job.id for job in scheduler.jobs(m.Queue.IOT)] == ["past"]
 
 
-def test_sync_updates_payload_keeps_pause(scheduler, scheduler_coordinator):
+def test_sync_updates_payload_keeps_pause(scheduler):
     later = utcnow() + timedelta(hours=1)
     scheduler.sync([Job(later, None, _noop, "old", id="a", name="a")], m.Queue.IOT)
     scheduler.pause_job("a", True, m.Queue.IOT)

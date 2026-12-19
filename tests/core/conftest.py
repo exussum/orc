@@ -3,13 +3,6 @@ from unittest.mock import patch
 import pytest
 
 from orc import api, config
-from orc import model as m
-from tests.harness import manual_coordinator
-
-
-@pytest.fixture
-def scheduler_coordinator(ctx: m.AppContext) -> None:
-    manual_coordinator(ctx.scheduler, ctx)
 
 
 @pytest.fixture

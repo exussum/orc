@@ -211,14 +211,11 @@ def test_back_on_sched_checks_then_replays():
     ctx.api.replay_day.assert_called_once_with(ctx.api.local_now.return_value)
 
 
-def test_button_ad_hoc_snap(ctx, config_ad_hoc, command_dispatch):
+def test_button_ad_hoc_snap(ctx, config_ad_hoc, command_dispatch, light_capture):
     action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), snapshot=timedelta(hours=3))
     captured = (em.Command(m.Devices(Light.KITCHEN), m.ON),)
-    with (
-        config_ad_hoc({"r": action}),
-        patch.object(api, "capture_lights", return_value=captured),
-        patch.object(api, "capture_sounds", return_value=()),
-    ):
+    light_capture.return_value = captured
+    with config_ad_hoc({"r": action}):
         ActiveTrigger.set(m.Button("1", log_source=m.LogSource.EXTERNAL))
         api.run_action("r")
     snap = ctx.engine.snapshots()[api.ORC_SYSTEM_SNAPSHOT]
@@ -227,16 +224,17 @@ def test_button_ad_hoc_snap(ctx, config_ad_hoc, command_dispatch):
     command_dispatch.assert_called_once_with(action.commands, force=True)
 
 
-def test_button_snap_pauses_and_captures_casts(ctx, config_ad_hoc, command_dispatch):
+def test_button_snap_pauses_and_captures_casts(ctx, config_ad_hoc, command_dispatch, light_capture):
+    from orc.dal.chromecast import stub as chromecast_stub
+
     cast = m.Devices(Chromecast.KITCHEN)
     action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON), em.Command(cast, m.STOP)), snapshot=timedelta(hours=3))
     lights = (em.Command(m.Devices(Light.KITCHEN), m.ON),)
     devices = (em.Command(cast, 40), em.Command(cast, m.RESUME))
-    with (
-        config_ad_hoc({"r": action}),
-        patch.object(api, "capture_lights", return_value=lights),
-        patch.object(api, "capture_sounds", return_value=devices),
-    ):
+    light_capture.return_value = lights
+    chromecast_stub._volumes[Chromecast.KITCHEN] = 40
+    chromecast_stub._content[Chromecast.KITCHEN] = "song"
+    with config_ad_hoc({"r": action}):
         ActiveTrigger.set(m.Button("1", log_source=m.LogSource.EXTERNAL))
         api.run_action("r")
     assert ctx.engine.snapshots()[api.ORC_SYSTEM_SNAPSHOT].routine == (*lights, *devices)
@@ -408,14 +406,15 @@ def test_dispatch_youtube_plays_stream():
 
 
 def test_dispatch_youtube_fetch_fail_skips_cast():
+    from orc.dal.chromecast import stub as chromecast_stub
+
     commands = (em.Command(m.Devices(Chromecast.KITCHEN), m.YouTubeId("abc")), em.Command(m.Devices(Light.KITCHEN), m.ON))
     with (
         patch.object(config.providers.chromecast, "fetch_youtube_stream", side_effect=RuntimeError("boom")),
-        patch.object(config.providers.chromecast, "play") as play,
         patch.object(config.providers.broker, "command") as command,
     ):
         api.dispatch(commands, force=True)
-    play.assert_not_called()
+    assert Chromecast.KITCHEN not in chromecast_stub._content
     command.assert_called_once_with(Light.KITCHEN, m.ON)
     assert "Dispatch failed for `KITCHEN`: boom" in [line.text for line in api.context().log.lines()]
 
@@ -458,10 +457,6 @@ class TestRefreshTagKeys:
     def alice_tag(self, monkeypatch):
         monkeypatch.setattr(config, "tags", (m.BleTag("Alice", "Alice Tag"),))
 
-    @pytest.fixture(autouse=True)
-    def reset_log(self):
-        api.context().log.clear()
-
     def test_new_key_reaches_row_and_listener(self):
         with patch.object(net.presence, "set_key") as set_key:
             api.refresh_tag_keys()
@@ -495,10 +490,6 @@ class TestRefreshTagKeys:
 
 
 class TestLog:
-    @pytest.fixture(autouse=True)
-    def reset_log(self):
-        api.context().log.clear()
-
     def test_external_change_collapses(self):
         ActiveTrigger.set(m.Broker("1", origin="hubitat", log_source=m.LogSource.EXTERNAL))
         api.log_external(m.Status(m.Device("1", "lamp a", "hubitat"), "switch", "off", "on", m.Source.EXTERNAL))
@@ -1084,10 +1075,6 @@ def test_squish_conflict_worker_thread_unset():
 
 
 class TestCancelledListener:
-    @pytest.fixture(autouse=True)
-    def reset_log(self):
-        api.context().log.clear()
-
     def test_cancel_ad_hoc_job_logs(self, ctx, config_ad_hoc):
         job = SimpleNamespace(id="movie", name="Nice Name")
         with config_ad_hoc({"movie": object()}):

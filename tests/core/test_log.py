@@ -100,20 +100,22 @@ def test_bare_carry_pickles_with_default_trigger():
 
 
 @pytest.fixture
-def scheduler(tmp_path):
+def file_scheduler(tmp_path):
     return Scheduler(str(tmp_path / "jobs.sqlite"), UTC)
 
 
-def test_cron_carries_trigger_not_thread(scheduler):
+def test_cron_carries_trigger_not_thread(file_scheduler):
     seen = []
     ActiveTrigger.set(MANUAL)
     ActiveThread.set(uuid4())
-    job = scheduler.cron(lambda: seen.append((ActiveTrigger.get(), ActiveThread.get())), "* * * * *", id="c", name="c", queue=m.Queue.ADHOC)
+    job = file_scheduler.cron(
+        lambda: seen.append((ActiveTrigger.get(), ActiveThread.get())), "* * * * *", id="c", name="c", queue=m.Queue.ADHOC
+    )
     job.fn()
     assert seen == [(MANUAL, None)]
 
 
-def test_once_and_now_carry_thread(scheduler):
+def test_once_and_now_carry_thread(file_scheduler):
     seen = []
 
     def capture():
@@ -121,7 +123,7 @@ def test_once_and_now_carry_thread(scheduler):
 
     ActiveTrigger.set(MANUAL)
     thread = ActiveThread.set(uuid4())
-    jobs = [scheduler.once(capture, NOW, queue=m.Queue.ADHOC), scheduler.now(capture, queue=m.Queue.ADHOC)]
+    jobs = [file_scheduler.once(capture, NOW, queue=m.Queue.ADHOC), file_scheduler.now(capture, queue=m.Queue.ADHOC)]
     for job in jobs:
         ActiveTrigger.clear()
         ActiveThread.clear()
@@ -129,9 +131,9 @@ def test_once_and_now_carry_thread(scheduler):
     assert seen == [(MANUAL, thread), (MANUAL, thread)]
 
 
-def test_bare_job_starts_without_thread(scheduler):
+def test_bare_job_starts_without_thread(file_scheduler):
     seen = []
-    job = scheduler.once(lambda: seen.append(ActiveThread.get()), NOW, queue=m.Queue.ADHOC)
+    job = file_scheduler.once(lambda: seen.append(ActiveThread.get()), NOW, queue=m.Queue.ADHOC)
     ActiveThread.set(uuid4())
     job.fn()
     assert seen == [None]
