@@ -393,8 +393,13 @@ def log() -> str:
 
 @bp.route("/api/schedule/<queue>/<id>/pause")
 def pause(queue: str, id: str) -> dict[str, Any]:
-    if not api.set_job_paused(id, request.args.get("paused") == "1", m.QueueName(queue)):
+    ActiveTrigger.set(m.Trigger(id, log_source=m.LogSource.MANUAL))
+    paused = request.args.get("paused") == "1"
+    job = next((job for job in api.fetch_jobs(m.QueueName(queue)) if job.id == id), None)
+    if job is None or not api.set_job_paused(id, paused, m.QueueName(queue)):
         abort(404, "Unknown job")
+    template = Message.TASK_PAUSED if paused else Message.TASK_UNPAUSED
+    app.orc.log.write(template.format(id=job.name or job.id, when=job.run_at.astimezone(config.settings.tz)))
     return {}
 
 

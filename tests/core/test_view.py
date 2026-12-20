@@ -248,6 +248,14 @@ def test_pause_sets_absolute_state(flask_client, ctx, paused):
     assert job.disable is paused
 
 
+@pytest.mark.parametrize(("paused", "text"), [(True, "Paused"), (False, "Unpaused")])
+def test_pause_logs_change(flask_client, ctx, paused, text):
+    ctx.scheduler.once(_noop, datetime(2100, 1, 1, tzinfo=UTC), id="iot-x", name="Up", queue=m.Queue.IOT)
+    flask_client.get(f"/api/schedule/iot/iot-x/pause?paused={int(paused)}")
+    [line] = api.context().log.lines()
+    assert line.text.startswith(f"{text}: `Up` (")
+
+
 def test_pause_unknown_job_returns_404(flask_client):
     response = flask_client.get("/api/schedule/iot/nope/pause?paused=1")
     assert response.status_code == 404
