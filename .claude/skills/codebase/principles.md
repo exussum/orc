@@ -29,16 +29,16 @@ Decisions, not facts the code shows: don't move code toward a different principl
 ## Runtime
 
 - Strict boot, forgiving runtime: anything wrong at boot (config errors, failed discovery, bad secrets) kills the process loudly; once running, retry, log, keep going. A dying scheduler thread raises SIGTERM so supervisor restarts orc.
-- One process: one gunicorn worker, one thread, plus Flask, queue and paho threads. In-memory state is safe by that invariant plus `decorators.audio_lock` and `collections.LockedDict`. Add nothing assuming several workers; don't move shared state into the database to "fix" that.
+- One process: one Granian worker, one blocking thread, plus Flask, queue and paho threads. In-memory state is safe by that invariant plus `decorators.audio_lock` and `collections.LockedDict`. Add nothing assuming several workers; don't move shared state into the database to "fix" that. A dying scheduler stops orc by sending SIGTERM to its parent; Granian has no hung-request timeout.
 - One long-lived instance (prod on the Pi) plus throwaway dev servers: migrations and compatibility concern one database.
-- The Pi's constraint is CPU (memory and disk have headroom). Keep sustained CPU low and boot fast: new code adds no boot-time work.
+- The Pi's constraint is CPU (memory and disk have headroom). Keep sustained CPU low and boot fast: new code adds no boot-time work (exception: the media sync, which keeps `media_dir` and `orc_media` in step).
 - Clean boot log: startup prints only exceptions and stub-provider warnings; silence library noise at its source.
 - The activity log is a live view (in memory, capped at `Log.SIZE`), deliberately not persisted.
 
 ## Persistence
 
 - `jobs_db` runs WAL on the Pi's SD card, so every write counts: no per-event rows; throttle what must persist (durations written in batches). Not backed up.
-- Ask, with reason and alternatives, before a schema change breaking existing rows in `orc_lg_tv` (webOS pairing keys: re-pairing the TV) or `orc_theme_override`. `orc_travel_places` is a cache but refilling costs API calls. `orc_durations`, `orc_push_subscriptions` and the queue stores are expendable; job payloads change freely.
+- Ask, with reason and alternatives, before a schema change breaking existing rows in `orc_lg_tv` (webOS pairing keys: re-pairing the TV) or `orc_theme_override`. `orc_travel_places` is a cache but refilling costs API calls. `orc_durations`, `orc_push_subscriptions`, `orc_media` and the queue stores are expendable; job payloads change freely.
 
 ## Product boundaries
 

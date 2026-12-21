@@ -23,7 +23,7 @@ from werkzeug.wrappers import Response as BaseResponse
 from yarl import URL
 
 import orc
-from orc import alerts, api, config
+from orc import api, config
 from orc import model as m
 from orc.collections import Box, ConcaveCorner, boxes, concave_corners, pack, where
 from orc.kernel import cast as kernel_cast
@@ -565,8 +565,8 @@ def announce() -> dict[str, Any]:
 
 
 @bp.route("/api/alert.mp4")
-def alert_mp4() -> Response:
-    return Response(alerts.render_alert_video(request.args.get("text", "").replace("`", "")), mimetype="video/mp4")
+def alert_mp4() -> BaseResponse:
+    return redirect(api.alert_video(request.args.get("text", "")))  # nosemgrep: python.flask.security.open-redirect.open-redirect
 
 
 @bp.route("/api/push/key")

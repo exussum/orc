@@ -151,7 +151,7 @@ def test_settings_typed_and_defaulted():
 _VALIDATE_ERRORS = [
     (
         "validate_missing_settings",
-        "Missing required settings: base_url, lan_domain, jobs_db, lat, long, broadlink_codes, mqtt_host, "
+        "Missing required settings: base_url, lan_domain, jobs_db, media_dir, lat, long, broadlink_codes, mqtt_host, "
         "warning_device, attention_device, emergency_device, emergency_routine",
     ),
     ("validate_empty_setting", "Missing required settings: mqtt_host"),

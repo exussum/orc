@@ -1,5 +1,6 @@
 import sqlite3
-from datetime import date
+from collections.abc import Iterable
+from datetime import date, datetime
 
 from orc import model as m
 from orc.decorators import connected
@@ -16,13 +17,21 @@ _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS orc_ble_tags "
     "(person TEXT PRIMARY KEY, eik BLOB NOT NULL, anchor INTEGER NOT NULL, offset INTEGER, heard INTEGER)",
     "CREATE TABLE IF NOT EXISTS orc_push_subscriptions (endpoint TEXT PRIMARY KEY, public_key TEXT NOT NULL, auth_secret TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS orc_media (name TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, created TEXT NOT NULL)",
 )
+_DELETE_MEDIA = "DELETE FROM orc_media WHERE name = ?"
 _DELETE_PUSH = "DELETE FROM orc_push_subscriptions WHERE endpoint = ?"
 _DELETE_OVERRIDE = "DELETE FROM orc_theme_override WHERE id = 0"
+_SELECT_MEDIA = "SELECT name, kind, title, created FROM orc_media WHERE name = ?"
+_SELECT_MEDIA_NAMES = "SELECT name FROM orc_media"
 _SELECT_PUSH = "SELECT endpoint, public_key, auth_secret FROM orc_push_subscriptions"
 _SELECT_TAGS = "SELECT person, eik, anchor, offset, heard FROM orc_ble_tags"
 _SELECT_OVERRIDE = "SELECT name, start, end FROM orc_theme_override WHERE id = 0"
 _SELECT_DURATIONS = "SELECT name, samples, avg FROM orc_durations ORDER BY name"
+_UPSERT_MEDIA = (
+    "INSERT INTO orc_media (name, kind, title, created) VALUES (?, ?, ?, ?) "
+    "ON CONFLICT(name) DO UPDATE SET kind = excluded.kind, title = excluded.title, created = excluded.created"
+)
 _UPSERT_PUSH = (
     "INSERT INTO orc_push_subscriptions (endpoint, public_key, auth_secret) VALUES (?, ?, ?) "
     "ON CONFLICT(endpoint) DO UPDATE SET public_key=excluded.public_key, auth_secret=excluded.auth_secret"
@@ -46,6 +55,11 @@ _pending: list[str] = []
 
 
 @connected
+def delete_media(conn: sqlite3.Connection, names: Iterable[str]) -> None:
+    conn.executemany(_DELETE_MEDIA, [(name,) for name in names])
+
+
+@connected
 def delete_push_subscription(conn: sqlite3.Connection, endpoint: str) -> None:
     conn.execute(_DELETE_PUSH, (endpoint,))
 
@@ -53,6 +67,19 @@ def delete_push_subscription(conn: sqlite3.Connection, endpoint: str) -> None:
 @connected
 def delete_theme_override(conn: sqlite3.Connection) -> None:
     conn.execute(_DELETE_OVERRIDE)
+
+
+@connected
+def fetch_media_file(conn: sqlite3.Connection, name: str) -> m.MediaFile | None:
+    if (row := conn.execute(_SELECT_MEDIA, (name,)).fetchone()) is None:
+        return None
+    name, kind, title, created = row
+    return m.MediaFile(name, m.MediaKind(kind), title, datetime.fromisoformat(created))
+
+
+@connected
+def fetch_media_names(conn: sqlite3.Connection) -> set[str]:
+    return {name for (name,) in conn.execute(_SELECT_MEDIA_NAMES)}
 
 
 @connected
@@ -87,6 +114,11 @@ def load_durations(conn: sqlite3.Connection) -> None:
     _pending.clear()
     _durations.clear()
     _durations.update({name: (samples, avg) for name, samples, avg in conn.execute(_SELECT_DURATIONS)})
+
+
+@connected
+def insert_media(conn: sqlite3.Connection, file: m.MediaFile) -> None:
+    conn.execute(_UPSERT_MEDIA, (file.name, file.kind, file.title, file.created.isoformat()))
 
 
 @connected

@@ -3,6 +3,7 @@ import atexit
 import dataclasses
 import functools
 import logging
+import os
 import signal
 import threading
 import uuid
@@ -73,7 +74,7 @@ class Scheduler:
             asyncio.run(self._serve())
         except BaseException:
             logging.getLogger(__name__).critical("scheduler died, stopping the server", exc_info=True)
-            signal.raise_signal(signal.SIGTERM)
+            os.kill(os.getppid(), signal.SIGTERM)
 
     async def _serve(self) -> None:
         self._coordinator.start()

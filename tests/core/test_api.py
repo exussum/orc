@@ -1,3 +1,4 @@
+import hashlib
 import threading
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -10,7 +11,7 @@ import pytest
 import time_machine
 from orc_engine import model as em
 
-from orc import api, config, plugins
+from orc import alerts, api, config, plugins
 from orc import model as m
 from orc.dal import broker, net, push, sqlite
 from orc.dal.findhub import stub as findhub_stub
@@ -399,18 +400,18 @@ def test_dispatch_failure_announces_on_attention_kind(kind, spoken_on, monkeypat
         assert audio_stub._spoken and chromecast_stub._announced == []
 
 
-def test_dispatch_youtube_plays_stream():
+def test_dispatch_youtube_plays_stream(media_dir):
     with patch.object(config.providers.chromecast, "play") as play:
         api.dispatch((em.Command(m.Devices(Chromecast.KITCHEN), m.YouTubeId("abc")),), force=True)
-    play.assert_called_once_with(Chromecast.KITCHEN, m.Stream("", "Audio Stream"), "Audio Stream")
+    play.assert_called_once_with(Chromecast.KITCHEN, m.Stream("http://orc.test/media/abc.m4a", "Audio Stream"), "Audio Stream")
 
 
-def test_dispatch_youtube_fetch_fail_skips_cast():
+def test_dispatch_youtube_fetch_fail_skips_cast(media_dir):
     from orc.dal.chromecast import stub as chromecast_stub
 
     commands = (em.Command(m.Devices(Chromecast.KITCHEN), m.YouTubeId("abc")), em.Command(m.Devices(Light.KITCHEN), m.ON))
     with (
-        patch.object(config.providers.chromecast, "fetch_youtube_stream", side_effect=RuntimeError("boom")),
+        patch.object(config.providers.chromecast, "download_youtube", side_effect=RuntimeError("boom")),
         patch.object(config.providers.broker, "command") as command,
     ):
         api.dispatch(commands, force=True)
@@ -1095,3 +1096,69 @@ class TestCancelledListener:
         ctx.scheduler.start(ctx)
         assert ctx.scheduler.cancel("movie", m.Queue.ADHOC)
         assert seen == ["movie"]
+
+
+@pytest.fixture
+def media_dir(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "settings", config.settings._replace(media_dir=str(tmp_path)))
+    return tmp_path
+
+
+def _writer(calls):
+    def make(path):
+        calls.append(path)
+        path.write_bytes(b"x")
+        return "Song"
+
+    return make
+
+
+def test_media_miss_builds(media_dir):
+    file = api._media(m.MediaKind.YOUTUBE, "a.m4a", _writer([]))
+    assert (file.kind, file.title) == (m.MediaKind.YOUTUBE, "Song")
+    assert (media_dir / "a.m4a").read_bytes() == b"x"
+    assert sqlite.fetch_media_file("a.m4a") == file
+
+
+def test_media_hit_skips_make(media_dir):
+    calls = []
+    api._media(m.MediaKind.YOUTUBE, "a.m4a", _writer(calls))
+    api._media(m.MediaKind.YOUTUBE, "a.m4a", _writer(calls))
+    assert calls == [media_dir / "a.m4a"]
+
+
+def test_media_missing_file_rebuilds(media_dir):
+    calls = []
+    api._media(m.MediaKind.ALERT, "a.mp4", _writer(calls))
+    (media_dir / "a.mp4").unlink()
+    api._media(m.MediaKind.ALERT, "a.mp4", _writer(calls))
+    assert len(calls) == 2
+
+
+def test_sync_media_drops_orphans(media_dir):
+    api._media(m.MediaKind.YOUTUBE, "keep.m4a", _writer([]))
+    api._media(m.MediaKind.YOUTUBE, "gone.m4a", _writer([]))
+    (media_dir / "gone.m4a").unlink()
+    (media_dir / "orphan.m4a").write_bytes(b"x")
+    api.sync_media()
+    assert sorted(p.name for p in media_dir.iterdir()) == ["keep.m4a"]
+    assert sqlite.fetch_media_names() == {"keep.m4a"}
+
+
+def test_alert_emergency_video_cached(media_dir):
+    name = f"alert-{hashlib.sha256(b'Leak').hexdigest()[:16]}.mp4"
+    with (
+        patch.object(alerts, "render_alert_video", return_value=b"v") as render,
+        patch.object(config.providers.chromecast, "play") as play,
+    ):
+        api.alert(m.Alarm.EMERGENCY, text="Leak")
+        api.alert(m.Alarm.EMERGENCY, text="Leak")
+    render.assert_called_once_with("Leak")
+    videos = [c.args[1] for c in play.call_args_list if isinstance(c.args[1], m.AlertVideo)]
+    assert videos and set(videos) == {m.AlertVideo(f"http://orc.test/media/{name}")}
+
+
+def test_alert_video_strips_backticks(media_dir):
+    with patch.object(alerts, "render_alert_video", return_value=b"v") as render:
+        assert api.alert_video("`Leak`") == api.alert_video("Leak")
+    render.assert_called_once_with("Leak")

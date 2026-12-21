@@ -2,7 +2,6 @@ import io
 import subprocess
 import tempfile
 import urllib.request
-from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageText
@@ -19,7 +18,6 @@ _TTS_SAMPLE_RATE = 24000
 _TTS_TIMEOUT = 10
 
 
-@lru_cache(maxsize=5)
 def render_alert_video(text: str) -> bytes:
     check_length(text, "Alert")
     with tempfile.TemporaryDirectory() as d:

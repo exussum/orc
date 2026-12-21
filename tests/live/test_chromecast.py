@@ -6,7 +6,6 @@ from orc import model as m
 from orc.dal.chromecast import pychromecast as cast
 
 CHROMECAST = "OFFICE_DISPLAY"
-YOUTUBE_ID = "tRyDJZIor5I"
 QUIET = 1  # unattended: near silent, but not 0, which fetch_state also reports for an unreachable cast
 # long enough to still be playing when the test reads the state back
 ANNOUNCEMENT = "This is the orc live test, checking that an announcement plays on this display. It should finish in a few seconds."
@@ -25,29 +24,6 @@ def device(house_config):
     finally:
         cast.stop(device)
         cast.set_volume(device, before.volume)
-
-
-def _wait_for(device, playback, timeout=10):
-    deadline = time.monotonic() + timeout
-    while (state := cast.fetch_state(device)).playback is not playback and time.monotonic() < deadline:
-        time.sleep(0.5)
-    return state
-
-
-def test_stream_play_pause_resume_stop(device):
-    stream = cast.fetch_youtube_stream(YOUTUBE_ID)
-    title = stream.name
-    cast.play(device, stream, title)
-    assert _wait_for(device, m.Playback.PLAYING) == m.SoundState(device, title, QUIET, m.Playback.PLAYING)
-
-    cast.pause(device)
-    assert _wait_for(device, m.Playback.PAUSED) == m.SoundState(device, title, QUIET, m.Playback.PAUSED)
-
-    cast.resume(device)
-    assert _wait_for(device, m.Playback.PLAYING) == m.SoundState(device, title, QUIET, m.Playback.PLAYING)
-
-    cast.stop(device)
-    assert _wait_for(device, m.Playback.STOPPED) == m.SoundState(device, None, QUIET, m.Playback.STOPPED)
 
 
 def test_idle_read_launches_no_app(device):

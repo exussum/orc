@@ -7,7 +7,7 @@ effort: low
 
 # Run the orc dev server locally
 
-`uv run orc-dev` (Flask). Sample `src/config.ccfg` uses stub providers (stub broker) but sets no `adapter`, so the default Hubitat adapter gets empty discovery and boot dies with `mqtt: device discovery found no device documents`. Use a scratch copy; the sample takes no incidental edits. Stubs only; real house: `live-house-devices`. Routes, pages, queues: `codebase` (`map.md`).
+`uv run orc-dev` (Granian). Sample `src/config.ccfg` uses stub providers (stub broker) but sets no `adapter`, so the default Hubitat adapter gets empty discovery and boot dies with `mqtt: device discovery found no device documents`. Use a scratch copy; the sample takes no incidental edits. Stubs only; real house: `live-house-devices`. Routes, pages, queues: `codebase` (`map.md`).
 
 ## 1. Prerequisites (check)
 - `which tailwindcss git-lfs` (`brew install tailwindcss git-lfs`); every start runs `tailwindcss` and `scripts/build_mac.py`, writing `src/orc/static/generated/`.

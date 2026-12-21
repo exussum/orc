@@ -4,6 +4,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
+from pathlib import Path
 from typing import Any
 
 import pychromecast
@@ -20,7 +21,8 @@ REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 logging.getLogger("pychromecast.controllers").addFilter(lambda record: "no session is active" not in record.getMessage())
 
 _YDL_OPTS: dict[str, Any] = {
-    "format": "bestaudio/best",
+    "format": "bestaudio[ext=m4a]",
+    "overwrites": True,
     "quiet": True,
     "no_warnings": True,
 }
@@ -37,10 +39,10 @@ def fetch_state(device: m.DeviceEnum) -> m.SoundState:
         return m.SoundState(what=device, content=None, volume=0)
 
 
-def fetch_youtube_stream(id: str) -> m.Stream:
-    with yt_dlp.YoutubeDL(_YDL_OPTS) as ydl:
-        info = ydl.extract_info(id, download=False)
-        return m.Stream(info["url"], info.get("title", "Audio Stream"))
+def download_youtube(id: str, path: Path) -> str:
+    with yt_dlp.YoutubeDL({**_YDL_OPTS, "outtmpl": str(path)}) as ydl:
+        info = ydl.extract_info(id, download=True)
+    return info.get("title", "Audio Stream")
 
 
 def speak(device: m.DeviceEnum, text: str) -> None:

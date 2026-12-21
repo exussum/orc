@@ -3,6 +3,7 @@ version 7
 setting base_url         http://orc.internal.example
 setting lan_domain       orc.internal.example
 setting jobs_db          /tmp/scenario-jobs.sqlite
+setting media_dir        /tmp/scenario-media
 setting lat              40.7143
 setting long             -74.0060
 setting broadlink_codes  /etc/orc/broadlink_codes.json

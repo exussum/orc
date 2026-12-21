@@ -132,7 +132,7 @@ touched.
    Everything else is a `setting` line in `config.ccfg`; see
    [Configuration](#configuration).
 
-5. **Run `orc`.** The `.venv/bin/orc` script starts gunicorn on
+5. **Run `orc`.** The `.venv/bin/orc` script starts Granian on
    `0.0.0.0:<port>` (the `port` setting, default 8000). Keep it up with the
    process manager of your choice; production here uses supervisor.
 
@@ -178,6 +178,7 @@ Two config surfaces:
    | `base_url`                                                 | LAN-reachable base URL Chromecasts fetch alert media from; its host marks UI requests as internal, and it is the VAPID contact claim, so Web Push needs `https://<host>` with no port |
    | `lan_domain`                                               | Suffix stripped from presence-page hostnames                                                                                                                                          |
    | `jobs_db`                                                  | Path of the sqlite file holding orc's state                                                                                                                                           |
+   | `media_dir`                                                | Directory holding cached `youtube:` audio and alert videos; nginx serves it at `/media`                                                                                               |
    | `lat` / `long`                                             | Coordinates for sunrise/sunset                                                                                                                                                        |
    | `warning_device` / `attention_device` / `emergency_device` | `USB.*`/`Chromecast.*` device for each Alarm severity's TTS/alerts                                                                                                                    |
    | `broadlink_codes`                                          | Path to BroadLink IR codes JSON                                                                                                                                                       |
@@ -350,8 +351,8 @@ editable, so the dev server runs your working tree and the sample config's
 plugin lines resolve against `extras/src` directly. Two entry points in
 `src/orc/interfaces/runner.py` serve on `0.0.0.0:<port>`:
 
-- `orc-dev` runs Flask's dev server, for development.
-- `orc` runs gunicorn, for production.
+- `orc-dev` builds the stylesheet and Mac script, then runs the same Granian server as `orc`, for development.
+- `orc` runs Granian, for production.
 
 Before your first commit, install the git hooks; ruff, opengrep, mypy, both
 test suites, and more run on every commit:

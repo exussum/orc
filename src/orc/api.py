@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor as Pool
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from datetime import time as dt_time
-from functools import cache, lru_cache
+from functools import cache, lru_cache, partial
 from importlib import resources  # nosemgrep: python37-compatibility-importlib2
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
@@ -22,7 +22,7 @@ from skyfield import almanac
 from skyfield.api import load, load_file, wgs84
 from yarl import URL
 
-from orc import config, plugins
+from orc import alerts, config, plugins
 from orc import model as m
 from orc.collections import of_type
 from orc.dal import broker, net, push, sqlite
@@ -113,6 +113,15 @@ def fetch_jobs(queue: m.QueueName, where: Callable[[Any], bool] = lambda _: True
 
 def local_now() -> datetime:
     return datetime.now(tz=config.settings.tz)
+
+
+def sync_media() -> None:
+    media = Path(config.settings.media_dir)
+    files = {p.name for p in media.iterdir()} if media.is_dir() else set()
+    rows = sqlite.fetch_media_names()
+    for name in files - rows:
+        (media / name).unlink()
+    sqlite.delete_media(rows - files)
 
 
 def push_public_key() -> str:
@@ -389,7 +398,9 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
             elif isinstance(command.value, m.YouTubeId):
                 if command.value not in streams:
                     try:
-                        streams[command.value] = config.providers.chromecast.fetch_youtube_stream(command.value)
+                        download = partial(config.providers.chromecast.download_youtube, command.value)
+                        file = _media(m.MediaKind.YOUTUBE, f"{command.value}.m4a", download)
+                        streams[command.value] = m.Stream(_media_url(file.name), file.title)
                     except Exception as exc:
                         _report_failure(w, exc)
                         continue
@@ -410,8 +421,7 @@ def alert(severity: m.Alarm, *, text: str | None = None, path: str | None = None
     if severity is m.Alarm.EMERGENCY:
         dispatch(config.routines[config.settings.emergency_routine].commands, force=True)
         if text is not None:
-            video_url = m.AlertVideo(str((URL(config.settings.base_url) / "api/alert.mp4").with_query(text=text)))
-            dispatch((em.Command(m.Devices(config.devices.Chromecast), video_url),), force=True)
+            dispatch((em.Command(m.Devices(config.devices.Chromecast), m.AlertVideo(alert_video(text))),), force=True)
             if not isinstance(device, config.devices.Chromecast):
                 dispatch((em.Command(m.Devices(device), m.Speak(text)),), force=True)
     elif text is not None:
@@ -930,3 +940,28 @@ def _refresh_tag_keys_job(payload: None, *, ctx: m.AppContext) -> None:
 def refresh_retry_stats() -> None:
     global _retry_stats
     _retry_stats = config.providers.hubitat.fetch_retry_stats()
+
+
+def alert_video(text: str) -> str:
+    text = text.replace("`", "")
+    name = f"alert-{hashlib.sha256(text.encode()).hexdigest()[:16]}.mp4"
+    _media(m.MediaKind.ALERT, name, partial(_write_alert_video, text))
+    return _media_url(name)
+
+
+def _write_alert_video(text: str, path: Path) -> str:
+    path.write_bytes(alerts.render_alert_video(text))
+    return text
+
+
+def _media(kind: m.MediaKind, name: str, make: Callable[[Path], str]) -> m.MediaFile:
+    path = Path(config.settings.media_dir) / name
+    if (file := sqlite.fetch_media_file(name)) is None or not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file = m.MediaFile(name, kind, make(path), local_now())
+        sqlite.insert_media(file)
+    return file
+
+
+def _media_url(name: str) -> str:
+    return str(URL(config.settings.base_url) / "media" / name)

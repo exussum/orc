@@ -386,6 +386,14 @@ def test_push_open_elsewhere_redirects_to_meet(flask_client):
     assert response.headers["Location"] == "https://meet.google.com/abc"
 
 
+def test_alert_mp4_redirects_to_media(flask_client):
+    with patch.object(api, "alert_video", return_value="http://orc.test/media/alert-x.mp4") as video:
+        response = flask_client.get("/api/alert.mp4", query_string={"text": "Leak"})
+    video.assert_called_once_with("Leak")
+    assert response.status_code == 302
+    assert response.headers["Location"] == "http://orc.test/media/alert-x.mp4"
+
+
 @pytest.mark.parametrize("url", ["https://us02web.zoom.us/j/123", "https://teams.microsoft.com/l/meetup-join/abc"])
 @pytest.mark.parametrize("headers", [MAC, ANDROID])
 def test_push_open_redirects_zoom_and_teams(flask_client, url, headers):

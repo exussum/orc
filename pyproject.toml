@@ -18,7 +18,7 @@ dependencies = [
     "skyfield==1.55",
     "gpsoauth==2.0.0",
     "protobuf==7.36.2",
-    "gunicorn==26.2.0",
+    "granian==2.8.10",
     "icalendar==7.3.0",
     "scapy==2.8.0",
     "orc_data==0.0.1",

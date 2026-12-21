@@ -1,4 +1,5 @@
 import argparse
+import multiprocessing
 import os
 import subprocess
 import sys
@@ -13,7 +14,9 @@ from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import orc_queue as oq
-from gunicorn.app.base import BaseApplication
+from granian import Granian
+from granian.constants import Interfaces
+from granian.log import LogLevels
 
 from orc import _build, api, config
 from orc import model as m
@@ -33,24 +36,6 @@ class Boot:
     started: float | None = None
 
 
-class GunicornApp(BaseApplication):
-    def __init__(self, app: OrcFlask, boot: Boot) -> None:
-        self._app = app
-        self._boot = boot
-        super().__init__()
-
-    def load_config(self) -> None:
-        self.cfg.set("workers", 1)
-        self.cfg.set("threads", 1)
-        self.cfg.set("timeout", 120)
-        self.cfg.set("loglevel", "warning")
-        self.cfg.set("bind", f"0.0.0.0:{config.settings.port}")
-
-    def load(self) -> OrcFlask:
-        _start_services(self._app.orc, self._boot)
-        return self._app
-
-
 def flask() -> None:
     subprocess.run(
         [
@@ -64,10 +49,7 @@ def flask() -> None:
         check=True,
     )
     subprocess.run([sys.executable, "scripts/build_mac.py"], check=True)
-    boot = Boot()
-    app = _build_app(boot)
-    _start_services(app.orc, boot)
-    app.run(host="0.0.0.0", port=config.settings.port, use_reloader=False)  # nosemgrep: avoid_app_run_with_bad_host
+    web()
 
 
 def secrets() -> None:
@@ -102,7 +84,16 @@ def web() -> None:
     except Exception:
         traceback.print_exc()
         sys.exit(4)
-    GunicornApp(app, boot).run()
+    # fork so the worker inherits the app built above, as gunicorn's did
+    multiprocessing.set_start_method("fork", force=True)
+    Granian(
+        "orc",
+        interface=Interfaces.WSGI,
+        address="0.0.0.0",
+        port=config.settings.port,
+        blocking_threads=1,
+        log_level=LogLevels.warning,
+    ).serve(target_loader=partial(_load, app, boot), wrap_loader=False)
 
 
 def _split_stderr() -> None:
@@ -111,6 +102,11 @@ def _split_stderr() -> None:
     os.dup2(devnull, 2)
     os.close(devnull)
     sys.stderr = os.fdopen(saved, "w", buffering=1)
+
+
+def _load(app: OrcFlask, boot: Boot) -> OrcFlask:
+    _start_services(app.orc, boot)
+    return app
 
 
 @contextmanager
@@ -181,6 +177,8 @@ def _build_app(boot: Boot) -> OrcFlask:
     with step("database init"):
         api.init_db()
         api.load_durations()
+    with step("media sync"):
+        api.sync_media()
 
     settings = config.settings
     scheduler = Scheduler(settings.jobs_db, settings.tz)

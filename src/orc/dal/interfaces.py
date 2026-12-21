@@ -1,5 +1,6 @@
 from collections.abc import Callable, Sequence
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 from orc.dal.audio import pyaudio as _audio_default
@@ -24,7 +25,6 @@ from orc.model import (
     Secrets,
     SoundState,
     Status,
-    Stream,
     WeatherCondition,
 )
 
@@ -82,7 +82,7 @@ class AudioService(Backend, Protocol):
 
 class ChromecastService(Backend, Protocol):
     def fetch_state(self, device: DeviceEnum) -> SoundState: ...
-    def fetch_youtube_stream(self, id: str) -> Stream: ...
+    def download_youtube(self, id: str, path: Path) -> str: ...
     def speak(self, device: DeviceEnum, text: str) -> None: ...
     def pause(self, device: DeviceEnum) -> None: ...
     def play(self, device: DeviceEnum, stream_url: MediaUrl, title: str) -> None: ...

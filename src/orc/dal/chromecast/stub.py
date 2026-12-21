@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from orc import model as m
@@ -20,8 +21,9 @@ def fetch_state(device: m.DeviceEnum) -> m.SoundState:
     return m.SoundState(what=device, content=content, volume=_volumes.get(device, 0), playback=playback)
 
 
-def fetch_youtube_stream(id: str) -> m.Stream:
-    return m.Stream("", "Audio Stream")
+def download_youtube(id: str, path: Path) -> str:
+    path.write_bytes(b"")
+    return "Audio Stream"
 
 
 def speak(device: m.DeviceEnum, text: str) -> None:

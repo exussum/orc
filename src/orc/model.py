@@ -127,6 +127,7 @@ class Settings(NamedTuple):
     base_url: str | None = None
     lan_domain: str | None = None
     jobs_db: str | None = None
+    media_dir: str = ""
     lat: float | None = None
     long: float | None = None
     broadlink_codes: str | None = None
@@ -415,6 +416,18 @@ class Stream(MediaUrl):
 
 class YouTubeId(str):
     pass
+
+
+class MediaKind(StrEnum):
+    YOUTUBE = "youtube"
+    ALERT = "alert"
+
+
+class MediaFile(NamedTuple):
+    name: str
+    kind: MediaKind
+    title: str
+    created: datetime
 
 
 class AcMode(StrEnum):
