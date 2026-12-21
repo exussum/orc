@@ -21,8 +21,9 @@ REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 logging.getLogger("pychromecast.controllers").addFilter(lambda record: "no session is active" not in record.getMessage())
 
 _YDL_OPTS: dict[str, Any] = {
-    "format": "bestaudio[ext=m4a]",
+    "format": "worstaudio[ext=m4a]",
     "overwrites": True,
+    "nopart": True,
     "quiet": True,
     "no_warnings": True,
 }
