@@ -28,8 +28,8 @@ Decisions, not facts the code shows: don't move code toward a different principl
 
 ## Runtime
 
-- Strict boot, forgiving runtime: anything wrong at boot (config errors, failed discovery, bad secrets) kills the process loudly; once running, retry, log, keep going. A dying scheduler thread raises SIGTERM so supervisor restarts orc.
-- One process: one Granian worker, one blocking thread, plus Flask, queue and paho threads. In-memory state is safe by that invariant plus `decorators.audio_lock` and `collections.LockedDict`. Add nothing assuming several workers; don't move shared state into the database to "fix" that. A dying scheduler stops orc by sending SIGTERM to its parent; Granian has no hung-request timeout.
+- Strict boot, forgiving runtime: anything wrong at boot (config errors, failed discovery, bad secrets) kills the process loudly; once running, retry, log, keep going.
+- One process: one Granian worker, one blocking thread, plus Flask, queue and paho threads. In-memory state is safe by that invariant plus `decorators.audio_lock` and `collections.LockedDict`. Add nothing assuming several workers; don't move shared state into the database to "fix" that. A dying scheduler thread sends SIGTERM to its parent (Granian's main process), so supervisor restarts orc; Granian has no hung-request timeout.
 - One long-lived instance (prod on the Pi) plus throwaway dev servers: migrations and compatibility concern one database.
 - The Pi's constraint is CPU (memory and disk have headroom). Keep sustained CPU low and boot fast: new code adds no boot-time work (exception: the media sync, which keeps `media_dir` and `orc_media` in step).
 - Clean boot log: startup prints only exceptions and stub-provider warnings; silence library noise at its source.
