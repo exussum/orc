@@ -957,6 +957,7 @@ def _media(kind: m.MediaKind, name: str, make: Callable[[Path], str]) -> m.Media
     path = Path(config.settings.media_dir) / name
     if (file := sqlite.fetch_media_file(name)) is None or not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
+        sqlite.delete_media((name,))
         file = m.MediaFile(name, kind, make(path), local_now())
         sqlite.insert_media(file)
     return file
