@@ -13,8 +13,8 @@ LABELS = ["Application", "Interview", "Interviewing/Recruiter", "Recruiter", "Wo
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
 HOUR = timedelta(hours=1)
 CUTOFF = NOW - timedelta(days=7)
-ALL = [Classify("spence", label) for label in LABELS]
-LINKEDIN = Rule("spence", "*@linkedin.com", "LinkedIn")
+ALL = [Classify("alice", label) for label in LABELS]
+LINKEDIN = Rule("alice", "*@linkedin.com", "LinkedIn")
 REPORT = ("quarterly report", "quarterly report numbers")
 PIZZA = ("pizza night", "pizza dinner with friends")
 
@@ -107,7 +107,7 @@ def test_rule_beats_guess(box: FakeBox) -> None:
 def test_first_matching_rule_wins(box: FakeBox) -> None:
     box.put("5", sender="felix@felix.test")
 
-    run([Rule("spence", "felix@*", "Felix"), Rule("spence", "*@felix.test", "Co-op")])
+    run([Rule("alice", "felix@*", "Felix"), Rule("alice", "*@felix.test", "Co-op")])
 
     assert box.added == {"Felix": ["5"]}
 
@@ -176,7 +176,7 @@ def test_read_mail_follows_rules(box: FakeBox) -> None:
 def test_classified_guess_applied(box: FakeBox, text: tuple[str, str], added: dict[str, list[str]]) -> None:
     box.put("14", text=text)
 
-    run(classify=[Classify("spence", "Recruiter")])
+    run(classify=[Classify("alice", "Recruiter")])
 
     assert box.added == added
 
