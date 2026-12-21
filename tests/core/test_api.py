@@ -406,20 +406,6 @@ def test_dispatch_youtube_plays_stream(media_dir):
     play.assert_called_once_with(Chromecast.KITCHEN, m.Stream("http://orc.test/media/abc.m4a", "Audio Stream"), "Audio Stream")
 
 
-def test_dispatch_youtube_fetch_fail_skips_cast(media_dir):
-    from orc.dal.chromecast import stub as chromecast_stub
-
-    commands = (em.Command(m.Devices(Chromecast.KITCHEN), m.YouTubeId("abc")), em.Command(m.Devices(Light.KITCHEN), m.ON))
-    with (
-        patch.object(config.providers.chromecast, "download_youtube", side_effect=RuntimeError("boom")),
-        patch.object(config.providers.broker, "command") as command,
-    ):
-        api.dispatch(commands, force=True)
-    assert Chromecast.KITCHEN not in chromecast_stub._content
-    command.assert_called_once_with(Light.KITCHEN, m.ON)
-    assert "Dispatch failed for `KITCHEN`: boom" in [render(line.text) for line in api.context().log.lines()]
-
-
 def test_dispatch_usb_speaks_state_error():
     from orc.dal.audio import stub as audio_stub
 

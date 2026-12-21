@@ -378,10 +378,13 @@ def restore_scene(key: str, commands: m.Commands) -> None:
 
 
 def dispatch(commands: m.Commands, force: bool = False) -> None:
-    streams: dict[m.YouTubeId, m.Stream] = {}
     worker = continue_run(_dispatch_one)
     commands = squish(commands)
     survived = set(commands) if force else set(context().engine.apply_override(commands))
+    streams: dict[m.YouTubeId, m.Stream] = {}
+    for id in {c.value for c in commands if c in survived and isinstance(c.value, m.YouTubeId)}:
+        file = _media(m.MediaKind.YOUTUBE, f"{id}.m4a", partial(config.providers.chromecast.download_youtube, id))
+        streams[id] = m.Stream(_media_url(file.name), file.title)
 
     todo: list[_Job] = []
     for command in commands:
@@ -396,14 +399,6 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
             if isinstance(command.value, m.AcState):
                 command = replace(command, value=ac_command(w, command.value))
             elif isinstance(command.value, m.YouTubeId):
-                if command.value not in streams:
-                    try:
-                        download = partial(config.providers.chromecast.download_youtube, command.value)
-                        file = _media(m.MediaKind.YOUTUBE, f"{command.value}.m4a", download)
-                        streams[command.value] = m.Stream(_media_url(file.name), file.title)
-                    except Exception as exc:
-                        _report_failure(w, exc)
-                        continue
                 command = replace(command, value=streams[command.value])
             todo.append((dispatch_handler, w, command))
 
