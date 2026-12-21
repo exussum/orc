@@ -43,7 +43,7 @@ Decisions, not facts the code shows: don't move code toward a different principl
 ## Product boundaries
 
 - Hubitat and Chromecast hardware are effectively end-of-life: keep their seams thin (DAL provider contracts) so replacing is cheap; don't migrate early.
-- Local-first: LAN protocols (local ThinQ2 for the AC, local piper TTS, mosquitto on the same box). Cloud only for data that exists only there (weather, holidays, flights). Sanctioned exception: Chromecast announcements use Google TTS because piper is slow on the Pi.
+- Local-first: LAN protocols (local ThinQ2 for the AC, local piper TTS, mosquitto on the same box). Cloud only for data that exists only there (weather, holidays, flights). Sanctioned exception: Chromecast announcements use Google TTS because piper is slow on the Pi. Alert videos use piper (rendered once per text, then cached in `media_dir`).
 - Unauthenticated app; auth is the reverse proxy's job. The config file is trusted input: device expressions and react `if` text go through a bare `eval`.
 - Alerts: emergency (leaks) may fire at any hour; warning and attention audio must not wake anyone. Leak response stays alert-only: people close valves.
 - Presence stops at home or away: no location history, patterns or per-person analytics. Guests are invisible by design (a guest alone means "nobody home"); no guest heuristics.

@@ -1,12 +1,13 @@
 import io
 import subprocess
 import tempfile
-import urllib.request
+import wave
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageText
 
-from orc.dal.chromecast import check_length, tts_url
+from orc.dal.audio import voice
+from orc.dal.chromecast import check_length
 
 ALERT_IMAGE_SIZE = (1280, 720)
 
@@ -15,20 +16,19 @@ _ALERT_MIN_FONT_SIZE = 24
 _ALERT_VIDEO_SECONDS = 300
 _ALERT_LOOP_SECONDS = 20
 _TTS_SAMPLE_RATE = 24000
-_TTS_TIMEOUT = 10
 
 
 def render_alert_video(text: str) -> bytes:
     check_length(text, "Alert")
     with tempfile.TemporaryDirectory() as d:
-        png, mp3 = Path(d) / "a.png", Path(d) / "a.mp3"
-        seg, mp4 = Path(d) / "seg.mp4", Path(d) / "a.mp4"
+        png, wav, seg, mp4 = Path(d) / "a.png", Path(d) / "a.wav", Path(d) / "seg.mp4", Path(d) / "a.mp4"
         png.write_bytes(_render_alert_image(text))
-        mp3.write_bytes(_tts_mp3(text))
+        with wave.open(str(wav), "wb") as speech:
+            voice().synthesize_wav(text, speech)
         audio = f"[1:a]aresample={_TTS_SAMPLE_RATE},apad=whole_dur={_ALERT_LOOP_SECONDS}[a]"
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error"]
-            + ["-loop", "1", "-i", str(png), "-i", str(mp3)]
+            + ["-loop", "1", "-i", str(png), "-i", str(wav)]
             + ["-filter_complex", audio, "-map", "0:v", "-map", "[a]"]
             + ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", "1"]
             + ["-c:a", "aac", "-b:a", "64k", "-t", str(_ALERT_LOOP_SECONDS), str(seg)],
@@ -53,9 +53,3 @@ def _render_alert_image(text: str) -> bytes:
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     return buf.getvalue()
-
-
-def _tts_mp3(text: str) -> bytes:
-    req = urllib.request.Request(tts_url(text), headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=_TTS_TIMEOUT) as resp:  # nosemgrep
-        return resp.read()
