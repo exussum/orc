@@ -684,10 +684,12 @@ def _report_failure(w: m.DeviceEnum, exc: Exception) -> None:
     msg = m.Text(Message.DISPATCH_FAILED, device=w.name, exc=exc)
     context().log.write(msg)
     notify(msg, m.Notification(("dispatch",)))
-    try:
-        alert(m.Alarm.ATTENTION, text=msg)
-    except Exception:
-        pass
+    device = _alarm_device(m.Alarm.ATTENTION)
+    command = em.Command(m.Devices(device), m.Speak(msg.plain()))
+    for _ in range(2):
+        with contextlib.suppress(Exception):
+            config.registry.dispatch_handlers[device.kind](context(), device, command)
+            return
 
 
 def _op_cmp(k: m.DeviceCommand) -> tuple[float, int]:
