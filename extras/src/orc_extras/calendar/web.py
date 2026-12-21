@@ -40,7 +40,7 @@ def refresh() -> Response:
         plugins.schedule_events, app.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
     )
     ActiveTrigger.set(m.Trigger("calendar", log_source=plugins.Log.CALENDAR))
-    app.orc.log.write("Calendar refreshed")
+    app.orc.log.write(m.Text("Calendar refreshed"))
     return redirect(url_for("calendar.index"))
 
 

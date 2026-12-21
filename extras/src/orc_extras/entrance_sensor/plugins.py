@@ -12,6 +12,7 @@ from orc.log import ActiveThread, ActiveTrigger
 SNAPSHOT_NAME = "entrance_sensor"
 CLEANUP_JOB_ID = "trigger-sensor"
 TRIGGER_MSG = "Entrance sensor triggered"
+APPLYING = "Applying {name!c} rules"
 
 
 class Visit(NamedTuple):
@@ -40,7 +41,7 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
         ActiveTrigger.update(log_source=Log.ENTRANCE)
         ActiveThread.set(thread)
         if not previous:
-            ctx.log.write(TRIGGER_MSG)
+            ctx.log.write(m.Text(TRIGGER_MSG))
         ctx.scheduler.now(_run_motion, (sensor, new), name="Entrance Motion")
 
 
@@ -61,7 +62,7 @@ def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> N
         ctx.api.delete_all_presence()
         restore = _restorable(ctx, sensor, ctx.engine.pop_snapshot(SNAPSHOT_NAME))
         timed_name, timed_commands = _timed_commands(ctx, sensor)
-        ctx.log.write(f"Applying `{timed_name}` rules")
+        ctx.log.write(m.Text(APPLYING, name=timed_name))
         ctx.api.dispatch((*restore, *timed_commands), force=True)
     else:
         ctx.api.run_action(sensor.rules.inside)
@@ -85,18 +86,18 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
 
     if people or door_open:
         ctx.api.run_action(payload.rules.present)
-        ctx.log.write(payload.message.log_door_open if door_open else payload.message.log_present)
+        ctx.log.write(m.Text.literal(payload.message.log_door_open if door_open else payload.message.log_present))
     elif payload.setting.listener in present:
         # Visitor left, the listener stayed: restore the pre-visit state
         ctx.api.restore_scene(SNAPSHOT_NAME, ())
         ctx.api.run_action(payload.rules.absent)
-        ctx.log.write(payload.message.log_absent)
+        ctx.log.write(m.Text.literal(payload.message.log_absent))
     else:
         end = ctx.api.local_now() + timedelta(minutes=payload.setting.snapshot)
         ctx.api.override_scene(SNAPSHOT_NAME, ctx.config.ad_hoc_routines[payload.rules.shutdown].commands, end, SNAPSHOT_NAME)
-        ctx.log.write(payload.message.log_shutdown)
+        ctx.log.write(m.Text.literal(payload.message.log_shutdown))
         if not visit.present_before and not present:
-            ctx.log.write(payload.message.log_nobody, notification=m.Notification(("entrance",), "/presence/"))
+            ctx.log.write(m.Text.literal(payload.message.log_nobody), notification=m.Notification(("entrance",), "/presence/"))
 
 
 def _door_open(ctx: m.AppContext, sensor: SimpleNamespace) -> bool:

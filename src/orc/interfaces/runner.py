@@ -119,8 +119,8 @@ def _step(boot: Boot, name: str) -> Iterator[None]:
     ActiveThread.set(boot.thread)
     if boot.started is None:
         boot.started = start
-        boot.log.write(Message.BOOT)
-    boot.log.write(Message.BOOT_STEP.format(name=name, seconds=f"{time.perf_counter() - start:.1f}"))
+        boot.log.write(m.Text(Message.BOOT))
+    boot.log.write(m.Text(Message.BOOT_STEP, name=name, seconds=f"{time.perf_counter() - start:.1f}"))
 
 
 def setup_scheduler(ctx: m.AppContext) -> None:
@@ -166,7 +166,7 @@ def _start_services(ctx: m.AppContext, boot: Boot) -> None:
     assert boot.started is not None
     ActiveTrigger.set(boot.trigger)
     ActiveThread.set(boot.thread)
-    boot.log.write(Message.BOOT_TOTAL.format(seconds=f"{time.perf_counter() - boot.started:.1f}"))
+    boot.log.write(m.Text(Message.BOOT_TOTAL, seconds=f"{time.perf_counter() - boot.started:.1f}"))
     print(f"{api.local_now().isoformat()}: ORC Started", file=sys.stderr, flush=True)
 
 

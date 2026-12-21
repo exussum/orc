@@ -26,5 +26,5 @@ def _on_event(ctx: m.AppContext, status: m.Status) -> None:
 def _log_low(payload: tuple[str, str], *, ctx: m.AppContext) -> None:
     name, level = payload
     ActiveTrigger.set(m.Trigger("battery", log_source=m.LogSource.SYSTEM))
-    msg = Message.LOW_BATTERY.format(device=name, level=level)
+    msg = m.Text(Message.LOW_BATTERY, device=name, level=level)
     ctx.log.write(msg, notification=m.Notification(("battery", name), "/device/"))

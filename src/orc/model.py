@@ -1,5 +1,6 @@
 import importlib
 import math
+import string
 import threading
 from collections.abc import Callable, ItemsView, Iterable
 from dataclasses import dataclass, field
@@ -341,9 +342,26 @@ class Collapse:
 type LineAttr = Notified | Link | Skipped | Collapse
 
 
+@dataclass(init=False)
+class Text:
+    template: str
+    values: dict[str, Any]
+
+    def __init__(self, template: str, /, **values: Any) -> None:
+        self.template = template
+        self.values = values
+
+    @classmethod
+    def literal(cls, text: str) -> Text:
+        return cls("{text}", text=text)
+
+    def plain(self) -> str:
+        return _PLAIN.format(self.template, **self.values)
+
+
 class Line(NamedTuple):
     timestamp: datetime
-    text: str
+    text: Text
     source: LogSourceEnum
     thread: UUID | None
     metadata: frozenset[LineAttr] = frozenset()
@@ -388,12 +406,7 @@ class IotJob:
 
 
 class Speak(str):
-    """A Command value meaning 'speak this text aloud' — distinct from a plain str
-    (a file path or stream URL) and an int (volume). Log messages use backticks for
-    markdown emphasis in the log view; strip them here since TTS shouldn't say them."""
-
-    def __new__(cls, text: str) -> Self:
-        return super().__new__(cls, text.replace("`", ""))
+    pass
 
 
 class MediaUrl(str):
@@ -798,6 +811,15 @@ class Registry:
     setup_hooks: list[Callable[[AppContext], None]]
     blueprints: list[tuple[str, str, Blueprint]] = field(default_factory=list)
     secrets: dict[str, Callable[[str], Any]] = field(default_factory=dict)
+
+
+class _PlainFormatter(string.Formatter):
+    @override
+    def convert_field(self, value: Any, conversion: str | None) -> Any:
+        return value if conversion == "c" else super().convert_field(value, conversion)
+
+
+_PLAIN = _PlainFormatter()
 
 
 def _within_a_mired(a: int, b: int) -> bool:

@@ -156,5 +156,5 @@ def _run_event(payload: CalendarJob, *, ctx: m.AppContext) -> None:
         destination = payload.destination
         record(RecentEvent(*destination, ctx.api.local_now().timestamp()))
         link = str(CHOOSER_URL.with_query(title=summary, url=destination.url, address=destination.address))
-        ctx.log.write(summary, notification=m.Notification(("calendar",), link), link=link)
-        ctx.api.alert(m.Alarm.ATTENTION, text=summary)
+        ctx.log.write(m.Text.literal(summary), notification=m.Notification(("calendar",), link), link=link)
+        ctx.api.alert(m.Alarm.ATTENTION, text=m.Text.literal(summary))

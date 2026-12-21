@@ -15,7 +15,7 @@ from orc import model as m
 from orc.interfaces.runner import _build_flask
 from orc.interfaces.web import bp, group_log
 from orc.log import ActiveThread, ActiveTrigger
-from tests.harness import Chromecast, Light
+from tests.harness import Chromecast, Light, render
 
 MAC = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:130.0) Gecko/20100101 Firefox/130.0"}
 ANDROID = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/128.0 Mobile Safari/537.36"}
@@ -101,7 +101,7 @@ def test_delayed_ad_hoc_nests_under_queued_entry(flask_client, ctx, config_ad_ho
         frozen.shift(timedelta(minutes=7))
         job.fn()
     [queued] = group_log(api.context().log.lines())
-    assert [child.text for child in queued.children] == ["Running `r`"]
+    assert [render(child.text) for child in queued.children] == ["Running `r`"]
     command_dispatch.assert_called_once_with(action.commands, force=True)
 
 
@@ -253,7 +253,7 @@ def test_pause_logs_change(flask_client, ctx, paused, text):
     ctx.scheduler.once(_noop, datetime(2100, 1, 1, tzinfo=UTC), id="iot-x", name="Up", queue=m.Queue.IOT)
     flask_client.get(f"/api/schedule/iot/iot-x/pause?paused={int(paused)}")
     [line] = api.context().log.lines()
-    assert line.text.startswith(f"{text}: `Up` (")
+    assert render(line.text).startswith(f"{text}: `Up` (")
 
 
 def test_pause_unknown_job_returns_404(flask_client):
@@ -336,14 +336,14 @@ def test_sched_badges(flask_client, kwargs, present, present_badges, absent_badg
 def test_log_page_bells_line_and_parent(flask_client):
     ActiveTrigger.set(m.Trigger("bell", log_source=m.LogSource.SYSTEM))
     with ActiveThread.open():
-        api.context().log.write("Walk in")
-        api.context().log.write("Nobody home", notification=m.Notification(("entrance",)))
+        api.context().log.write(m.Text.literal("Walk in"))
+        api.context().log.write(m.Text.literal("Nobody home"), notification=m.Notification(("entrance",)))
     html = flask_client.get("/log/").get_data(as_text=True)
     assert html.count("🔔") == 2
 
 
 def test_log_page_links_line_before_action(flask_client):
-    api.context().log.write("Standup", link="/api/calendar/choose/?title=a")
+    api.context().log.write(m.Text.literal("Standup"), link="/api/calendar/choose/?title=a")
     html = flask_client.get("/log/").get_data(as_text=True)
     assert (
         '<a href="/api/calendar/choose/?title=a">🔗</a>\n                            <div class="orc-log-action truncate min-w-0">Standup'
@@ -364,7 +364,9 @@ def test_system_page_logs_holiday_failure(flask_client):
     with patch.object(config.providers.holiday, "market_holiday", side_effect=ConnectionError("down")):
         assert flask_client.get("/system/").status_code == 200
     lines = api.context().log.lines()
-    assert lines and all(line.text.startswith("Market holiday check failed") and line.source is m.LogSource.SYSTEM for line in lines)
+    assert lines and all(
+        render(line.text).startswith("Market holiday check failed") and line.source is m.LogSource.SYSTEM for line in lines
+    )
 
 
 def test_system_page_lists_each_light(flask_client):
@@ -482,7 +484,7 @@ def test_run_unknown_job_404(flask_client):
 
 
 def _line(text, second, *, source=m.LogSource.MANUAL, thread=None, attrs=()):
-    return m.Line(datetime(2026, 1, 5, 12, 0, second, tzinfo=config.settings.tz), text, source, thread, frozenset(attrs))
+    return m.Line(datetime(2026, 1, 5, 12, 0, second, tzinfo=config.settings.tz), m.Text.literal(text), source, thread, frozenset(attrs))
 
 
 T1, T2 = UUID(int=1), UUID(int=2)
@@ -502,19 +504,19 @@ def _page_rows(flask_client, lines):
 def test_group_thread_under_oldest_header():
     lines = [_line("c", 3, thread=T1), _line("b", 2, thread=T1), _line("a", 1, thread=T1)]
     rows = group_log(lines)
-    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("a", ["b", "c"])]
+    assert [(render(r.head.text), [render(c.text) for c in r.children]) for r in rows] == [("a", ["b", "c"])]
 
 
 def test_group_thread_sits_at_oldest_line():
     lines = [_line("x", 4), _line("c", 3, thread=T1), _line("s", 2), _line("a", 1, thread=T1)]
     rows = group_log(lines)
-    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("x", []), ("s", []), ("a", ["c"])]
+    assert [(render(r.head.text), [render(c.text) for c in r.children]) for r in rows] == [("x", []), ("s", []), ("a", ["c"])]
 
 
 def test_group_separate_threads_stay_apart():
     lines = [_line("b2", 4, thread=T2), _line("b1", 3, thread=T1), _line("a2", 2, thread=T2), _line("a1", 1, thread=T1)]
     rows = group_log(lines)
-    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("a2", ["b2"]), ("a1", ["b1"])]
+    assert [(render(r.head.text), [render(c.text) for c in r.children]) for r in rows] == [("a2", ["b2"]), ("a1", ["b1"])]
 
 
 def test_group_skipped_head_flagged(flask_client):
@@ -548,7 +550,7 @@ def test_group_skipped_standalone_hideable(flask_client):
 def test_group_rolls_up_collapse_run():
     lines = [_line("c", 6, attrs=COLLAPSE), _line("b", 3, attrs=COLLAPSE), _line("a", 0, attrs=COLLAPSE)]
     rows = group_log(lines)
-    assert [(r.head.text, [c.text for c in r.children]) for r in rows] == [("3 devices changed", ["a", "b", "c"])]
+    assert [(render(r.head.text), [render(c.text) for c in r.children]) for r in rows] == [("3 devices changed", ["a", "b", "c"])]
 
 
 def test_group_rollup_head_is_summary_on_page(flask_client):
@@ -558,7 +560,7 @@ def test_group_rollup_head_is_summary_on_page(flask_client):
 
 def test_group_rollup_breaks_past_window():
     lines = [_line("c", 9, attrs=COLLAPSE), _line("a", 0, attrs=COLLAPSE)]
-    assert [r.head.text for r in group_log(lines)] == ["c", "a"]
+    assert [render(r.head.text) for r in group_log(lines)] == ["c", "a"]
 
 
 def test_group_rollup_breaks_on_source():
@@ -566,17 +568,17 @@ def test_group_rollup_breaks_on_source():
         _line("b", 1, source=m.LogSource.PLUGIN, attrs=COLLAPSE),
         _line("a", 0, source=m.LogSource.MANUAL, attrs=COLLAPSE),
     ]
-    assert [r.head.text for r in group_log(lines)] == ["b", "a"]
+    assert [render(r.head.text) for r in group_log(lines)] == ["b", "a"]
 
 
 def test_group_no_rollup_without_collapse():
     lines = [_line("b", 1), _line("a", 0)]
-    assert [(r.head.text, r.children) for r in group_log(lines)] == [("b", ()), ("a", ())]
+    assert [(render(r.head.text), r.children) for r in group_log(lines)] == [("b", ()), ("a", ())]
 
 
 def test_group_thread_lines_never_roll_up():
     lines = [_line("b", 1, attrs=COLLAPSE), _line("a", 0, thread=T1, attrs=COLLAPSE)]
-    assert [(r.head.text, [c.text for c in r.children]) for r in group_log(lines)] == [("b", []), ("a", [])]
+    assert [(render(r.head.text), [render(c.text) for c in r.children]) for r in group_log(lines)] == [("b", []), ("a", [])]
 
 
 def test_group_notified_from_child(flask_client):

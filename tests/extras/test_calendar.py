@@ -16,7 +16,7 @@ import orc.interfaces.web
 from orc import model as m
 from orc.kernel.declarations import Declarations
 from orc.kernel.loader import load_plugin_config
-from tests.harness import plugin_config, queued, texts
+from tests.harness import plugin_config, queued, render, texts
 
 TZ = ZoneInfo("America/New_York")
 START = datetime(2026, 1, 6, 1, tzinfo=ZoneInfo("UTC"))
@@ -274,7 +274,7 @@ def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
     backend = SimpleNamespace(fetch_ical=lambda *args: iter([ical]))
 
     def chimes():
-        return [c for c in ctx.api.alert.call_args_list if c.kwargs.get("text") == "Standup"]
+        return [c for c in ctx.api.alert.call_args_list if "text" in c.kwargs and render(c.kwargs["text"]) == "Standup"]
 
     plugins._schedule(backend, settings, [("work", "ICS", None)], ctx=ctx)
     frozen_clock.move_to(start + timedelta(seconds=1))

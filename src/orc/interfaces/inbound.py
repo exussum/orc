@@ -20,14 +20,14 @@ def on_heard(person: str, when: datetime) -> None:
 def on_expired(*, queue: Any, job: Any, ctx: m.AppContext) -> None:
     with ActiveThread.fresh():
         ActiveTrigger.set(m.Trigger("expired", log_source=m.LogSource.SYSTEM))
-        ctx.log.write(Message.TASK_EXPIRED.format(id=job.name or job.id))
+        ctx.log.write(m.Text(Message.TASK_EXPIRED, id=job.name or job.id))
 
 
 def on_cancelled(*, queue: Any, job: Any, ctx: m.AppContext) -> None:
     with ActiveThread.fresh():
         if job.id in config.ad_hoc_routines:
             ActiveTrigger.set(m.Trigger(job.id, log_source=m.LogSource.MANUAL))
-            ctx.log.write(Message.TASK_CANCELLED.format(id=job.name or job.id))
+            ctx.log.write(m.Text(Message.TASK_CANCELLED, id=job.name or job.id))
 
 
 def rebuild_iot_cron() -> None:

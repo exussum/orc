@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from orc import model as m
 
-type Notify = Callable[[str, m.Notification], None]
+type Notify = Callable[[m.Text, m.Notification], None]
 
 
 class _ActiveState(threading.local):
@@ -128,53 +128,54 @@ class Message:
     BOOT_STEP: str = "{name} — {seconds}s"
     BOOT_TOTAL: str = "started in {seconds}s"
 
-    SNAPSHOT_TAKEN: str = "Snapshot for `{name}` until {end:%H:%M}: 💡 {lights} · 🔊 {sounds}"
+    SNAPSHOT_TAKEN: str = "Snapshot for {name!c} until {end:%H:%M}: 💡 {lights} · 🔊 {sounds}"
     SNAPSHOT_RESTORE: str = "Restore Snapshot"
-    SNAPSHOT_RESTORED: str = "Snapshot for `{name}` restored"
+    SNAPSHOT_RESTORED: str = "Snapshot for {name!c} restored"
 
     THEME_OVERRIDE_CLEARED: str = "Theme override cleared"
-    THEME_OVERRIDE_SET: str = "Theme override set: `{name}` {start}..{end}"
+    THEME_OVERRIDE_SET: str = "Theme override set: {name!c} {start}..{end}"
     HOLIDAY_CHECK_FAILED: str = "Market holiday check failed for {day}, treating it as a work day: {exc}"
 
-    LIGHT_TEST_STILL_ON: str = "Light test: still on: `{names}`"
-    LIGHT_TEST_STILL_OFF: str = "Light test: still off: `{names}`"
+    LIGHT_TEST_STILL_ON: str = "Light test: still on: {names!c}"
+    LIGHT_TEST_STILL_OFF: str = "Light test: still off: {names!c}"
     SOUND_TEST_TEXT: str = "Test"
 
     RULE_SKIPPED: str = "skipped: {detail}"
     RULE_WEATHER: str = "weather: {triggers}"
-    RULE_SUPPRESSED: str = "Suppressed by snapshot: {kinds}"
-    DISPATCH_FAILED: str = "Dispatch failed for `{device}`: {exc}"
-    VIRTUAL_DEVICE_SKIPPED: str = "Skipped `{device}`: virtual device, nothing to dispatch"
+    RULE_SUPPRESSED: str = "Suppressed by snapshot: {kind!c}"
+    DISPATCH_FAILED: str = "Dispatch failed for {device!c}: {exc}"
+    VIRTUAL_DEVICE_SKIPPED: str = "Skipped {device!c}: virtual device, nothing to dispatch"
 
-    PRESENCE_SCAN_FAILED: str = "Presence scan failed for `{name}`: {exc}"
-    PRESENCE_DETECTED: str = "Presence detected: `{name}`"
-    PRESENCE_LOST: str = "Presence lost: `{name}`"
-    PRESENCE_EXPIRED: str = "Presence expired: `{name}`"
-    PRESENCE_CHECKED_IN: str = "Presence checked in: `{name}`"
+    PRESENCE_SCAN_FAILED: str = "Presence scan failed for {name!c}: {exc}"
+    PRESENCE_DETECTED: str = "Presence detected: {name!c}"
+    PRESENCE_LOST: str = "Presence lost: {name!c}"
+    PRESENCE_EXPIRED: str = "Presence expired: {name!c}"
+    PRESENCE_CHECKED_IN: str = "Presence checked in: {name!c}"
     PRESENCE_RESCAN: str = "Presence rescan"
 
-    TAG_KEY_UPDATED: str = "Tag key for `{name}` read from Find Hub: {key}"
-    TAG_KEY_FAILED: str = "Find Hub lookup failed for `{name}`: {exc}"
+    TAG_KEY_UPDATED: str = "Tag key for {name!c} read from Find Hub: {key}"
+    TAG_KEY_FAILED: str = "Find Hub lookup failed for {name!c}: {exc}"
 
-    TASK_QUEUED: str = "Queued: `{id}` (until {when:%I:%M})"
-    TASK_EXPIRED: str = "Expired: `{id}` was not run in time"
-    TASK_CANCELLED: str = "Cancelled: `{id}`"
-    TASK_PAUSED: str = "Paused: `{id}` ({when:%a %I:%M %p})"
-    TASK_UNPAUSED: str = "Unpaused: `{id}` ({when:%a %I:%M %p})"
-    BUTTON_ACTION_UNKNOWN: str = "Unknown button action: `{id}`"
-    LOW_BATTERY: str = "Low battery on `{device}` ({level})"
-    ROOM_SET: str = "Room: `{id}` {state}"
-    DEVICE_SET: str = "`{name}` {what}"
-    DEVICE_SET_VOLUME: str = "volume {level}"
-    DEVICE_SET_LEVEL: str = "level {level}"
+    TASK_QUEUED: str = "Queued: {id!c} (until {when:%I:%M})"
+    TASK_EXPIRED: str = "Expired: {id!c} was not run in time"
+    TASK_CANCELLED: str = "Cancelled: {id!c}"
+    TASK_PAUSED: str = "Paused: {id!c} ({when:%a %I:%M %p})"
+    TASK_UNPAUSED: str = "Unpaused: {id!c} ({when:%a %I:%M %p})"
+    BUTTON_ACTION_UNKNOWN: str = "Unknown button action: {id!c}"
+    LOW_BATTERY: str = "Low battery on {device!c} ({level})"
+    ROOM_SET: str = "Room: {id!c} {state}"
+    RUNNING: str = "Running {name!c}"
+    DEVICE_SET: str = "{name!c} {state}"
+    DEVICE_SET_VOLUME: str = "{name!c} volume {level}"
+    DEVICE_SET_LEVEL: str = "{name!c} level {level}"
 
-    EXTERNAL_CHANGE: str = "`{device}` {attribute}: {old} → {new}"
+    EXTERNAL_CHANGE: str = "{device!c} {attribute}: {old} → {new}"
     ROLLED_UP: str = "{count} devices changed"
-    CONFLICTING_ARMS: str = "`{device}` given conflicting states in one run: {states}"
+    CONFLICTING_ARMS: str = "{device!c} given conflicting states in one run: {states}"
 
     ANNOUNCE: str = "Announce: {text}"
 
-    PUSH_FAILED: str = "Push failed for `…{endpoint}`: {exc}"
+    PUSH_FAILED: str = "Push failed for {endpoint!c}: {exc}"
     PUSH_GREETING: str = "Notifications enabled on this device"
 
 
@@ -186,11 +187,11 @@ class Log:
         self._notify = notify
         self._lock = threading.Lock()
         self._lines: deque[m.Line] = deque(maxlen=self.SIZE)
-        self.last_action: str | None = None
+        self.last_action: m.Text | None = None
 
     def write(
         self,
-        action: str,
+        action: m.Text,
         *,
         notification: m.Notification | None = None,
         link: str | None = None,

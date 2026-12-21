@@ -29,7 +29,7 @@ def _run_button(payload: tuple[str, m.Button], *, ctx: m.AppContext) -> None:
     action, trigger = payload
     ActiveTrigger.set(trigger)
     if not ctx.api.run_action(action):
-        msg = Message.BUTTON_ACTION_UNKNOWN.format(id=action)
+        msg = m.Text(Message.BUTTON_ACTION_UNKNOWN, id=action)
         system = replace(trigger, log_source=m.LogSource.SYSTEM)
         ActiveTrigger.set(system)
         ctx.log.write(msg, notification=m.Notification(("button",)))

@@ -10,6 +10,10 @@ from orc.collections import partition
 from orc.log import ActiveTrigger
 from orc_extras.react.model import AcSubject, CastSubject, Device, FormulaSubject, Log, MqttDeviceSubject, State
 
+RUNNING = "Running {name!c}"
+SLEEPING = "{name!c} sleeping until {until:%H:%M}"
+AWAKE = "{name!c} awake"
+
 JOB_ID = "react"
 
 
@@ -21,13 +25,13 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
         if watch in state.groups[name].watches:
             ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
             state.delayed.pop(watch, None)
-    ctx.log.write(f"`{name}` sleeping until {until:%H:%M}")
+    ctx.log.write(m.Text(SLEEPING, name=name, until=until))
     return until
 
 
 def wake(ctx: m.AppContext, name: str) -> None:
     ctx.plugin_state[orc_extras.react].disabled.pop(name, None)
-    ctx.log.write(f"`{name}` awake")
+    ctx.log.write(m.Text(AWAKE, name=name))
 
 
 def disabled_until(state: State, name: str, now: datetime) -> datetime | None:
@@ -143,8 +147,8 @@ def _log(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> None:
     ctx.log.write(_line(ctx, watch))
 
 
-def _line(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> str:
-    return f"Running `{ctx.plugin_state[orc_extras.react].name_of[watch]}`"
+def _line(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> m.Text:
+    return m.Text(RUNNING, name=ctx.plugin_state[orc_extras.react].name_of[watch])
 
 
 def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:

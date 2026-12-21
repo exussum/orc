@@ -32,7 +32,7 @@ def light_test(ctx: m.AppContext, device: str | None) -> None:
         if wrong:
             template = Message.LIGHT_TEST_STILL_OFF if expect_on else Message.LIGHT_TEST_STILL_ON
             ActiveTrigger.update(log_source=m.LogSource.PLUGIN)
-            ctx.log.write(template.format(names=", ".join(wrong)))
+            ctx.log.write(m.Text(template, names=", ".join(wrong)))
 
     end = ctx.api.local_now() + _LIGHT_TEST_WINDOW
     ctx.api.override_scene("light_test", (em.Command(m.Devices(ctx.config.devices.Light), m.OFF),), end, "light_test")
@@ -54,4 +54,4 @@ def reboot(ctx: m.AppContext, device: str | None) -> None:
 
 def sound_test(ctx: m.AppContext, device: str | None) -> None:
     for severity in m.Alarm:
-        ctx.api.alert(severity, text=Message.SOUND_TEST_TEXT)
+        ctx.api.alert(severity, text=m.Text(Message.SOUND_TEST_TEXT))

@@ -1,5 +1,7 @@
+import string
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from orc_queue import api as oq
 
@@ -50,10 +52,22 @@ def manual_coordinator(scheduler: Scheduler, ctx: m.AppContext) -> None:
     scheduler._coordinator = oq.ManualCoordinator(*scheduler.queues().values(), context=ctx)
 
 
+def render(text: m.Text) -> str:
+    return _RENDER.format(text.template, **text.values)
+
+
 def texts(ctx: m.AppContext) -> list[str]:
-    return [line.text for line in reversed(ctx.log.lines())]
+    return [render(line.text) for line in reversed(ctx.log.lines())]
 
 
 def queued(ctx: m.AppContext, fn=None):
     jobs = [job for name in ctx.scheduler.queues() for job in ctx.scheduler.jobs(name)]
     return [job for job in jobs if fn is None or job.fn.fn is fn]
+
+
+class _RenderFormatter(string.Formatter):
+    def convert_field(self, value: Any, conversion: str | None) -> Any:
+        return f"`{value}`" if conversion == "c" else super().convert_field(value, conversion)
+
+
+_RENDER = _RenderFormatter()

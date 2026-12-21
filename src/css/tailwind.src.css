@@ -321,7 +321,7 @@
 }
 
 @layer base {
-    /* config-provided names in log messages (see the codespan filter) */
+    /* config-provided names in log messages (see the html filter) */
     code {
         color: #bbf7d0;
     }

@@ -20,7 +20,7 @@ from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound, runner
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger
-from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor, manual_coordinator, queued
+from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor, manual_coordinator, queued, render
 
 Light._sort = 0
 Chromecast._sort = 1
@@ -77,7 +77,7 @@ def system_snapshot(snapshot_commands):
 
 
 def _rows():
-    return [(row.head.text, [child.text for child in row.children]) for row in group_log(api.context().log.lines())]
+    return [(render(row.head.text), [render(child.text) for child in row.children]) for row in group_log(api.context().log.lines())]
 
 
 @pytest.fixture
@@ -380,7 +380,7 @@ def test_capture_sensors_lists_uncached():
 def test_dispatch_failure_joins_thread():
     with patch.object(config.providers.broker, "command", side_effect=RuntimeError("boom")), ActiveThread.open() as thread:
         api.dispatch((em.Command(m.Devices(Light.KITCHEN), m.ON),), force=True)
-    assert [(line.text, line.thread) for line in api.context().log.lines()][0] == ("Dispatch failed for `KITCHEN`: boom", thread)
+    assert [(render(line.text), line.thread) for line in api.context().log.lines()][0] == ("Dispatch failed for `KITCHEN`: boom", thread)
 
 
 @pytest.mark.parametrize("kind, spoken_on", [("Chromecast", "chromecast"), ("USB", "audio")])
@@ -417,7 +417,7 @@ def test_dispatch_youtube_fetch_fail_skips_cast(media_dir):
         api.dispatch(commands, force=True)
     assert Chromecast.KITCHEN not in chromecast_stub._content
     command.assert_called_once_with(Light.KITCHEN, m.ON)
-    assert "Dispatch failed for `KITCHEN`: boom" in [line.text for line in api.context().log.lines()]
+    assert "Dispatch failed for `KITCHEN`: boom" in [render(line.text) for line in api.context().log.lines()]
 
 
 def test_dispatch_usb_speaks_state_error():
@@ -450,7 +450,10 @@ def test_dispatch_presence_rejects_other_state(state):
     api.dispatch((em.Command(m.Devices(Presence.ANN), state),), force=True)
 
     assert api.present_names() == set()
-    assert api.context().log.lines()[0].text == f"Dispatch failed for `ANN`: Presence devices only take a number of minutes, got {state!r}"
+    assert (
+        render(api.context().log.lines()[0].text)
+        == f"Dispatch failed for `ANN`: Presence devices only take a number of minutes, got {state!r}"
+    )
 
 
 class TestRefreshTagKeys:
@@ -464,7 +467,7 @@ class TestRefreshTagKeys:
         key = m.BleKey(b"Alice Tag".ljust(32, b"\0"), 0)
         assert sqlite.fetch_tags() == [m.Tag("Alice", key, None)]
         set_key.assert_called_once_with("Alice", key)
-        assert [line.text for line in api.context().log.lines()] == [
+        assert [render(line.text) for line in api.context().log.lines()] == [
             "Tag key for `Alice` read from Find Hub: e595fa93 paired 1969-12-31 19:00:00"
         ]
 
@@ -487,7 +490,7 @@ class TestRefreshTagKeys:
         monkeypatch.setattr(findhub_stub, "identity_key", MagicMock(side_effect=RuntimeError("boom")))
         api.refresh_tag_keys()
         assert sqlite.fetch_tags() == []
-        assert [line.text for line in api.context().log.lines()] == ["Find Hub lookup failed for `Alice`: boom"]
+        assert [render(line.text) for line in api.context().log.lines()] == ["Find Hub lookup failed for `Alice`: boom"]
 
 
 class TestLog:
@@ -506,7 +509,7 @@ class TestLog:
     def test_thread_line_notifies(self, ctx):
         ActiveTrigger.set(m.Trigger("x", id=X, log_source=m.LogSource.PLUGIN))
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False), ActiveThread.open():
-            api.context().log.write("later `x`", notification=m.Notification(("calendar", "dentist")))
+            api.context().log.write(m.Text("later {a!c}", a="x"), notification=m.Notification(("calendar", "dentist")))
         [job] = queued(ctx, api._push_job)
         assert job.payload == (
             "plugin",
@@ -518,7 +521,7 @@ class TestLog:
     def test_link_rides_push_as_given(self, ctx):
         notification = m.Notification(("calendar",), "https://meet.google.com/abc?x=1")
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False):
-            api.context().log.write("standup", notification=notification)
+            api.context().log.write(m.Text.literal("standup"), notification=notification)
         [job] = queued(ctx, api._push_job)
         assert job.payload[2] == notification
 
@@ -552,7 +555,7 @@ class TestLog:
         api._push_job(("plugin", "Leak at kitchen", "leak", None), ctx=api._ctx)
         assert push_provider.send.call_args_list == [call(s, "plugin", "Leak at kitchen", "leak") for s in push_subscriptions]
         assert set(sqlite.fetch_push_subscriptions()) == {push_subscriptions[0], push_subscriptions[2]}
-        assert [line.text for line in api.context().log.lines()] == ["Push failed for `…xample/c`: boom"]
+        assert [render(line.text) for line in api.context().log.lines()] == ["Push failed for `…xample/c`: boom"]
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False)
@@ -603,7 +606,7 @@ class TestWorkDayTheme:
         ActiveTrigger.set(TRIGGER)
         with patch.object(config.providers.holiday, "market_holiday", side_effect=exc):
             assert api.calculate_theme(date(2026, 1, 5)) == m.THEME_WORK_DAY
-        assert [(line.text, line.source) for line in api.context().log.lines()] == [
+        assert [(render(line.text), line.source) for line in api.context().log.lines()] == [
             (f"Market holiday check failed for 2026-01-05, treating it as a work day: {exc}", m.LogSource.SYSTEM)
         ]
 
@@ -620,7 +623,9 @@ class TestWorkDayTheme:
         with patch.object(config.providers.holiday, "market_holiday", side_effect=ConnectionError("down")):
             inbound.rebuild_iot_cron()
         lines = api.context().log.lines()
-        assert lines and all(line.text.startswith("Market holiday check failed") and line.source is m.LogSource.SYSTEM for line in lines)
+        assert lines and all(
+            render(line.text).startswith("Market holiday check failed") and line.source is m.LogSource.SYSTEM for line in lines
+        )
 
     def test_override_decides(self):
         api.set_theme_override("day off", date(2026, 1, 5), date(2026, 1, 5))
@@ -829,7 +834,7 @@ class TestPresence:
         api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
         command_dispatch.assert_called_once()
         assert _rows()[0] == ("Running `sunny-r`", ["weather: SUNNY"])
-        assert api.context().log.last_action == "Running `sunny-r`"
+        assert render(api.context().log.last_action) == "Running `sunny-r`"
 
     def test_same_named_routines_get_two_rows(self, ctx):
         rule = self._presence_routine("sunny-r", m.Weather(m.WeatherCondition.SUNNY))
@@ -915,7 +920,7 @@ class TestPresence:
 
     @staticmethod
     def _texts():
-        return [line.text for line in api.context().log.lines()]
+        return [render(line.text) for line in api.context().log.lines()]
 
     def test_mark_reports_detected_once(self):
         api.mark_present(["Alice"], api.local_now())
@@ -935,7 +940,7 @@ class TestPresence:
     def test_report_logs_lost_after_expiry(self):
         api.mark_present(["Alice"], api.local_now())
         api.expire_presence(["Alice"], force=True)
-        assert api.context().log.lines()[0].text == "Presence lost: `Alice`"
+        assert render(api.context().log.lines()[0].text) == "Presence lost: `Alice`"
 
     def test_check_probes_stale_tags_or_all_if_asked(self):
         api.mark_present(["Bob"], api.local_now())
@@ -1059,7 +1064,7 @@ def test_squish_logs_unsaid_field_conflict():
     squished = api.squish(commands, log_conflicts=True)
     assert [c.value for c in squished] == [m.LightState(switch=m.ON, level=50)]
     assert [line.text for line in api.context().log.lines()] == [
-        api.Message.CONFLICTING_ARMS.format(device=Light.KITCHEN.name, states="on, 50")
+        m.Text(api.Message.CONFLICTING_ARMS, device=Light.KITCHEN.name, states="on, 50")
     ]
 
 
@@ -1081,7 +1086,7 @@ class TestCancelledListener:
         with config_ad_hoc({"movie": object()}):
             inbound.on_cancelled(queue=None, job=job, ctx=ctx)
         [line] = ctx.log.lines()
-        assert (line.text, line.source) == ("Cancelled: `Nice Name`", m.LogSource.MANUAL)
+        assert (render(line.text), line.source) == ("Cancelled: `Nice Name`", m.LogSource.MANUAL)
 
     def test_cancel_other_job_logs_nothing(self, ctx, config_ad_hoc):
         with config_ad_hoc({}):
@@ -1151,14 +1156,8 @@ def test_alert_emergency_video_cached(media_dir):
         patch.object(alerts, "render_alert_video", return_value=b"v") as render,
         patch.object(config.providers.chromecast, "play") as play,
     ):
-        api.alert(m.Alarm.EMERGENCY, text="Leak")
-        api.alert(m.Alarm.EMERGENCY, text="Leak")
+        api.alert(m.Alarm.EMERGENCY, text=m.Text.literal("Leak"))
+        api.alert(m.Alarm.EMERGENCY, text=m.Text.literal("Leak"))
     render.assert_called_once_with("Leak")
     videos = [c.args[1] for c in play.call_args_list if isinstance(c.args[1], m.AlertVideo)]
     assert videos and set(videos) == {m.AlertVideo(f"http://orc.test/media/{name}")}
-
-
-def test_alert_video_strips_backticks(media_dir):
-    with patch.object(alerts, "render_alert_video", return_value=b"v") as render:
-        assert api.alert_video("`Leak`") == api.alert_video("Leak")
-    render.assert_called_once_with("Leak")

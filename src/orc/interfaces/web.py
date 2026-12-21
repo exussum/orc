@@ -1,13 +1,13 @@
 import json
-import re
+import string
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from functools import cache
 from itertools import chain, groupby
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple, cast, override
 from urllib.parse import urlparse
 from uuid import UUID
 
@@ -31,7 +31,6 @@ from orc.log import ActiveThread, ActiveTrigger, Message
 
 _DEVICE_TYPE_ORDER = {"Light": 0, "Chromecast": 2, "AC": 3}
 _GRID_WIDTH = 5
-_CODESPAN_RE = re.compile(r"`([^`]+)`")
 
 
 _STATIC = Path(orc.__file__).parent / "static"
@@ -127,10 +126,9 @@ app = cast(OrcFlask, _current_app)
 bp = Blueprint("controls", __name__)
 
 
-@bp.app_template_filter("codespan")
-def codespan(text: str) -> Markup:
-    """Log messages mark config-provided names with backticks; render them as <code>."""
-    return Markup(_CODESPAN_RE.sub(r"<code>\1</code>", str(escape(text))))  # nosemgrep: explicit-unescape-with-markup
+@bp.app_template_filter("html")
+def html(text: m.Text) -> Markup:
+    return Markup(_HTML.format(text.template, **text.values))  # nosemgrep: explicit-unescape-with-markup
 
 
 @bp.errorhandler(400)
@@ -270,7 +268,7 @@ def run_routine(id: str) -> dict[str, Any]:
 def checkin_presence(name: str) -> dict[str, Any]:
     ActiveTrigger.set(m.Trigger(_person(name), log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
-        app.orc.log.write(Message.PRESENCE_CHECKED_IN.format(name=name))
+        app.orc.log.write(m.Text(Message.PRESENCE_CHECKED_IN, name=name))
         api.mark_present([name], api.local_now() + timedelta(hours=config.settings.checkin_hours), forced=True)
     return {}
 
@@ -279,7 +277,7 @@ def checkin_presence(name: str) -> dict[str, Any]:
 def expire_presence(name: str) -> dict[str, Any]:
     ActiveTrigger.set(m.Trigger(_person(name), log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
-        app.orc.log.write(Message.PRESENCE_EXPIRED.format(name=name))
+        app.orc.log.write(m.Text(Message.PRESENCE_EXPIRED, name=name))
         api.expire_presence([name], force=True)
     return {}
 
@@ -379,7 +377,7 @@ def group_log(lines: Sequence[m.Line]) -> list[LogRow]:
 def _row(group: list[m.Line]) -> LogRow:
     if group[0].thread is None and len(group) > 1:
         first = group[0]
-        summary = m.Line(first.timestamp, Message.ROLLED_UP.format(count=len(group)), first.source, None, frozenset())
+        summary = m.Line(first.timestamp, m.Text(Message.ROLLED_UP, count=len(group)), first.source, None, frozenset())
         return LogRow(summary, tuple(group))
     return LogRow(group[0], tuple(group[1:]))
 
@@ -399,7 +397,7 @@ def pause(queue: str, id: str) -> dict[str, Any]:
     if job is None or not api.set_job_paused(id, paused, m.QueueName(queue)):
         abort(404, "Unknown job")
     template = Message.TASK_PAUSED if paused else Message.TASK_UNPAUSED
-    app.orc.log.write(template.format(id=job.name or job.id, when=job.run_at.astimezone(config.settings.tz)))
+    app.orc.log.write(m.Text(template, id=job.name or job.id, when=job.run_at.astimezone(config.settings.tz)))
     return {}
 
 
@@ -433,7 +431,7 @@ def presence() -> str:
     return render_template("presence.html", rows=rows, strip_suffix="." + config.settings.lan_domain)
 
 
-def _device_command(kind: str, name: str, state: str) -> tuple[str, m.DeviceCommand]:
+def _device_command(kind: str, name: str, state: str) -> tuple[m.Text, m.DeviceCommand]:
     if not (device := config.devices.device(kind, name)):
         abort(404, "Unknown device")
     try:
@@ -443,12 +441,12 @@ def _device_command(kind: str, name: str, state: str) -> tuple[str, m.DeviceComm
     if device.kind == "AC" and value in (m.ON, m.OFF):
         value = m.AcState(power=value)
     if not isinstance(value, int):
-        what = state
+        line = m.Text(Message.DEVICE_SET, name=device.label, state=state)
     elif device.kind in ("Chromecast", "USB"):
-        what = Message.DEVICE_SET_VOLUME.format(level=value)
+        line = m.Text(Message.DEVICE_SET_VOLUME, name=device.label, level=value)
     else:
-        what = Message.DEVICE_SET_LEVEL.format(level=value)
-    return Message.DEVICE_SET.format(name=device.label, what=what), em.Command(m.Devices(device), value)
+        line = m.Text(Message.DEVICE_SET_LEVEL, name=device.label, level=value)
+    return line, em.Command(m.Devices(device), value)
 
 
 def _devices_api(entries: list[dict[str, str]]) -> dict[str, Any]:
@@ -500,7 +498,7 @@ def presence_state() -> dict[str, Any]:
 def run_presence_check() -> dict[str, Any]:
     ActiveTrigger.set(m.Trigger("presence", log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
-        app.orc.log.write(Message.PRESENCE_RESCAN)
+        app.orc.log.write(m.Text(Message.PRESENCE_RESCAN))
         api.rescan_presence()
     return {}
 
@@ -559,8 +557,8 @@ def set_theme() -> dict[str, Any]:
 def announce() -> dict[str, Any]:
     text = request.form["text"]
     ActiveTrigger.set(m.Trigger("announce", log_source=m.LogSource.MANUAL))
-    app.orc.log.write(Message.ANNOUNCE.format(text=text))
-    api.alert(m.Alarm.WARNING, text=text)
+    app.orc.log.write(m.Text(Message.ANNOUNCE, text=text))
+    api.alert(m.Alarm.WARNING, text=m.Text.literal(text))
     return {}
 
 
@@ -674,3 +672,30 @@ def _person(name: str) -> str:
     if name not in {person.name for person in config.people}:
         abort(404, f"Unknown person: {name}")
     return name
+
+
+@dataclass(frozen=True)
+class _Code:
+    value: Any
+
+
+class _HtmlFormatter(string.Formatter):
+    @override
+    def parse(self, format_string: str) -> Iterable[tuple[str, str | None, str | None, str | None]]:
+        for literal, field, spec, conversion in super().parse(format_string):
+            yield str(escape(literal)), field, spec, conversion
+
+    @override
+    def convert_field(self, value: Any, conversion: str | None) -> Any:
+        return _Code(value) if conversion == "c" else super().convert_field(value, conversion)
+
+    @override
+    def format_field(self, value: Any, format_spec: str) -> str:
+        match value:
+            case _Code(inner):
+                return f"<code>{escape(format(inner, format_spec))}</code>"
+            case _:
+                return str(escape(format(value, format_spec)))
+
+
+_HTML = _HtmlFormatter()

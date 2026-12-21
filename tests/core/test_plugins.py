@@ -8,7 +8,7 @@ from orc.dal import broker
 from orc.dal.mqtt import hubitat
 from orc.log import ActiveTrigger
 from orc.plugins import battery, buttons
-from tests.harness import Light, queued, texts
+from tests.harness import Light, queued, render, texts
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ class TestButtons:
         with patch.object(api, "alert"):
             buttons._run_button(("No Such Routine", m.Button("1", log_source=m.LogSource.EXTERNAL)), ctx=ctx)
         [line] = ctx.log.lines()
-        assert "No Such Routine" in line.text
+        assert "No Such Routine" in render(line.text)
 
 
 @pytest.mark.parametrize(
@@ -72,7 +72,7 @@ def test_notifies_on_entering_critical(ctx, old, new, expected):
         func, payload = now.call_args[0]
         func(payload, ctx=ctx)
         [line] = ctx.log.lines()
-        assert line.text == "Low battery on `front door` (CRITICAL)"
+        assert render(line.text) == "Low battery on `front door` (CRITICAL)"
         assert line.notified
         [push] = queued(ctx, api._push_job)
         assert push.payload[2] == m.Notification(("battery", "front door"), "/device/")

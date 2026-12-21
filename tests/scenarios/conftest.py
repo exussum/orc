@@ -27,7 +27,7 @@ from orc.interfaces.runner import _build_flask
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger, continue_run
 from orc.security import FMDN_SERVICE_UUID
-from tests.harness import SCENARIOS
+from tests.harness import SCENARIOS, render
 
 # Device targets from config.ccfg mapped to fixed ids; a target missing here is a virtual device.
 ZIGBEE = {
@@ -269,11 +269,14 @@ class House:
 
     def log_rows(self) -> list[tuple[str, str, list[str]]]:
         """Each activity-log row as (source, head line, child lines), newest row first."""
-        return [(row.head.source.value, row.head.text, [line.text for line in row.children]) for row in group_log(self.ctx.log.lines())]
+        return [
+            (row.head.source.value, render(row.head.text), [render(line.text) for line in row.children])
+            for row in group_log(self.ctx.log.lines())
+        ]
 
     def activity(self) -> list[str]:
         """Every line in the activity log, newest row first, as its text."""
-        return [line.text for row in group_log(self.ctx.log.lines()) for line in (row.head, *row.children)]
+        return [render(line.text) for row in group_log(self.ctx.log.lines()) for line in (row.head, *row.children)]
 
 
 def _inline_map(self, func, items, **kwargs):

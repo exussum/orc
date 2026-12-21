@@ -13,7 +13,7 @@
                 <div class="flex items-center gap-1.5" style="padding-left: 1.5rem">
                     {% if child.notified %}<span>🔔</span>{% endif %}
                     {% if child.link %}<a href="{{ child.link }}">🔗</a>{% endif %}
-                    <div class="orc-log-action truncate min-w-0">{{ child.text|codespan }}</div>
+                    <div class="orc-log-action truncate min-w-0">{{ child.text|html }}</div>
                 </div>
             </td>
         </tr>
@@ -47,7 +47,7 @@
                         <div class="flex items-center gap-1.5">
                             {% if ([row.head] + row.children|list)|map(attribute="notified")|max %}<span>🔔</span>{% endif %}
                             {% if row.head.link %}<a href="{{ row.head.link }}">🔗</a>{% endif %}
-                            <div class="orc-log-action truncate min-w-0">{{ row.head.text|codespan }}</div>
+                            <div class="orc-log-action truncate min-w-0">{{ row.head.text|html }}</div>
                             <span class="orc-log-caret text-gray-400 cursor-pointer{% if not row.children %} invisible{% endif %}">▾</span>
                         </div>
                     </td>

@@ -38,7 +38,7 @@ def device_certificate(device_id: str) -> dict[str, Any] | list[Any]:
     body = request.get_json(force=True)
     signed = api.sign_device_csr(body["csr"].encode(), device_id)
     ActiveTrigger.set(m.Broker(name=device_id, origin=SOURCE, log_source=LogSource.LG_AC))
-    app.orc.log.write(f"AC {device_id[:8]}: paired")
+    app.orc.log.write(m.Text("AC {id}: paired", id=device_id[:8]))
     return api.cert_response(signed)
 
 
@@ -82,6 +82,6 @@ def command() -> dict[str, Any] | list[Any]:
         if asked.fan_mode is None or asked.temperature is None:
             return {"error": "a setpoint needs fan_mode and temperature"}
     ActiveTrigger.set(m.Trigger("lg_ac", log_source=LogSource.LG_AC))
-    app.orc.log.write(f"AC {device_id[:8]}: {asked}")
+    app.orc.log.write(m.Text("AC {id}: {asked}", id=device_id[:8], asked=asked))
     app.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
     return {"status": "sent", "device": device_id, "command": str(asked)}

@@ -7,6 +7,9 @@ from orc.log import ActiveTrigger
 from orc_extras.gmail_sorter import api
 from orc_extras.gmail_sorter.model import Account, Log, State
 
+FAILED = "Failed: {exc}"
+UNREAD = "{name}: {count} unread"
+
 CRON_ID = "gmail-sorter-cron"
 CRON_NAME = "Gmail Sorter"
 
@@ -30,7 +33,7 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
                 state.scanned.setdefault(account.address, set()),
             )
         except Exception as exc:
-            ctx.log.write(f"Failed: {exc}")
+            ctx.log.write(m.Text(FAILED, exc=exc))
             continue
         _notify_unread(ctx, state, account, unread)
 
@@ -48,6 +51,6 @@ def _notify_unread(ctx: m.AppContext, state: State, account: Account, unread: se
         return
     state.notified[account.address] = digest
     ctx.api.notify(
-        f"{account.name}: {len(unread)} unread",
+        m.Text(UNREAD, name=account.name, count=len(unread)),
         m.Notification(("gmail-unread", account.name), f"https://mail.google.com/mail/?authuser={account.address}"),
     )

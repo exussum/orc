@@ -10,6 +10,9 @@ from orc.log import ActiveTrigger
 from orc.model import Alarm, AppContext
 from orc_extras.travel.model import Arrival, Extra, Log, Runtime, Schedule, TravelJob
 
+LATE = "You're running late for {target}. Leaving now, you'll arrive around {eta:%I:%M %p}."
+LEAVE = "Time to leave for {target}."
+
 _FLIGHT_RE = re.compile(r"^(?=.*[A-Za-z])[A-Za-z0-9]{2,3}\s?\d{1,4}$")
 _REFRESH_INTERVAL = timedelta(minutes=10)
 _REFRESH_HORIZON = timedelta(hours=2)
@@ -94,7 +97,7 @@ def run_job(payload: TravelJob, *, ctx: AppContext) -> None:
             payload.arrive = arrival.when
     except ValueError as exc:
         ActiveTrigger.set(m.Trigger(payload.summary, log_source=Log.TRAVEL))
-        ctx.log.write(str(exc))
+        ctx.log.write(m.Text.literal(str(exc)))
         _reschedule(ctx, payload, now + _REFRESH_INTERVAL)
         return
     payload.leave_at, payload.late, payload.eta = sched.leave_at, sched.late, sched.eta
@@ -111,11 +114,11 @@ def _alert(ctx: AppContext, job: TravelJob, arrival: Arrival, sched: Schedule, t
     ctx.api.alert(Alarm.WARNING, text=message)
 
 
-def _leave_message(job: TravelJob, arrival: Arrival, sched: Schedule, tz: Any) -> str:
+def _leave_message(job: TravelJob, arrival: Arrival, sched: Schedule, tz: Any) -> m.Text:
     target = _target(job, arrival)
     if job.late and sched.eta:
-        return f"You're running late for {target}. Leaving now, you'll arrive around {sched.eta.astimezone(tz):%I:%M %p}."
-    return f"Time to leave for {target}."
+        return m.Text(LATE, target=target, eta=sched.eta.astimezone(tz))
+    return m.Text(LEAVE, target=target)
 
 
 def _target(job: TravelJob, arrival: Arrival) -> str:

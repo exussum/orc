@@ -132,7 +132,7 @@ def subscribe_push(subscription: m.PushSubscription, *, greet: bool = False) -> 
     sqlite.insert_push_subscription(subscription)
     if greet:
         notify(
-            Message.PUSH_GREETING,
+            m.Text(Message.PUSH_GREETING),
             m.Notification(("greeting",)),
             (subscription,),
         )
@@ -143,11 +143,11 @@ def unsubscribe_push(endpoint: str) -> None:
 
 
 def notify(
-    action: str,
+    action: m.Text,
     notification: m.Notification,
     subscriptions: tuple[m.PushSubscription, ...] | None = None,
 ) -> None:
-    _schedule_push(ActiveTrigger.get().log_source, action.replace("`", ""), notification, subscriptions)
+    _schedule_push(ActiveTrigger.get().log_source, action.plain(), notification, subscriptions)
 
 
 def add_listener(fn: m.Listener) -> None:
@@ -305,7 +305,7 @@ def run_action(
     else:
         return False
 
-    display = f"Running `{action.name}`"
+    display = m.Text(Message.RUNNING, name=action.name)
     with _record_duration(id):
         if action.delay and not skip_delay:
             when = local_now() + action.delay
@@ -317,7 +317,7 @@ def run_action(
                 action.fn()
 
             with ActiveThread.open():
-                ctx.log.write(Message.TASK_QUEUED.format(id=action.name, when=when))
+                ctx.log.write(m.Text(Message.TASK_QUEUED, id=action.name, when=when))
                 ctx.scheduler.once(run, when, id=id, name=action.name, queue=m.Queue.ADHOC)
         else:
             with ActiveThread.open():
@@ -341,7 +341,7 @@ def run_room(id: str, state: str | None) -> None:
         case _:
             raise ValueError(f"Unknown room state: {state}")
     with ActiveThread.open():
-        line = context().log.write(Message.ROOM_SET.format(id=id, state=state))
+        line = context().log.write(m.Text(Message.ROOM_SET, id=id, state=state))
         context().log.last_action = line.text
         with _record_duration(id):
             dispatch(commands, force=True)
@@ -365,7 +365,7 @@ def override_scene(key: str, commands: m.Commands, end: datetime, label: str) ->
         captured = capture_lights() + capture_sounds()
         context().engine.save_snapshot(key, m.SnapShot(captured, end, label))
         lights, sounds = snapshot_counts(captured)
-        context().log.write(Message.SNAPSHOT_TAKEN.format(name=label, end=end, lights=lights, sounds=sounds))
+        context().log.write(m.Text(Message.SNAPSHOT_TAKEN, name=label, end=end, lights=lights, sounds=sounds))
     dispatch(commands, force=True)
 
 
@@ -373,7 +373,7 @@ def restore_scene(key: str, commands: m.Commands) -> None:
     snapshot = context().engine.pop_snapshot(key)
     if snapshot:
         commands = snapshot.routine
-        context().log.write(Message.SNAPSHOT_RESTORED.format(name=snapshot.label))
+        context().log.write(m.Text(Message.SNAPSHOT_RESTORED, name=snapshot.label))
     dispatch(commands, force=True)
 
 
@@ -387,9 +387,9 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
     for command in commands:
         w = command.subject.one()
         if command not in survived:
-            context().log.write(Message.RULE_SUPPRESSED.format(kinds=f"`{w.kind}`"))
+            context().log.write(m.Text(Message.RULE_SUPPRESSED, kind=w.kind))
         elif w in config.virtual_devices:
-            context().log.write(Message.VIRTUAL_DEVICE_SKIPPED.format(device=w.name), skipped="virtual device")
+            context().log.write(m.Text(Message.VIRTUAL_DEVICE_SKIPPED, device=w.name), skipped="virtual device")
         elif (dispatch_handler := config.registry.dispatch_handlers.get(w.kind)) is None:
             raise LookupError(f"no dispatch handler for `{w.kind}`")
         else:
@@ -411,7 +411,7 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
         list(ex.map(worker, todo))
 
 
-def alert(severity: m.Alarm, *, text: str | None = None, path: str | None = None) -> None:
+def alert(severity: m.Alarm, *, text: m.Text | None = None, path: str | None = None) -> None:
     if (text is None) == (path is None):
         raise ValueError("alert() requires exactly one of text or path")
     device = _alarm_device(severity)
@@ -421,11 +421,11 @@ def alert(severity: m.Alarm, *, text: str | None = None, path: str | None = None
     if severity is m.Alarm.EMERGENCY:
         dispatch(config.routines[config.settings.emergency_routine].commands, force=True)
         if text is not None:
-            dispatch((em.Command(m.Devices(config.devices.Chromecast), m.AlertVideo(alert_video(text))),), force=True)
+            dispatch((em.Command(m.Devices(config.devices.Chromecast), m.AlertVideo(alert_video(text.plain()))),), force=True)
             if not isinstance(device, config.devices.Chromecast):
-                dispatch((em.Command(m.Devices(device), m.Speak(text)),), force=True)
+                dispatch((em.Command(m.Devices(device), m.Speak(text.plain())),), force=True)
     elif text is not None:
-        dispatch((em.Command(m.Devices(device), m.Speak(text)),), force=True)
+        dispatch((em.Command(m.Devices(device), m.Speak(text.plain())),), force=True)
     else:
         assert path is not None
         dispatch((em.Command(m.Devices(device), path),), force=True)
@@ -520,19 +520,19 @@ def refresh_tag_keys() -> None:
             if not stored or stored.eik != key.eik:
                 sqlite.upsert_tag_key(tag.person, key)
                 net.presence.set_key(tag.person, key)
-                context().log.write(Message.TAG_KEY_UPDATED.format(name=tag.person, key=_key_summary(key)))
+                context().log.write(m.Text(Message.TAG_KEY_UPDATED, name=tag.person, key=_key_summary(key)))
         except Exception as exc:
-            context().log.write(Message.TAG_KEY_FAILED.format(name=tag.person, exc=exc))
+            context().log.write(m.Text(Message.TAG_KEY_FAILED, name=tag.person, exc=exc))
 
 
 def apply_theme_change(name: str, start: date | None, end: date | None) -> None:
     if not name:
-        context().log.write(Message.THEME_OVERRIDE_CLEARED)
+        context().log.write(m.Text(Message.THEME_OVERRIDE_CLEARED))
         clear_theme_override()
     else:
         assert start is not None and end is not None  # a named theme override always carries a start/end window
         set_theme_override(name, start, end)
-        context().log.write(Message.THEME_OVERRIDE_SET.format(name=name, start=start, end=end))
+        context().log.write(m.Text(Message.THEME_OVERRIDE_SET, name=name, start=start, end=end))
     rebuild_iot_schedule()
 
 
@@ -585,7 +585,7 @@ def squish(
         squished = _squish(items)
         if log_conflicts and {c.value for c in items} - {c.value for c in squished}:
             states = ", ".join(str(c.value) for c in items)
-            context().log.write(Message.CONFLICTING_ARMS.format(device=what.name, states=states))
+            context().log.write(m.Text(Message.CONFLICTING_ARMS, device=what.name, states=states))
         flattened.extend(squished)
 
     flattened.sort(key=_op_cmp)
@@ -681,7 +681,7 @@ def _dispatch_one(job: _Job) -> None:
 
 
 def _report_failure(w: m.DeviceEnum, exc: Exception) -> None:
-    msg = Message.DISPATCH_FAILED.format(device=w.name, exc=exc)
+    msg = m.Text(Message.DISPATCH_FAILED, device=w.name, exc=exc)
     context().log.write(msg)
     notify(msg, m.Notification(("dispatch",)))
     try:
@@ -719,7 +719,7 @@ def _base_theme(today: date) -> str:
         holiday = config.providers.holiday.market_holiday(today)
     except (OSError, RuntimeError, ValueError, KeyError) as exc:  # request failures, the feed's error payload, malformed json or entries
         ActiveTrigger.update(log_source=m.LogSource.SYSTEM)
-        context().log.write(Message.HOLIDAY_CHECK_FAILED.format(day=today, exc=exc))
+        context().log.write(m.Text(Message.HOLIDAY_CHECK_FAILED, day=today, exc=exc))
         return m.THEME_WORK_DAY
     return m.THEME_DAY_OFF if holiday else m.THEME_WORK_DAY
 
@@ -765,7 +765,7 @@ def _sun_times(midnight: datetime, lat: float, long: float, sunset_lead_hours: i
 
 def run_schedule_routine(payload: m.IotJob, *, ctx: m.AppContext) -> None:
     with ActiveThread.open():
-        line = ctx.log.write(f"Running `{payload.rule.name}`")
+        line = ctx.log.write(m.Text(Message.RUNNING, name=payload.rule.name))
         ctx.log.last_action = line.text
         _run_rule(payload.rule, present_names())
 
@@ -780,10 +780,10 @@ def _run_rule(rule: m.Routine, pnames: set[str], *, force: bool = False) -> None
             absent = [f"{name} absent" for name in people if name not in pnames]
             weather = sorted({str(tag) for tag in tags if isinstance(tag, m.Weather)})
             detail = ", ".join([*absent, *weather]) or "no conditions met"
-        context().log.write(Message.RULE_SKIPPED.format(detail=detail), skipped=detail)
+        context().log.write(m.Text(Message.RULE_SKIPPED, detail=detail), skipped=detail)
         return
     elif weather_triggers := {str(c.tag) for c in matched if isinstance(c.tag, m.Weather)}:
-        context().log.write(Message.RULE_WEATHER.format(triggers=", ".join(sorted(weather_triggers))))
+        context().log.write(m.Text(Message.RULE_WEATHER, triggers=", ".join(sorted(weather_triggers))))
     dispatch(squish(matched, log_conflicts=True), force=force)
 
 
@@ -879,13 +879,13 @@ def _push_job(payload: tuple[str, str, m.Notification, tuple[m.PushSubscription,
             sqlite.delete_push_subscription(subscription.endpoint)
         except Exception as exc:
             ActiveTrigger.update(log_source=m.LogSource.SYSTEM)
-            context().log.write(Message.PUSH_FAILED.format(endpoint=subscription.endpoint[-8:], exc=exc))
+            context().log.write(m.Text(Message.PUSH_FAILED, endpoint="…" + subscription.endpoint[-8:], exc=exc))
 
 
 def log_external(status: m.Status) -> None:
     if status.source is m.Source.EXTERNAL:
         context().log.write(
-            Message.EXTERNAL_CHANGE.format(device=status.device.name, attribute=status.attribute, old=status.old, new=status.new)
+            m.Text(Message.EXTERNAL_CHANGE, device=status.device.name, attribute=status.attribute, old=status.old, new=status.new)
         )
 
 
@@ -910,7 +910,7 @@ def _check_presence_job(payload: None, *, ctx: m.AppContext) -> set[str]:
 def _scan_lan(forced: bool = False) -> set[str]:
     found, errors = net.scan_presence(config.people)
     for name, exc in errors:
-        msg = Message.PRESENCE_SCAN_FAILED.format(name=name, exc=exc)
+        msg = m.Text(Message.PRESENCE_SCAN_FAILED, name=name, exc=exc)
         context().log.write(msg, notification=m.Notification(("presence",), "/presence/"))
         alert(m.Alarm.ATTENTION, text=msg)
     return set_present(found, forced)
@@ -919,9 +919,9 @@ def _scan_lan(forced: bool = False) -> set[str]:
 def _report_presence(forced: bool = False) -> None:
     detected, lost = net.presence.report(_presence_cutoff(), forced)
     if detected:
-        context().log.write(Message.PRESENCE_DETECTED.format(name=", ".join(detected)))
+        context().log.write(m.Text(Message.PRESENCE_DETECTED, name=", ".join(detected)))
     if lost:
-        context().log.write(Message.PRESENCE_LOST.format(name=", ".join(lost)))
+        context().log.write(m.Text(Message.PRESENCE_LOST, name=", ".join(lost)))
 
 
 def _presence_cutoff() -> datetime:
@@ -943,7 +943,6 @@ def refresh_retry_stats() -> None:
 
 
 def alert_video(text: str) -> str:
-    text = text.replace("`", "")
     name = f"alert-{hashlib.sha256(text.encode()).hexdigest()[:16]}.mp4"
     _media(m.MediaKind.ALERT, name, partial(_write_alert_video, text))
     return _media_url(name)

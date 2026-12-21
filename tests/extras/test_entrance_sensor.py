@@ -13,7 +13,7 @@ from orc import model as m
 from orc.dal.mqtt import hubitat
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger, Log
-from tests.harness import NOW, Chromecast, Light, Sensor, plugin_config, queued, texts
+from tests.harness import NOW, Chromecast, Light, Sensor, plugin_config, queued, render, texts
 
 EVENT = m.Broker("5", origin="hubitat", log_source=m.LogSource.EXTERNAL)
 
@@ -143,8 +143,8 @@ def test_arrival_react_line_joins_visit(ctx):
     assert lines[0].thread is not None
     assert {line.thread for line in lines} == {lines[0].thread}
     [visit] = group_log(lines)
-    assert visit.head.text == plugins.TRIGGER_MSG
-    assert "Running `Arrival lamp`" in [child.text for child in visit.children]
+    assert render(visit.head.text) == plugins.TRIGGER_MSG
+    assert "Running `Arrival lamp`" in [render(child.text) for child in visit.children]
 
 
 def test_entrance_lights_turn_off_behind_you(ctx, sensor):
@@ -268,7 +268,7 @@ def _no_world(subject):
 
 
 def _lines(ctx):
-    return [line.text for line in reversed(ctx.log.lines()) if not line.notified]
+    return [render(line.text) for line in reversed(ctx.log.lines()) if not line.notified]
 
 
 def _cleanup(sensor, nobody_home_ctx, present_before=()):
