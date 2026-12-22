@@ -13,9 +13,9 @@ import orc
 from orc import api, config
 from orc import model as m
 from orc.interfaces.runner import _build_flask
-from orc.interfaces.web import bp, group_log
+from orc.interfaces.web import bp, group_log, start_request
 from orc.log import ActiveThread, ActiveTrigger
-from tests.harness import Chromecast, Light, render
+from tests.harness import Chromecast, Light, render, run_job
 
 MAC = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:130.0) Gecko/20100101 Firefox/130.0"}
 ANDROID = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/128.0 Mobile Safari/537.36"}
@@ -44,6 +44,7 @@ def duration_lookup():
 @pytest.fixture
 def flask_client(ctx):
     app = Flask(__name__, template_folder="../../src/orc/templates")
+    app.before_request(start_request)
     app.register_blueprint(bp)
     app.orc = ctx
     with app.test_client() as c:
@@ -99,7 +100,7 @@ def test_delayed_ad_hoc_nests_under_queued_entry(flask_client, ctx, config_ad_ho
         flask_client.get("/api/run/r")
         [job] = ctx.scheduler.jobs(m.Queue.ADHOC)
         frozen.shift(timedelta(minutes=7))
-        job.fn()
+        run_job(job)
     [queued] = group_log(api.context().log.lines())
     assert [render(child.text) for child in queued.children] == ["Running `r`"]
     command_dispatch.assert_called_once_with(action.commands, force=True)
@@ -166,14 +167,12 @@ def test_room_unknown_id_returns_404(flask_client, config_rooms, command_dispatc
 def test_set_theme_clear_passes_none_dates(flask_client, ctx, theme_change):
     flask_client.post("/api/schedule/theme", data={"theme": ""})
     theme_change.assert_called_once_with("", None, None)
-    assert ActiveTrigger.get().name == "theme"
 
 
 def test_set_theme_set_parses_dates(flask_client, ctx, theme_change):
     theme = next(iter(orc.config.themes))
     flask_client.post("/api/schedule/theme", data={"theme": theme, "start": "2100-01-01", "end": "2100-01-10"})
     theme_change.assert_called_once_with(theme, date(2100, 1, 1), date(2100, 1, 10))
-    assert ActiveTrigger.get().name == theme
 
 
 def test_set_theme_rejects_unknown_theme(flask_client, ctx, theme_change):
@@ -475,12 +474,21 @@ def test_system_jobs_show_date_once_with_run(flask_client):
 def test_run_job_queues_copy_now(flask_client):
     with patch.object(api, "run_job_now", return_value=True) as run:
         assert flask_client.get("/api/schedule/adhoc/b/run").status_code == 200
-    run.assert_called_once_with("b", "adhoc")
+    (id, queue, trigger), _ = run.call_args
+    assert (id, queue, trigger.log_source) == ("b", "adhoc", m.LogSource.MANUAL)
 
 
 def test_run_unknown_job_404(flask_client):
     with patch.object(api, "run_job_now", return_value=False):
         assert flask_client.get("/api/schedule/adhoc/nope/run").status_code == 404
+
+
+def test_request_resets_stale_trigger(flask_client, ctx):
+    ActiveTrigger.set(m.Trigger("stale", log_source=m.LogSource.SYSTEM))
+    with patch.object(api, "alert"):
+        assert flask_client.post("/api/announce", data={"text": "hi"}).status_code == 200
+    [line] = ctx.log.lines()
+    assert line.source is m.LogSource.MANUAL
 
 
 def _line(text, second, *, source=m.LogSource.MANUAL, thread=None, attrs=()):

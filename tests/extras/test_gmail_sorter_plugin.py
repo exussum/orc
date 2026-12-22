@@ -97,4 +97,4 @@ def test_load_settings_reads_cron_and_archive(state: model.State) -> None:
 
 def test_cron_registered_with_crontab(ctx, state) -> None:
     [job] = ctx.scheduler.jobs(m.Queue.FETCH)
-    assert (job.id, job.name, job.fn.fn) == ("gmail-sorter-cron", "Gmail Sorter", plugins._run_cycle)
+    assert (job.id, job.name, job.fn) == ("gmail-sorter-cron", "Gmail Sorter", plugins._run_cycle)

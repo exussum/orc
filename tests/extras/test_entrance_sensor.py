@@ -13,7 +13,7 @@ from orc import model as m
 from orc.dal.mqtt import hubitat
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger, Log
-from tests.harness import NOW, Chromecast, Light, Sensor, plugin_config, queued, render, texts
+from tests.harness import NOW, Chromecast, Light, Sensor, plugin_config, queued, render, run_job, texts
 
 EVENT = m.Broker("5", origin="hubitat", log_source=m.LogSource.EXTERNAL)
 
@@ -100,7 +100,7 @@ def test_walk_in_after_shutdown_restores_lights(ctx, sensor):
 @pytest.mark.parametrize("event", ["active", "inactive"])
 def test_motion_pushes_cleanup_job(ctx, sensor, event):
     _trigger_sensor(ctx, sensor, "5", event)
-    jobs = [(job.fn.fn, job.run_at, job.id) for job in queued(ctx)]
+    jobs = [(job.fn, job.run_at, job.id) for job in queued(ctx)]
     assert jobs == [(plugins._run_trigger_sensor_off, NOW + timedelta(minutes=2), "trigger-sensor")]
 
 
@@ -137,7 +137,7 @@ def test_arrival_react_line_joins_visit(ctx):
     for listener in listeners:
         listener(status)
     for job in queued(ctx):
-        job.fn(job.payload, ctx=ctx)  # the job carries its trigger and thread
+        run_job(job, ctx)  # the job carries its trigger and thread
 
     lines = ctx.log.lines()
     assert lines[0].thread is not None

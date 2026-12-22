@@ -20,7 +20,7 @@ from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound, runner
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger
-from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor, manual_coordinator, queued, render
+from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor, manual_coordinator, queued, render, run_job
 
 Light._sort = 0
 Chromecast._sort = 1
@@ -839,7 +839,7 @@ class TestPresence:
         with patch.object(api, "get_schedule", return_value=entries):
             api.rebuild_iot_schedule()
         for job in ctx.scheduler.jobs(m.Queue.IOT):
-            job.fn(job.payload, ctx=api.context())
+            run_job(job, api.context())
         assert len(_rows()) == 2
 
     def test_replay_day_skips_absent_people(self, command_dispatch, elapsed_schedule):
@@ -1082,7 +1082,7 @@ class TestCancelledListener:
         with config_ad_hoc({"movie": object()}):
             inbound.on_cancelled(queue=None, job=job, ctx=ctx)
         [line] = ctx.log.lines()
-        assert (render(line.text), line.source) == ("Cancelled: `Nice Name`", m.LogSource.MANUAL)
+        assert render(line.text) == "Cancelled: `Nice Name`"
 
     def test_cancel_other_job_logs_nothing(self, ctx, config_ad_hoc):
         with config_ad_hoc({}):
@@ -1097,6 +1097,20 @@ class TestCancelledListener:
         ctx.scheduler.start(ctx)
         assert ctx.scheduler.cancel("movie", m.Queue.ADHOC)
         assert seen == ["movie"]
+
+
+def test_run_now_copy_logs_as_given_trigger_in_job_thread(ctx):
+    def write() -> None:
+        api.context().log.write(m.Text.literal("ran"))
+
+    ActiveTrigger.set(m.Trigger("cron", log_source=m.LogSource.SYSTEM))
+    with ActiveThread.open() as thread:
+        ctx.scheduler.once(write, datetime(2030, 1, 1, tzinfo=config.settings.tz), id="later", name="Later")
+    assert ctx.scheduler.run_now("later", m.Queue.ADHOC, m.Trigger("later", log_source=m.LogSource.MANUAL))
+    [copy] = [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.id != "later"]
+    run_job(copy)
+    [line] = ctx.log.lines()
+    assert (line.source, line.thread) == (m.LogSource.MANUAL, thread)
 
 
 @pytest.fixture

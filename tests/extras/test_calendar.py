@@ -16,7 +16,7 @@ import orc.interfaces.web
 from orc import model as m
 from orc.kernel.declarations import Declarations
 from orc.kernel.loader import load_plugin_config
-from tests.harness import plugin_config, queued, render, texts
+from tests.harness import plugin_config, queued, render, run_job, texts
 
 TZ = ZoneInfo("America/New_York")
 START = datetime(2026, 1, 6, 1, tzinfo=ZoneInfo("UTC"))
@@ -253,7 +253,7 @@ def _run_due(queue, ctx):
             job = queue.pop()
         if job is None:
             return
-        job.fn(job.payload, ctx=ctx)
+        run_job(job, ctx)
 
 
 def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):

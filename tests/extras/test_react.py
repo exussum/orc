@@ -15,7 +15,7 @@ from orc import api
 from orc import model as m
 from orc.dal.mqtt import hubitat
 from orc.log import ActiveTrigger
-from tests.harness import AC, DEVICES, NOW, Chromecast, Light, Sensor, plugin_config, queued, texts
+from tests.harness import AC, DEVICES, NOW, Chromecast, Light, Sensor, plugin_config, queued, run_job, texts
 
 TRIGGER = m.Trigger("react", log_source=model.Log.REACT)
 EVENT = m.Broker("3", origin="hubitat", log_source=m.LogSource.EXTERNAL)
@@ -54,8 +54,7 @@ def deliver(ctx, status, trigger=None):
     plugins._on_event(ctx, ctx.sources, status)
     for job in [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.name == "React"]:
         ctx.scheduler.cancel(job.id, m.Queue.ADHOC)
-        job.context = ctx
-        queue_api.run(job)
+        run_job(job, ctx)
 
 
 @pytest.fixture
@@ -171,7 +170,7 @@ def test_sleeping_rule_scheds_only_recheck(ctx, react_rules, device_report):
     ActiveTrigger.set(TRIGGER)
     plugins.sleep(ctx, "Lights off")
     device_report("3", {"switch": m.ON}, m.OFF)
-    assert {job.fn.fn for job in queued(ctx)} == {plugins._recheck}
+    assert {job.fn for job in queued(ctx)} == {plugins._recheck}
 
 
 def test_sleep_cancels_pending_job(ctx, pending_jobs):

@@ -1,4 +1,3 @@
-import inspect
 import pickle
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -7,13 +6,14 @@ from uuid import UUID, uuid4
 
 import pytest
 from orc_engine import model as em
+from orc_queue import Event, Job, emit
 
 from orc import api
 from orc import model as m
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
-from orc.log import ActiveThread, ActiveTrigger, Log, continue_run
-from tests.harness import Light
+from orc.log import ActiveThread, ActiveTrigger, Log, LogContext
+from tests.harness import Light, run_job
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
 MANUAL = m.Trigger("press", log_source=m.LogSource.MANUAL)
@@ -66,36 +66,23 @@ def test_thread_survives_trigger_change(log):
     assert [line.thread for line in log.lines()] == [thread, thread]
 
 
-def test_carried_job_inherits_thread():
-    seen = []
-    ActiveTrigger.set(MANUAL)
-    with ActiveThread.open() as thread:
-        job = continue_run(lambda: seen.append((ActiveTrigger.get(), ActiveThread.get())))
-    assert ActiveThread.get() is None
-    job()
-    assert seen == [(MANUAL, thread)]
-    assert ActiveThread.get() is None
-
-
 def _pickled_job(payload, *, ctx):
     return payload, ActiveTrigger.get(), ActiveThread.get()
 
 
-def test_carry_pickles_with_trigger_and_thread():
+def test_job_meta_pickles_trigger_and_thread():
     ActiveTrigger.set(MANUAL)
     with ActiveThread.open() as thread:
-        job = continue_run(_pickled_job)
+        job = Job(NOW, None, _pickled_job, "x", meta=LogContext.active())
     # nosemgrep: python.lang.security.deserialization.pickle.avoid-pickle -- round-trips bytes this test just made
     restored = pickle.loads(pickle.dumps(job))
-    assert restored.fn is _pickled_job
-    assert list(inspect.signature(restored).parameters) == ["payload", "ctx"]
-    assert restored("x", ctx=None) == ("x", MANUAL, thread)
+    assert run_job(restored) == ("x", MANUAL, thread)
 
 
-def test_bare_carry_pickles_with_default_trigger():
+def test_bare_meta_pickles_default_trigger():
     # nosemgrep: python.lang.security.deserialization.pickle.avoid-pickle -- round-trips bytes this test just made
-    restored = pickle.loads(pickle.dumps(continue_run(_pickled_job)))
-    _, trigger, _ = restored("x", ctx=None)
+    restored = pickle.loads(pickle.dumps(Job(NOW, None, _pickled_job, "x", meta=LogContext.active())))
+    _, trigger, _ = run_job(restored)
     assert trigger is ActiveTrigger.DEFAULT  # on_heard compares DEFAULT by identity
 
 
@@ -111,7 +98,7 @@ def test_cron_carries_trigger_not_thread(file_scheduler):
     job = file_scheduler.cron(
         lambda: seen.append((ActiveTrigger.get(), ActiveThread.get())), "* * * * *", id="c", name="c", queue=m.Queue.ADHOC
     )
-    job.fn()
+    run_job(job)
     assert seen == [(MANUAL, None)]
 
 
@@ -127,7 +114,7 @@ def test_once_and_now_carry_thread(file_scheduler):
     for job in jobs:
         ActiveTrigger.clear()
         ActiveThread.clear()
-        job.fn()
+        run_job(job)
     assert seen == [(MANUAL, thread), (MANUAL, thread)]
 
 
@@ -135,8 +122,17 @@ def test_bare_job_starts_without_thread(file_scheduler):
     seen = []
     job = file_scheduler.once(lambda: seen.append(ActiveThread.get()), NOW, queue=m.Queue.ADHOC)
     ActiveThread.set(uuid4())
-    job.fn()
+    run_job(job)
     assert seen == [None]
+
+
+def test_running_event_activates_meta(file_scheduler):
+    ActiveTrigger.set(MANUAL)
+    with ActiveThread.open() as thread:
+        job = file_scheduler.once(_pickled_job, NOW, queue=m.Queue.ADHOC)
+    ActiveTrigger.clear()
+    emit(file_scheduler.events, Event.RUNNING, queue=None, job=job)
+    assert (ActiveTrigger.get(), ActiveThread.get()) == (MANUAL, thread)
 
 
 def test_dispatch_worker_inherits_thread():
@@ -196,7 +192,6 @@ def test_cancelled_starts_fresh_thread(log):
         inbound.on_cancelled(queue=None, job=SimpleNamespace(name="x", id="job1"), ctx=SimpleNamespace(log=log))
     [line] = log.lines()
     assert line.thread is None
-    assert line.source is m.LogSource.MANUAL
 
 
 def test_on_heard_idle_sets_query():

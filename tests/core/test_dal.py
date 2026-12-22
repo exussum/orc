@@ -28,7 +28,6 @@ from orc.dal.holiday import polygon
 from orc.dal.push import webpush
 from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
-from orc.log import ActiveTrigger, new_run_as
 from orc.model import BleKey
 from tests.harness import USB, Chromecast
 
@@ -646,20 +645,6 @@ def test_weather_empty_on_http_error():
             assert open_meteo.fetch_weather(asked, 1.0, 2.0) == frozenset()
             assert open_meteo.fetch_temperature(asked, 1.0, 2.0) is None
     open_meteo._forecast.cache_clear()
-
-
-def test_carried_clears_trigger_on_raise():
-    trigger = m.Trigger("x", log_source=m.LogSource.SYSTEM)
-    seen = []
-
-    def job():
-        seen.append(ActiveTrigger.get())
-        raise RuntimeError("boom")
-
-    with pytest.raises(RuntimeError):
-        new_run_as(job, trigger)()
-    assert seen == [trigger]
-    assert ActiveTrigger.get() is ActiveTrigger.DEFAULT
 
 
 def test_stale_card_cache_clears_on_open_failure():

@@ -23,7 +23,7 @@ from orc import model as m
 from orc.dal import net
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
-from orc.interfaces.web import OrcFlask, bp
+from orc.interfaces.web import OrcFlask, bp, start_request
 from orc.kernel.loader import check_secrets
 from orc.log import ActiveThread, ActiveTrigger, Log, Message
 
@@ -193,7 +193,7 @@ def _build_flask(ctx: m.AppContext) -> OrcFlask:
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
     app.orc = ctx
     app.jinja_env.globals.update(build_sha=_build.SHA, build_time=_build.BUILD_TIME)
-    app.before_request(ActiveThread.clear)  # each request starts with no log thread, plugin blueprints included
+    app.before_request(start_request)  # each request starts as Manual with no log thread, plugin blueprints included
     app.register_blueprint(bp)
     for plugin, namespace, plugin_bp in config.registry.blueprints:
         app.register_blueprint(plugin_bp, url_prefix=f"/api/{plugin}/{namespace}")

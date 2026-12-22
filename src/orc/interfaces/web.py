@@ -126,6 +126,11 @@ app = cast(OrcFlask, _current_app)
 bp = Blueprint("controls", __name__)
 
 
+def start_request() -> None:
+    ActiveThread.clear()
+    ActiveTrigger.set(m.Trigger("web", log_source=m.LogSource.MANUAL))
+
+
 @bp.app_template_filter("html")
 def html(text: m.Text) -> Markup:
     return Markup(_HTML.format(text.template, **text.values))  # nosemgrep: explicit-unescape-with-markup
@@ -257,7 +262,6 @@ def device() -> str:
 @bp.route("/api/run/<id>")
 def run_routine(id: str) -> dict[str, Any]:
     skip_delay = request.args.get("skip_delay") == "1"
-    ActiveTrigger.set(m.Trigger(id, log_source=m.LogSource.MANUAL))
     if not api.run_action(id, device=request.args.get("device"), skip_delay=skip_delay):
         abort(404, "Unknown routine")
     queued = _queued_runs().get(id)
@@ -266,7 +270,7 @@ def run_routine(id: str) -> dict[str, Any]:
 
 @bp.route("/api/presence/<name>/checkin")
 def checkin_presence(name: str) -> dict[str, Any]:
-    ActiveTrigger.set(m.Trigger(_person(name), log_source=m.LogSource.MANUAL))
+    _person(name)
     with ActiveThread.open():
         app.orc.log.write(m.Text(Message.PRESENCE_CHECKED_IN, name=name))
         api.mark_present([name], api.local_now() + timedelta(hours=config.settings.checkin_hours), forced=True)
@@ -275,7 +279,7 @@ def checkin_presence(name: str) -> dict[str, Any]:
 
 @bp.route("/api/presence/<name>/expire")
 def expire_presence(name: str) -> dict[str, Any]:
-    ActiveTrigger.set(m.Trigger(_person(name), log_source=m.LogSource.MANUAL))
+    _person(name)
     with ActiveThread.open():
         app.orc.log.write(m.Text(Message.PRESENCE_EXPIRED, name=name))
         api.expire_presence([name], force=True)
@@ -391,7 +395,6 @@ def log() -> str:
 
 @bp.route("/api/schedule/<queue>/<id>/pause")
 def pause(queue: str, id: str) -> dict[str, Any]:
-    ActiveTrigger.set(m.Trigger(id, log_source=m.LogSource.MANUAL))
     paused = request.args.get("paused") == "1"
     job = next((job for job in api.fetch_jobs(m.QueueName(queue)) if job.id == id), None)
     if job is None or not api.set_job_paused(id, paused, m.QueueName(queue)):
@@ -403,7 +406,7 @@ def pause(queue: str, id: str) -> dict[str, Any]:
 
 @bp.route("/api/schedule/<queue>/<id>/run")
 def run_job(queue: str, id: str) -> dict[str, Any]:
-    if not api.run_job_now(id, m.QueueName(queue)):
+    if not api.run_job_now(id, m.QueueName(queue), ActiveTrigger.get()):
         abort(404, "Unknown job")
     return {}
 
@@ -451,7 +454,6 @@ def _device_command(kind: str, name: str, state: str) -> tuple[m.Text, m.DeviceC
 
 def _devices_api(entries: list[dict[str, str]]) -> dict[str, Any]:
     commands = [_device_command(e["kind"], e["name"], e["state"]) for e in entries]
-    ActiveTrigger.set(m.Trigger("devices", log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
         for line, _ in commands:
             app.orc.log.write(line)
@@ -484,7 +486,6 @@ def room(id: str) -> dict[str, Any]:
         abort(404, "Unknown room")
     elif (state := request.args.get("state")) not in (m.ON, m.OFF, m.FOLLOW):
         abort(400, f"Unknown room state: {state}")
-    ActiveTrigger.set(m.Trigger(id, log_source=m.LogSource.MANUAL))
     api.run_room(id, state)
     return {}
 
@@ -496,7 +497,6 @@ def presence_state() -> dict[str, Any]:
 
 @bp.route("/api/presence/run")
 def run_presence_check() -> dict[str, Any]:
-    ActiveTrigger.set(m.Trigger("presence", log_source=m.LogSource.MANUAL))
     with ActiveThread.open():
         app.orc.log.write(m.Text(Message.PRESENCE_RESCAN))
         api.rescan_presence()
@@ -548,7 +548,6 @@ def set_theme() -> dict[str, Any]:
             abort(400, "Start and end must be dates")
         if start > end:
             abort(400, "Start must not be after end")
-    ActiveTrigger.set(m.Trigger(name or "theme", log_source=m.LogSource.MANUAL))
     api.apply_theme_change(name, start, end)
     return {}
 
@@ -556,7 +555,6 @@ def set_theme() -> dict[str, Any]:
 @bp.route("/api/announce", methods=["POST"])
 def announce() -> dict[str, Any]:
     text = request.form["text"]
-    ActiveTrigger.set(m.Trigger("announce", log_source=m.LogSource.MANUAL))
     app.orc.log.write(m.Text(Message.ANNOUNCE, text=text))
     api.alert(m.Alarm.WARNING, text=m.Text.literal(text))
     return {}
