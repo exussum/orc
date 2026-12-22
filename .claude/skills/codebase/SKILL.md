@@ -14,7 +14,7 @@ Read only the file the task needs (paths relative to this dir):
 - `model/routine-adhoc-theme.md`: `Routine`, `AdhocAction`, `Theme`: config lines, trigger flags, ad hoc run path and reset prefix, daily schedule and replay.
 - `model/snapshots.md`: `override_scene`/`restore_scene`, capture vs raw state readers, snapshot keys and labels.
 - `model/dispatch.md`: how `api.dispatch` squishes per device and sends.
-- `model/triggers.md`: `Trigger`, `ActiveTrigger`, `ActiveThread`, log lines and threads, page grouping, where each trigger is built.
+- `model/triggers.md`: `Trigger`, `ActiveTrigger`, `ActiveThread`, log lines (`m.Text`) and threads, page grouping, where each trigger is built.
 - `model/devices-config.md`: device target expressions, `DeviceEnum`/`Devices`, named `command`s, ditto, the `version` line, config conventions.
 - `engine.md`: external `orc_engine` `em.*` types: conditions, `Watch`, cooldown, override bypass.
 - `plugins.md`: plugin files and behavior: isolation rule, react rules, entrance sensor, lg_ac outline, plugin log nesting.
