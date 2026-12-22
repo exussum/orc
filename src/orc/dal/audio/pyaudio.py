@@ -1,8 +1,6 @@
 import wave
 from collections.abc import Callable, Iterable
 from functools import cache
-from importlib import resources  # nosemgrep
-from importlib.resources.abc import Traversable  # nosemgrep
 from typing import Any
 
 import audioop
@@ -10,12 +8,10 @@ import pyaudio
 
 from orc import model as m
 from orc.dal import system_volume
+from orc.dal.audio import voice
 from orc.decorators import audio_lock
 
 REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
-
-_MODEL_PATH: Traversable = resources.files("orc_data") / "en_GB-alba-medium.onnx"
-_CONFIG_PATH: Traversable = resources.files("orc_data") / "en_GB-alba-medium.onnx.json"
 
 
 def alert(device: m.DeviceEnum, path: str) -> None:
@@ -26,9 +22,9 @@ def alert(device: m.DeviceEnum, path: str) -> None:
 
 
 def speak(device: m.DeviceEnum, text: str) -> None:
-    voice = _voice()
-    chunks = (a.audio_int16_bytes for a in voice.synthesize(text))
-    _play_stream(device, chunks, 1, voice.config.sample_rate)
+    piper = voice()
+    chunks = (a.audio_int16_bytes for a in piper.synthesize(text))
+    _play_stream(device, chunks, 1, piper.config.sample_rate)
 
 
 def set_volume(device: m.DeviceEnum, lvl: int) -> None:
@@ -55,14 +51,6 @@ def list_devices_cli() -> None:
         marker = f"(hw:{dev.card_index},"
         pa_name = next((name for name in pa_names if marker in name), "?")
         print(f"card {dev.card_index:<2} serial={dev.serial or '(none)':<20} alsa={dev.card:<15} portaudio={pa_name}")
-
-
-@cache
-def _voice() -> Any:
-    from piper import PiperVoice
-
-    # resources.files() yields a concrete Path here; piper's stub only accepts str | Path, not the broader Traversable
-    return PiperVoice.load(_MODEL_PATH, _CONFIG_PATH, use_cuda=False)  # type: ignore[arg-type]
 
 
 @cache
