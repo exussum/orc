@@ -14,7 +14,7 @@ Use orc's functions, not drivers (no raw paho or pychromecast): they know ids, c
 - Scripts in the scratchpad, run from the repo root with `uv run python <script>`.
 - House config path and hostnames never go into orc's git; pass at run time.
 - Broker takes anonymous login; don't hunt for secrets.
-- A failed `api.dispatch` announces aloud on the attention device and pushes (`_dispatch_one`); warn before a write that may fail.
+- A failed `api.dispatch` pushes and announces aloud on the attention device, trying the announcement twice (`_report_failure`); warn before a write that may fail.
 
 ## Boot recipe
 Import `api` before the first load, or `declare_core` never registers the Light, Chromecast and USB handlers and they silently vanish from captures and dispatch. Broker steps copy `runner._start_services` ("mqtt start").

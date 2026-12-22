@@ -400,6 +400,16 @@ def test_dispatch_failure_announces_on_attention_kind(kind, spoken_on, monkeypat
         assert audio_stub._spoken and chromecast_stub._announced == []
 
 
+def test_dispatch_failure_announce_tries_twice(monkeypatch):
+    monkeypatch.setattr(config, "settings", config.settings._replace(attention_device=USB.DESK))
+    with (
+        patch.object(config.providers.broker, "command", side_effect=RuntimeError("boom")),
+        patch.object(config.providers.audio, "speak", side_effect=OSError("gone")) as speak,
+    ):
+        api.dispatch((em.Command(m.Devices(Light.KITCHEN), m.ON),), force=True)
+    assert speak.call_count == 2
+
+
 def test_dispatch_youtube_plays_stream(media_dir):
     with patch.object(config.providers.chromecast, "play") as play:
         api.dispatch((em.Command(m.Devices(Chromecast.KITCHEN), m.YouTubeId("abc")),), force=True)
