@@ -7,7 +7,7 @@ from orc_engine import model as em
 
 from orc import model as m
 from orc.decorators import connected  # noqa: F401
-from orc.log import ActiveTrigger, Message
+from orc.log import Message
 
 _LIGHT_TEST_WINDOW = timedelta(minutes=10)
 _LIGHT_TEST_SETTLE_SECONDS = 10
@@ -31,7 +31,6 @@ def light_test(ctx: m.AppContext, device: str | None) -> None:
         )
         if wrong:
             template = Message.LIGHT_TEST_STILL_OFF if expect_on else Message.LIGHT_TEST_STILL_ON
-            ActiveTrigger.update(log_source=m.LogSource.PLUGIN)
             ctx.log.write(m.Text(template, names=", ".join(wrong)))
 
     end = ctx.api.local_now() + _LIGHT_TEST_WINDOW
