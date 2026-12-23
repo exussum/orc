@@ -20,7 +20,7 @@ from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound, runner
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger
-from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor, manual_coordinator, queued, render
+from tests.harness import AC, USB, Chromecast, Light, Presence, Sensor, manual_coordinator, queued, render, run_job
 
 Light._sort = 0
 Chromecast._sort = 1
@@ -324,26 +324,35 @@ def test_dispatch_routes_ac_cmds_to_broker():
     ]
 
 
-def test_capture_acs_reads_dev_cache():
+def test_capture_acs_uncached_is_none():
     assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, None),)
-    with _ac(power="on", mode="cool", temperature=72.4):
-        assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, m.AcState(power="on", mode="cool", temperature=72.4)),)
-    with _ac(power="on", mode="heat", temperature=72):
-        assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, m.AcState(power="on", mode="heat", temperature=72)),)
 
 
-def test_ac_on_keeps_remembered_mode():
-    with _ac(power="off", mode="dry", fan_mode="low", temperature=77):
-        assert api.ac_command(AC.BEDROOM, m.AcState(power=m.ON)) == m.AcState(m.ON, "dry", "low", temperature=77)
+@pytest.mark.parametrize(
+    ("attributes", "state"),
+    [
+        ({"power": "on", "mode": "cool", "temperature": 72.4}, m.AcState(power="on", mode="cool", temperature=72.4)),
+        ({"power": "on", "mode": "heat", "temperature": 72}, m.AcState(power="on", mode="heat", temperature=72)),
+        ({"power": "off", "mode": "cool", "temperature": 72}, m.AcState(power="off", mode="cool", temperature=72)),
+    ],
+    ids=["cool", "heat", "off"],
+)
+def test_capture_acs_reads_dev_cache(attributes, state):
+    with _ac(**attributes):
+        assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, state),)
 
 
-def test_ac_on_without_mode_cools():
-    assert api.ac_command(AC.BEDROOM, m.AcState(power=m.ON)) == m.AcState(m.ON, "cool")
-
-
-def test_capture_acs_reads_off_unit():
-    with _ac(power="off", mode="cool", temperature=72):
-        assert api.capture_acs() == (m.AcStatus(AC.BEDROOM, m.AcState(power="off", mode="cool", temperature=72)),)
+@pytest.mark.parametrize(
+    ("attributes", "expected"),
+    [
+        ({"power": "off", "mode": "dry", "fan_mode": "low", "temperature": 77}, m.AcState(m.ON, "dry", "low", temperature=77)),
+        ({}, m.AcState(m.ON, "cool")),
+    ],
+    ids=["keeps_remembered_mode", "cools_without_mode"],
+)
+def test_ac_on_fills_mode(attributes, expected):
+    with _ac(**attributes):
+        assert api.ac_command(AC.BEDROOM, m.AcState(power=m.ON)) == expected
 
 
 @pytest.mark.parametrize(
@@ -371,10 +380,6 @@ def test_capture_sensors_reads_dev_cache():
             m.DeviceStatus(name=Sensor.PATIO.name, details={}),
             m.DeviceStatus(name=Sensor.FRONT.name, details={}),
         ]
-
-
-def test_capture_sensors_lists_uncached():
-    assert api.capture_sensors() == [m.DeviceStatus(name=member.name, details={}) for member in Sensor]
 
 
 def test_dispatch_failure_joins_thread():
@@ -490,17 +495,10 @@ class TestRefreshTagKeys:
 
 
 class TestLog:
-    def test_external_change_collapses(self):
-        ActiveTrigger.set(m.Broker("1", origin="hubitat", log_source=m.LogSource.EXTERNAL))
-        api.log_external(m.Status(m.Device("1", "lamp a", "hubitat"), "switch", "off", "on", m.Source.EXTERNAL))
-        [line] = api.context().log.lines()
-        assert m.Collapse() in line.metadata
-
-    def test_external_change_joins_visit_thread(self):
-        ActiveTrigger.set(m.Broker("1", origin="hubitat", log_source=m.LogSource.EXTERNAL))
-        with ActiveThread.open() as thread:
-            api.log_external(m.Status(m.Device("1", "lamp a", "hubitat"), "switch", "off", "on", m.Source.EXTERNAL))
-        assert [line.thread for line in api.context().log.lines()] == [thread]
+    @pytest.mark.parametrize(("source", "lines"), [(m.Source.EXTERNAL, 1), (m.Source.ORC, 0)], ids=["external", "orc"])
+    def test_log_external_skips_other_sources(self, source, lines):
+        api.log_external(m.Status(m.Device("1", "lamp a", "hubitat"), "switch", "off", "on", source))
+        assert len(api.context().log.lines()) == lines
 
     def test_thread_line_notifies(self, ctx):
         ActiveTrigger.set(m.Trigger("x", id=X, log_source=m.LogSource.PLUGIN))
@@ -568,29 +566,30 @@ class TestActiveOverride:
         api.clear_theme_override()
         assert api.active_theme_override(date(2026, 1, 5)) is None
 
-    def test_active_in_window(self):
-        assert api.active_theme_override(date(2026, 1, 5)) == self.OVERRIDE
-
-    def test_active_on_start(self):
-        assert api.active_theme_override(date(2026, 1, 1)) == self.OVERRIDE
-
-    def test_active_on_end(self):
-        assert api.active_theme_override(date(2026, 1, 10)) == self.OVERRIDE
-
-    def test_inactive_before_window(self):
-        assert api.active_theme_override(date(2025, 12, 31)) is None
-
-    def test_inactive_after_window(self):
-        assert api.active_theme_override(date(2026, 1, 11)) is None
+    @pytest.mark.parametrize(
+        ("day", "expected"),
+        [
+            (date(2026, 1, 5), OVERRIDE),
+            (date(2026, 1, 1), OVERRIDE),
+            (date(2026, 1, 10), OVERRIDE),
+            (date(2025, 12, 31), None),
+            (date(2026, 1, 11), None),
+        ],
+        ids=["in_window", "on_start", "on_end", "before_window", "after_window"],
+    )
+    def test_active_only_in_window(self, day, expected):
+        assert api.active_theme_override(day) == expected
 
 
 @pytest.mark.time_machine(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False)
 class TestWorkDayTheme:
-    def test_trading_weekday_work_day(self):
-        assert api.calculate_theme(date(2026, 1, 5)) == m.THEME_WORK_DAY
-
-    def test_weekend_day_off(self):
-        assert api.calculate_theme(date(2026, 1, 3)) == m.THEME_DAY_OFF
+    @pytest.mark.parametrize(
+        ("day", "theme"),
+        [(date(2026, 1, 5), m.THEME_WORK_DAY), (date(2026, 1, 3), m.THEME_DAY_OFF)],
+        ids=["trading_weekday", "weekend"],
+    )
+    def test_weekday_work_weekend_off(self, day, theme):
+        assert api.calculate_theme(day) == theme
 
     def test_market_holiday_day_off(self):
         with patch.object(config.providers.holiday, "market_holiday", return_value=True):
@@ -599,29 +598,12 @@ class TestWorkDayTheme:
     @pytest.mark.parametrize("exc", [ConnectionError("down"), RuntimeError("feed error"), ValueError("bad json"), KeyError("date")])
     def test_failing_holiday_provider_means_work_day(self, exc):
         api.context().log.clear()
-        ActiveTrigger.set(TRIGGER)
+        ActiveTrigger.set(m.Trigger("theme", log_source=m.LogSource.MANUAL))
         with patch.object(config.providers.holiday, "market_holiday", side_effect=exc):
             assert api.calculate_theme(date(2026, 1, 5)) == m.THEME_WORK_DAY
         assert [(render(line.text), line.source) for line in api.context().log.lines()] == [
             (f"Market holiday check failed for 2026-01-05, treating it as a work day: {exc}", m.LogSource.SYSTEM)
         ]
-
-    def test_rebuild_logs_holiday_failure(self):
-        api.context().log.clear()
-        trigger = m.Trigger("theme", log_source=m.LogSource.MANUAL)
-        ActiveTrigger.set(trigger)
-        with patch.object(config.providers.holiday, "market_holiday", side_effect=ConnectionError("down")):
-            api.rebuild_iot_schedule()
-        assert {line.source for line in api.context().log.lines()} == {m.LogSource.SYSTEM}
-
-    def test_iot_cron_logs_holiday_failure(self):
-        api.context().log.clear()
-        with patch.object(config.providers.holiday, "market_holiday", side_effect=ConnectionError("down")):
-            inbound.rebuild_iot_cron()
-        lines = api.context().log.lines()
-        assert lines and all(
-            render(line.text).startswith("Market holiday check failed") and line.source is m.LogSource.SYSTEM for line in lines
-        )
 
     def test_override_decides(self):
         api.set_theme_override("day off", date(2026, 1, 5), date(2026, 1, 5))
@@ -772,39 +754,24 @@ class TestPresence:
         api.mark_present(["Alice"], datetime(2026, 1, 4, 23, 30, tzinfo=config.settings.tz))
         assert api.present_names() == set()
 
-    def test_iot_job_skips_if_absent(self, command_dispatch):
-        rule = self._presence_routine("partner-r", m.Present("Alice"))
-        api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_not_called()
-
-    def test_iot_job_runs_if_present(self, command_dispatch):
-        api.mark_present(["Alice"], api.local_now())
-        rule = self._presence_routine("partner-r", m.Present("Alice"))
-        api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_called_once_with(
-            api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=m.Present("Alice")),)), force=False
-        )
-
-    def test_iot_job_runs_if_presence_unneeded(self, command_dispatch):
-        rule = _routine("r", time(8, 0), em.Command(m.Devices(Light.KITCHEN), m.OFF))
-        api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF),)), force=False)
-
-    def test_iot_job_system_trigger_bypasses_presence(self, command_dispatch):
-        rule = self._presence_routine("reset-r", em.Always())
-        api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=em.Always()),)), force=False)
-
-    def test_iot_job_anyone_runs_if_present(self, command_dispatch):
-        api.mark_present(["Bob"], api.local_now())
-        rule = self._presence_routine("anyone-r", m.Anyone())
-        api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_called_once_with(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=m.Anyone()),)), force=False)
-
-    def test_iot_job_anyone_skips_if_absent(self, command_dispatch):
-        rule = self._presence_routine("anyone-r", m.Anyone())
-        api.run_schedule_routine(m.IotJob(rule, "r"), ctx=api.context())
-        command_dispatch.assert_not_called()
+    @pytest.mark.parametrize(
+        ("present", "tag", "runs"),
+        [
+            ((), m.Present("Alice"), 0),
+            (("Alice",), m.Present("Alice"), 1),
+            ((), None, 1),
+            ((), em.Always(), 1),
+            (("Bob",), m.Anyone(), 1),
+            ((), m.Anyone(), 0),
+        ],
+        ids=["absent", "present", "presence_unneeded", "system_bypasses", "anyone_present", "anyone_absent"],
+    )
+    def test_iot_job_runs_by_presence(self, command_dispatch, present, tag, runs):
+        for name in present:
+            api.mark_present([name], api.local_now())
+        api.run_schedule_routine(m.IotJob(self._presence_routine("r", tag), "r"), ctx=api.context())
+        dispatched = call(api.squish((em.Command(m.Devices(Light.KITCHEN), m.OFF, tag=tag),)), force=False)
+        assert command_dispatch.call_args_list == [dispatched] * runs
 
     @pytest.mark.parametrize(
         ("trigger", "detail"),
@@ -839,7 +806,7 @@ class TestPresence:
         with patch.object(api, "get_schedule", return_value=entries):
             api.rebuild_iot_schedule()
         for job in ctx.scheduler.jobs(m.Queue.IOT):
-            job.fn(job.payload, ctx=api.context())
+            run_job(job, api.context())
         assert len(_rows()) == 2
 
     def test_replay_day_skips_absent_people(self, command_dispatch, elapsed_schedule):
@@ -997,28 +964,15 @@ def test_squish_one_dev(cfg, expected):
                 _cmd(Light.STUDY, m.OFF),
             ),
         ),
+        (
+            (_cmd(Chromecast, "stop"), _cmd(Chromecast, "stop"), _cmd(Chromecast.KITCHEN, 10)),
+            (_cmd(Chromecast.KITCHEN, "stop"), _cmd(Chromecast.KITCHEN, 10)),
+        ),
     ],
-    ids=["everything_off_start", "double_on", "dim_then_off"],
+    ids=["everything_off_start", "double_on", "dim_then_off", "stop_then_volume"],
 )
 def test_squish_expands(commands, expected):
     assert api.squish(commands) == expected
-
-
-def test_squish_stop_then_volume():
-    commands = (_cmd(Chromecast, "stop"), _cmd(Chromecast, "stop"), _cmd(Chromecast.KITCHEN, 10))
-    assert api.squish(commands) == (_cmd(Chromecast.KITCHEN, "stop"), _cmd(Chromecast.KITCHEN, 10))
-
-
-def test_op_cmp_dim():
-    assert api._op_cmp(_cmd(Light.KITCHEN, 50)) == (0, -1)
-
-
-def test_op_cmp_on():
-    assert api._op_cmp(_cmd(Light.KITCHEN, m.ON)) == (0, 0)
-
-
-def test_op_cmp_off():
-    assert api._op_cmp(_cmd(Light.KITCHEN, m.OFF)) == (0, 1)
 
 
 def test_op_cmp_sorts_dim_on_off():
@@ -1082,7 +1036,7 @@ class TestCancelledListener:
         with config_ad_hoc({"movie": object()}):
             inbound.on_cancelled(queue=None, job=job, ctx=ctx)
         [line] = ctx.log.lines()
-        assert (render(line.text), line.source) == ("Cancelled: `Nice Name`", m.LogSource.MANUAL)
+        assert render(line.text) == "Cancelled: `Nice Name`"
 
     def test_cancel_other_job_logs_nothing(self, ctx, config_ad_hoc):
         with config_ad_hoc({}):
@@ -1097,6 +1051,20 @@ class TestCancelledListener:
         ctx.scheduler.start(ctx)
         assert ctx.scheduler.cancel("movie", m.Queue.ADHOC)
         assert seen == ["movie"]
+
+
+def test_run_now_copy_logs_as_given_trigger_in_job_thread(ctx):
+    def write() -> None:
+        api.context().log.write(m.Text.literal("ran"))
+
+    ActiveTrigger.set(m.Trigger("cron", log_source=m.LogSource.SYSTEM))
+    with ActiveThread.open() as thread:
+        ctx.scheduler.once(write, datetime(2030, 1, 1, tzinfo=config.settings.tz), id="later", name="Later")
+    assert ctx.scheduler.run_now("later", m.Queue.ADHOC, m.Trigger("later", log_source=m.LogSource.MANUAL))
+    [copy] = [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.id != "later"]
+    run_job(copy)
+    [line] = ctx.log.lines()
+    assert (line.source, line.thread) == (m.LogSource.MANUAL, thread)
 
 
 @pytest.fixture

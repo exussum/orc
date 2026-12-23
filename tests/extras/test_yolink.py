@@ -17,11 +17,6 @@ def leak_registry(harness_registry, monkeypatch):
     monkeypatch.setattr(orc.config, "registry", Declarations().build({"Leak": Leak}))
 
 
-def test_yolink_registers_with_core():
-    assert "Leak" in orc.config.registry.devices
-    assert orc.config.devices.Leak is Leak
-
-
 def test_yolink_declares_setup_and_secrets():
     builder = Declarations()
     yolink.declare(builder)

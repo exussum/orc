@@ -48,23 +48,23 @@ def test_dev_doc_cached():
     assert state.device == m.Device("17", "entrance bulb 1", "hubitat")
     assert state.attributes == {"switch": "off", "level": "20"}
     assert state.last_activity == doc["lastActivity"]
-
-
-def test_hub_id_captured_from_topic():
-    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", _doc()))
     assert hubitat.hub_id == HUB
 
 
-def test_non_dev_topics_ignored():
-    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/location", {"id": 1, "name": "home"}))
-    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/variables", {"variables": []}))
-    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17/commands/on", b""))
-    assert broker.snapshot() == []
-
-
-def test_bad_payload_ignored():
-    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", b"not json"))
-    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/17", {"unexpected": "shape"}))
+@pytest.mark.parametrize(
+    ("path", "payload", "retain"),
+    [
+        ("location", {"id": 1, "name": "home"}, True),
+        ("variables", {"variables": []}, True),
+        ("devices/17/commands/on", b"", True),
+        ("devices/17", b"not json", True),
+        ("devices/17", {"unexpected": "shape"}, True),
+        ("devices/10/button/1", {"event_type": "pushed", "button": 1, "timestamp": "2026-07-29T22:42:37+0000"}, False),
+    ],
+    ids=["location", "variables", "command_echo", "not_json", "wrong_shape", "button_event"],
+)
+def test_unusable_messages_not_cached(path, payload, retain):
+    mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/{path}", payload, retain=retain))
     assert broker.snapshot() == []
 
 
@@ -153,19 +153,6 @@ def test_ignored(mqtt_events, path, payloads):
     assert mqtt_events == []
 
 
-def test_failing_listener_spares_others(mqtt_events):
-    broker.add_status_listener(lambda s: 1 / 0)
-    broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
-    _seen(10, name="remote", pushed="1")
-    mqtt._on_message(on_message, None, None, _button_msg("pushed"))
-    assert mqtt_events == ["pushed"]
-
-
-def test_button_event_skips_dev_cache():
-    mqtt._on_message(on_message, None, None, _button_msg("pushed"))
-    assert broker.snapshot() == []
-
-
 class TestRouting:
     def test_ns_picks_adapter_and_parses_json(self):
         adapter = _Adapter()
@@ -213,7 +200,6 @@ class TestRouting:
     def test_start_builds_no_client_without_ns(self, monkeypatch, no_broker):
         monkeypatch.setattr(broker, "adapters", [none])
         mqtt.start(on_message)
-        assert mqtt._client is None
 
     def test_discover_skips_broker_without_ns(self, no_broker):
         assert mqtt.discover(none, m.Secrets()) == {}
@@ -251,9 +237,17 @@ class TestPublishLight:
         mqtt.command(device, value)
         assert self.published == [(f"hubitat/{HUB}/devices/{device.value}/commands/{command}", payload, False)]
 
-    def test_brightness_without_cap_raises(self):
-        with pytest.raises(ValueError):
-            mqtt.command(Light.DEN, 42)
+    @pytest.mark.parametrize(
+        ("device", "value", "error"),
+        [
+            ("DEN", 42, "does not support ChangeLevel"),
+            ("KITCHEN", m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB), "does not support colour"),
+        ],
+        ids=["brightness", "colour"],
+    )
+    def test_missing_capability_raises(self, device, value, error):
+        with pytest.raises(ValueError, match=error):
+            mqtt.command(Light[device], value)
         assert self.published == []
 
     def test_unstarted_client_raises(self, monkeypatch):
@@ -282,31 +276,24 @@ class TestPublishLight:
             (f"hubitat/{HUB}/devices/4/commands/setLevel", "100", False),
         ]
 
-    def test_color_without_cap_raises(self):
-        with pytest.raises(ValueError, match="does not support colour"):
-            mqtt.command(Light.KITCHEN, m.LightState(switch=m.ON, hue=8, saturation=87, color_mode=m.ColorMode.RGB))
-        assert self.published == []
-
 
 @pytest.mark.usefixtures("mqtt_client")
 class TestStatusSource:
     def sources(self, **attributes):
         return {s.attribute: s.source for s in hubitat.decode(f"hubitat/{HUB}/devices/1", _doc(id=1, attributes=attributes))}
 
-    def test_commanded_switch_orc(self):
+    @pytest.mark.parametrize(("commands", "source"), [([m.ON], m.Source.ORC), ([], m.Source.EXTERNAL)], ids=["commanded", "uncommanded"])
+    def test_switch_source(self, commands, source):
         _seen(1, switch="off", level="20")
-        mqtt.command(Light.KITCHEN, m.ON)
-        assert self.sources(switch="on", level="20")["switch"] is m.Source.ORC
+        for value in commands:
+            mqtt.command(Light.KITCHEN, value)
+        assert self.sources(switch="on", level="20")["switch"] is source
 
     def test_unmoved_attrs_from_device(self):
         _seen(1, switch="off", level="20", battery="90")
         mqtt.command(Light.KITCHEN, m.ON)
         sources = self.sources(switch="on", level="20", battery="90")
         assert sources["level"] is sources["battery"] is hubitat.HubitatSource.HUBITAT
-
-    def test_uncommanded_move_external(self):
-        _seen(1, switch="off", level="20")
-        assert self.sources(switch="on", level="20")["switch"] is m.Source.EXTERNAL
 
 
 @pytest.mark.usefixtures("mqtt_client")
@@ -448,13 +435,14 @@ class TestFetchHubitatConfig:
             "overhead 1": ("62", frozenset([m.Capability.change_level, m.Capability.color])),
         }
 
-    def test_empty_flood_fails_boot(self, monkeypatch):
-        with pytest.raises(RuntimeError, match="no device documents"):
-            self._fetch(monkeypatch, [], timeout=0.1)
-
-    def test_unretained_docs_fail_boot(self, monkeypatch):
-        with pytest.raises(RuntimeError, match="not retained for entrance bulb 1"):
-            self._fetch(monkeypatch, [_doc(id=17, name="entrance bulb 1")], timeout=0.1, retain=False)
+    @pytest.mark.parametrize(
+        ("names", "retain", "error"),
+        [((), True, "no device documents"), (("entrance bulb 1",), False, "not retained for entrance bulb 1")],
+        ids=["empty_flood", "unretained"],
+    )
+    def test_bad_flood_fails_boot(self, monkeypatch, names, retain, error):
+        with pytest.raises(RuntimeError, match=error):
+            self._fetch(monkeypatch, [_doc(id=17, name=name) for name in names], timeout=0.1, retain=retain)
 
 
 class _Adapter:

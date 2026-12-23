@@ -16,7 +16,7 @@ import orc.interfaces.web
 from orc import model as m
 from orc.kernel.declarations import Declarations
 from orc.kernel.loader import load_plugin_config
-from tests.harness import plugin_config, queued, render, texts
+from tests.harness import plugin_config, queued, render, run_job, texts
 
 TZ = ZoneInfo("America/New_York")
 START = datetime(2026, 1, 6, 1, tzinfo=ZoneInfo("UTC"))
@@ -170,31 +170,24 @@ def calendar_events(ctx, monkeypatch):
     monkeypatch.setattr(api, "_events", [])
 
 
-def test_recorded_events_drop_after_hour():
-    api.record(RecentEvent("Old", ZOOM, "", "💻", (START - timedelta(hours=2)).timestamp()))
-    api.record(RecentEvent("New", ZOOM, "", "💻", START.timestamp()))
-    assert [e.title for e in api.fetch_recent(START.timestamp())] == ["New"]
-
-
 def test_fetch_hides_hour_old_events():
     api.record(RecentEvent("Late", ZOOM, "", "💻", (START - timedelta(minutes=30)).timestamp()))
     assert api.fetch_recent((START + timedelta(minutes=31)).timestamp()) == []
 
 
-def test_alarm_recorded(ctx):
-    plugins._run_event(CalendarJob(ALARM, A), ctx=ctx)
-    assert api.fetch_recent(START.timestamp()) == [RecentEvent("A", ZOOM, "", "💻", START.timestamp())]
-
-
-def test_warning_not_recorded(ctx):
-    plugins._run_event(CalendarJob(WARNING, A), ctx=ctx)
-    assert api.fetch_recent(START.timestamp()) == []
-
-
-def test_theme_skipped_alarm_not_recorded(ctx):
+@pytest.mark.parametrize(
+    ("job", "recorded"),
+    [
+        (CalendarJob(ALARM, A), [RecentEvent("A", ZOOM, "", "💻", START.timestamp())]),
+        (CalendarJob(WARNING, A), []),
+        (CalendarJob(ALARM, A, "work day"), []),
+    ],
+    ids=["alarm", "warning", "theme_skipped_alarm"],
+)
+def test_event_recorded(ctx, job, recorded):
     ctx.api.calculate_theme.return_value = "day off"
-    plugins._run_event(CalendarJob(ALARM, A, "work day"), ctx=ctx)
-    assert api.fetch_recent(START.timestamp()) == []
+    plugins._run_event(job, ctx=ctx)
+    assert api.fetch_recent(START.timestamp()) == recorded
 
 
 @pytest.fixture
@@ -253,7 +246,7 @@ def _run_due(queue, ctx):
             job = queue.pop()
         if job is None:
             return
-        job.fn(job.payload, ctx=ctx)
+        run_job(job, ctx)
 
 
 def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):

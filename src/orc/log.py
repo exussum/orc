@@ -4,10 +4,13 @@ import contextlib
 import threading
 from collections import deque
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID, uuid4
+
+from orc_engine import cast
+from orc_queue import AnyJob, JobQueue
 
 from orc import model as m
 
@@ -86,41 +89,29 @@ class ActiveThread:
             cls.set(previous)
 
 
-@dataclass(frozen=True)
-class LogContextJob:
-    """A job that sets a trigger and log thread, runs fn, then clears both."""
+class LogContext(NamedTuple):
+    """The trigger and log thread a queued job runs under, stored as the job's meta."""
 
-    fn: Callable[..., Any]
     trigger: m.Trigger
     thread: UUID | None
 
-    @property
-    def __wrapped__(self) -> Callable[..., Any]:  # orc_queue reads fn's signature to inject ctx and payload
-        return self.fn
+    @classmethod
+    def active(cls) -> LogContext:
+        return cls(ActiveTrigger.get(), ActiveThread.get())
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+    def activate(self) -> None:
         if self.trigger == ActiveTrigger.DEFAULT:  # an unpickled DEFAULT is a copy; on_heard compares by identity
             ActiveTrigger.clear()
         else:
             ActiveTrigger.set(self.trigger)
         ActiveThread.set(self.thread)
-        try:
-            return self.fn(*args, **kwargs)
-        finally:
-            ActiveTrigger.clear()
-            ActiveThread.clear()
+
+    def with_trigger(self, trigger: m.Trigger) -> LogContext:
+        return LogContext(trigger, self.thread)
 
 
-def continue_run(fn: Callable[..., Any]) -> LogContextJob:
-    return LogContextJob(fn, ActiveTrigger.get(), ActiveThread.get())
-
-
-def new_run(fn: Callable[..., Any]) -> LogContextJob:
-    return LogContextJob(fn, ActiveTrigger.get(), None)
-
-
-def new_run_as(fn: Callable[..., Any], trigger: m.Trigger) -> LogContextJob:
-    return LogContextJob(fn, trigger, None)
+def on_running(queue: JobQueue[Any], job: AnyJob[Any]) -> None:
+    cast.instance(job.meta, LogContext).activate()
 
 
 class Message:

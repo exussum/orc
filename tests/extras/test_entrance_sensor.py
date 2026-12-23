@@ -13,7 +13,7 @@ from orc import model as m
 from orc.dal.mqtt import hubitat
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger, Log
-from tests.harness import NOW, Chromecast, Light, Sensor, plugin_config, queued, render, texts
+from tests.harness import NOW, Chromecast, Light, Sensor, plugin_config, queued, render, run_job, texts
 
 EVENT = m.Broker("5", origin="hubitat", log_source=m.LogSource.EXTERNAL)
 
@@ -100,13 +100,12 @@ def test_walk_in_after_shutdown_restores_lights(ctx, sensor):
 @pytest.mark.parametrize("event", ["active", "inactive"])
 def test_motion_pushes_cleanup_job(ctx, sensor, event):
     _trigger_sensor(ctx, sensor, "5", event)
-    jobs = [(job.fn.fn, job.run_at, job.id) for job in queued(ctx)]
+    jobs = [(job.fn, job.run_at, job.id) for job in queued(ctx)]
     assert jobs == [(plugins._run_trigger_sensor_off, NOW + timedelta(minutes=2), "trigger-sensor")]
 
 
 def test_before_set_captured_once(ctx, sensor):
     ctx.api.present_names.return_value = {"Rex"}
-    ctx.plugin_state = {entrance_sensor: None}
     _trigger_sensor(ctx, sensor, "5", "active")
     ctx.api.present_names.return_value = set()
     _trigger_sensor(ctx, sensor, "5", "inactive")
@@ -115,7 +114,6 @@ def test_before_set_captured_once(ctx, sensor):
 
 
 def test_motion_groups_under_trigger_entry(ctx, sensor):
-    ctx.plugin_state = {entrance_sensor: None}
     _trigger_sensor(ctx, sensor, "5", "active", EVENT)
     assert texts(ctx) == [plugins.TRIGGER_MSG, "Applying `Day` rules"]
     threads = [line.thread for line in reversed(ctx.log.lines())]
@@ -126,7 +124,6 @@ def test_arrival_react_line_joins_visit(ctx):
     # Entrance's listener is registered before react's, as in the scenario config
     ctx.log = Log(lambda: NOW, MagicMock())
     ctx.config.plugin_configs = {**plugin_config(entrance_sensor, "entrance_sensor"), **plugin_config(react, "react_arrival")}
-    ctx.plugin_state = {entrance_sensor: None}
     entrance_sensor.setup(ctx)
     react.setup(ctx)
     listeners = [c.args[0] for c in ctx.api.add_listener.call_args_list]
@@ -137,7 +134,7 @@ def test_arrival_react_line_joins_visit(ctx):
     for listener in listeners:
         listener(status)
     for job in queued(ctx):
-        job.fn(job.payload, ctx=ctx)  # the job carries its trigger and thread
+        run_job(job, ctx)  # the job carries its trigger and thread
 
     lines = ctx.log.lines()
     assert lines[0].thread is not None
@@ -152,31 +149,21 @@ def test_entrance_lights_turn_off_behind_you(ctx, sensor):
     ctx.api.run_action.assert_called_once_with("AD_HOC_LIGHTS_OFF")
 
 
-def test_someone_home_stops_media(sensor, nobody_home_ctx):
-    nobody_home_ctx.api.check_presence.return_value = {"alice"}
+@pytest.mark.parametrize("present", [{"alice"}, {"alice", "Rex"}], ids=["person", "person_and_listener"])
+def test_people_home_stop_media(sensor, nobody_home_ctx, present):
+    nobody_home_ctx.api.check_presence.return_value = present
     _cleanup(sensor, nobody_home_ctx)
     nobody_home_ctx.api.run_action.assert_called_once_with("AD_HOC_SILENCE")
     assert _lines(nobody_home_ctx) == [sensor.message.log_present]
 
 
-def test_listener_alone_keeps_media_playing(sensor, nobody_home_ctx):
-    nobody_home_ctx.api.check_presence.return_value = {"Rex"}
-    _cleanup(sensor, nobody_home_ctx)
-    nobody_home_ctx.api.run_action.assert_called_once_with("AD_HOC_DOG")
-    assert _lines(nobody_home_ctx) == [sensor.message.log_absent]
-
-
-def test_listener_alone_restores_pre_visit_state(sensor, nobody_home_ctx):
+def test_listener_alone_restores_and_resumes(sensor, nobody_home_ctx):
     # An undetected visitor left: put the lights back how the dog had them
     nobody_home_ctx.api.check_presence.return_value = {"Rex"}
     _cleanup(sensor, nobody_home_ctx)
     nobody_home_ctx.api.restore_scene.assert_called_once_with(plugins.SNAPSHOT_NAME, ())
-
-
-def test_people_home_beat_listener(sensor, nobody_home_ctx):
-    nobody_home_ctx.api.check_presence.return_value = {"alice", "Rex"}
-    _cleanup(sensor, nobody_home_ctx)
-    assert _lines(nobody_home_ctx) == [sensor.message.log_present]
+    nobody_home_ctx.api.run_action.assert_called_once_with("AD_HOC_DOG")
+    assert _lines(nobody_home_ctx) == [sensor.message.log_absent]
 
 
 def test_empty_house_shuts_down_snaps_and_pushes(sensor, nobody_home_ctx):
@@ -228,7 +215,6 @@ def test_cleanup_checks_presence_then_resumes(sensor, nobody_home_ctx):
 
 
 def test_walk_in_pauses_and_purges_presence(ctx, sensor):
-    ctx.plugin_state = {entrance_sensor: None}
     _trigger_sensor(ctx, sensor, "5", "active")
     ctx.api.pause_presence.assert_called_once_with()
     ctx.api.delete_all_presence.assert_called_once_with()
@@ -240,14 +226,9 @@ def test_walk_out_leaves_presence_alone(ctx, sensor):
     ctx.api.delete_all_presence.assert_not_called()
 
 
-def test_other_devs_ignored(ctx, sensor):
-    _trigger_sensor(ctx, sensor, "99", "active")
-    ctx.api.dispatch.assert_not_called()
-
-
-def test_unknown_events_ignored(ctx, sensor):
-    _trigger_sensor(ctx, sensor, "5", "other")
-    ctx.api.dispatch.assert_not_called()
+@pytest.mark.parametrize(("device_id", "event"), [("99", "active"), ("5", "other")], ids=["other_device", "unknown_event"])
+def test_other_motion_ignored(ctx, sensor, device_id, event):
+    _trigger_sensor(ctx, sensor, device_id, event)
     assert queued(ctx) == []
 
 

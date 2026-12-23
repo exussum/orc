@@ -22,7 +22,7 @@
 - `Theme(name, entries)`; `ThemeEntry(when: time | str, routine: Routine, routine_id)`. The time (clock, `sunrise`, `sunset`) is on the entry.
 - Config: `theme <name> <routine> <time>`. Looked up in routines only; an ad hoc id raises `Unknown routine`.
 - Day's theme: `api._scheduled_theme(day)` = active override's theme, else a weekday-named theme (`monday`, ...), else `_base_theme` (weekend or market holiday -> day off, else work day). `calculate_theme` returns its name (shown on the system page and to calendar). If the holiday provider raises `OSError`, `RuntimeError`, `ValueError` or `KeyError`, `_base_theme` logs and treats the day as a work day.
-- Day's jobs: `iot-cron` (`inbound.rebuild_iot_cron`) runs `api.rebuild_iot_schedule`, queuing each entry on the persistent `iot` queue as `new_run_as(run_schedule_routine, Trigger(routine_id))` with payload `m.IotJob(routine, routine_id)`. A theme override and the `rebuild_jobs` plugin re-derive on demand; a theme change rebuilds the forward schedule only.
+- Day's jobs: `iot-cron` (`inbound.rebuild_iot_cron`) runs `api.rebuild_iot_schedule`, queuing each entry on the persistent `iot` queue as `run_schedule_routine` with `meta=LogContext(Trigger(routine_id), None)` with payload `m.IotJob(routine, routine_id)`. A theme override and the `rebuild_jobs` plugin re-derive on demand; a theme change rebuilds the forward schedule only.
 - No catch-up: boot after an outage is idle for the elapsed day (owner decision). `replay_day(now)` re-applies today's elapsed entries for whoever is present, skipping `--skip-replay` routines; `back_on_schedule` calls it.
 - `config.schedule_routines` holds only theme-placed routines, so `run_action` can't find e.g. Welcome or Emergency.
 

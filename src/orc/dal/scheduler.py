@@ -12,6 +12,7 @@ from datetime import datetime, tzinfo
 from typing import TYPE_CHECKING, Any
 
 import orc_queue as oq
+from orc_engine import cast
 from orc_queue import (
     AnyJob,
     Coordinator,
@@ -28,7 +29,7 @@ from orc_queue import (
 )
 
 from orc import model as m
-from orc.log import continue_run, new_run
+from orc.log import ActiveTrigger, LogContext, on_running
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import OnQueueEvent
@@ -41,6 +42,7 @@ class Scheduler:
         self._lock = threading.RLock()
         self._wake = threading.Event()
         self.events = Events()
+        oq.on(self.events, oq.Event.RUNNING, on_running)
         self._queues: dict[m.QueueName, JobQueue[Any]] = {}
         self._lane_queues: dict[m.Lane, list[JobQueue[Any]]] = {lane: [] for lane in m.Lane}
         self._services: list[Service] = []
@@ -86,7 +88,7 @@ class Scheduler:
     # fmt: off
     def once(self, func: Any, when: datetime, payload: Any = None, *,
              id: str | None = None, name: str | None = None, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
-        job = Job(aware(when), None, continue_run(func), payload, id=id or str(uuid.uuid4()), name=name)
+        job = Job(aware(when), None, func, payload, id=id or str(uuid.uuid4()), name=name, meta=LogContext.active())
         with self._lock:
             self._queues[queue].add(job)
         return job
@@ -97,7 +99,7 @@ class Scheduler:
 
     def cron(self, func: Any, crontab: str, *, id: str, name: str, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
         # Each tick is its own run: the trigger carries, the thread does not.
-        job = oq.schedule(crontab, self._tz, new_run(func), id_template=id, name=name)
+        job = oq.schedule(crontab, self._tz, func, id_template=id, name=name, meta=LogContext(ActiveTrigger.get(), None))
         with self._lock:
             self._queues[queue].add(job)
         return job
@@ -115,7 +117,9 @@ class Scheduler:
                 if (old := queued.get(id)) is None:
                     queue_.add(job)
                     continue
-                new = dataclasses.replace(old, run_at=job.run_at, expires_at=job.expires_at, fn=job.fn, payload=job.payload, name=job.name)
+                new = dataclasses.replace(
+                    old, run_at=job.run_at, expires_at=job.expires_at, fn=job.fn, payload=job.payload, name=job.name, meta=job.meta
+                )
                 if new != old:
                     queue_.add(new)
 
@@ -125,12 +129,13 @@ class Scheduler:
     def pause_job(self, id: str, disable: bool, queue: m.QueueName) -> bool:
         return self._coordinator.pause_job(id, disable, queue)
 
-    def run_now(self, id: str, queue: m.QueueName) -> bool:
+    def run_now(self, id: str, queue: m.QueueName, trigger: m.Trigger) -> bool:
         with self._lock:
             job = next((job for job in self._queues[queue].jobs() if job.id == id), None)
             if job is None:
                 return False
-            self._queues[queue].add(Job(utcnow(), None, job.fn, job.payload, id=str(uuid.uuid4()), name=job.name))
+            meta = cast.instance(job.meta, LogContext).with_trigger(trigger)
+            self._queues[queue].add(Job(utcnow(), None, job.fn, job.payload, id=str(uuid.uuid4()), name=job.name, meta=meta))
         return True
 
     def pause_queue(self, queue: m.QueueName) -> None:

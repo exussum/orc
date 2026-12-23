@@ -7,6 +7,7 @@ from orc_queue import api as oq
 
 from orc import model as m
 from orc.dal.scheduler import Scheduler
+from orc.log import on_running
 
 
 class Light(m.DeviceEnum):
@@ -62,7 +63,13 @@ def texts(ctx: m.AppContext) -> list[str]:
 
 def queued(ctx: m.AppContext, fn=None):
     jobs = [job for name in ctx.scheduler.queues() for job in ctx.scheduler.jobs(name)]
-    return [job for job in jobs if fn is None or job.fn.fn is fn]
+    return [job for job in jobs if fn is None or job.fn is fn]
+
+
+def run_job(job, ctx=None):
+    on_running(None, job)
+    job.context = ctx
+    return oq.run(job)
 
 
 class _RenderFormatter(string.Formatter):

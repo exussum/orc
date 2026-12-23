@@ -25,7 +25,7 @@ from orc.dal.mqtt import hubitat
 from orc.interfaces import inbound
 from orc.interfaces.runner import _build_flask
 from orc.interfaces.web import group_log
-from orc.log import ActiveThread, ActiveTrigger, continue_run
+from orc.log import ActiveThread, ActiveTrigger, LogContext
 from orc.security import FMDN_SERVICE_UUID
 from tests.harness import SCENARIOS, render
 
@@ -99,14 +99,15 @@ class NetworkGuard:
 
 
 class Job(NamedTuple):
-    func: Any  # queued as the real scheduler queues it: carries the trigger and log thread active at queue time
+    func: Any
     payload: Any
     when: datetime | None  # None means due now
+    meta: LogContext  # the trigger and log thread active at queue time, as the real scheduler stores them
 
 
 class Jobs:
-    """Stands in for the Scheduler. Only ``now`` and ``once`` queue work, each wrapped by ``orc.log.continue_run``,
-    the same wrapper the real scheduler uses, so a job runs with the trigger and log thread active when queued.
+    """Stands in for the Scheduler. Only ``now`` and ``once`` queue work, each with ``LogContext.active()`` as its meta,
+    as the real scheduler stores it, so a job runs with the trigger and log thread active when queued.
     ``sync`` keeps the routine schedule for ``House.run_scheduled`` without queueing it; every other scheduler
     call is a no-op because scenarios drive the house, not the timers."""
 
@@ -116,12 +117,12 @@ class Jobs:
         self._ids = itertools.count(1)
 
     def now(self, func: Any, payload: Any = None, *, name: str | None = None, queue: Any = None) -> None:
-        self.pending[f"job-{next(self._ids)}"] = Job(continue_run(func), payload, None)
+        self.pending[f"job-{next(self._ids)}"] = Job(func, payload, None, LogContext.active())
 
     def once(
         self, func: Any, when: datetime, payload: Any = None, *, id: str | None = None, name: str | None = None, queue: Any = None
     ) -> None:
-        self.pending[id or f"job-{next(self._ids)}"] = Job(continue_run(func), payload, when)  # a fixed id replaces the queued job
+        self.pending[id or f"job-{next(self._ids)}"] = Job(func, payload, when, LogContext.active())  # a fixed id replaces the queued job
 
     # The rest of the Scheduler surface the app calls. Scenarios drive the house, not the timers, so these do nothing.
     def cron(self, *args: Any, **kwargs: Any) -> None: ...
@@ -141,6 +142,16 @@ class Jobs:
     def service(self, *args: Any, **kwargs: Any) -> None: ...
     def start(self, *args: Any, **kwargs: Any) -> None: ...
     def add_listener(self, *args: Any, **kwargs: Any) -> None: ...
+
+
+def _run_job(meta: LogContext, fn: Any, payload: Any, ctx: m.AppContext) -> None:
+    """Runs a queued job under its meta's trigger and log thread, then clears both so the test thread starts clean."""
+    meta.activate()
+    try:
+        fn(payload, ctx=ctx)
+    finally:
+        ActiveTrigger.clear()
+        ActiveThread.clear()
 
 
 class House:
@@ -170,7 +181,7 @@ class House:
 
     def _run(self, key: str) -> None:
         job = self.jobs.pending.pop(key)
-        job.func(job.payload, ctx=self.ctx)
+        _run_job(job.meta, job.func, job.payload, self.ctx)
 
     def run_next_job(self) -> None:
         """Run the queued job due first, only that one. A job with no time is due now; a delayed one at its time."""
@@ -190,7 +201,7 @@ class House:
         api.rebuild_iot_schedule()
         job = min((j for j in self.jobs.synced[m.Queue.IOT] if j.payload.routine_id == routine_id), key=lambda j: j.run_at)
         self.clock.move_to(job.run_at)
-        job.fn(job.payload, ctx=self.ctx)
+        _run_job(job.meta, job.fn, job.payload, self.ctx)
 
     def drain_job_queue(self) -> None:
         """Run queued work in time order until none is left."""

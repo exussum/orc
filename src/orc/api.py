@@ -29,7 +29,7 @@ from orc.dal import broker, net, push, sqlite
 from orc.dal.sqlite import durations as _durations
 from orc.dal.sqlite import init_db, load_durations, update_avg  # noqa: F401
 from orc.kernel.declarations import Declarations
-from orc.log import ActiveThread, ActiveTrigger, Message, continue_run, new_run_as
+from orc.log import ActiveThread, ActiveTrigger, LogContext, Message
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import Adapter
@@ -99,8 +99,8 @@ def set_job_paused(id: str, disable: bool, queue: m.QueueName) -> bool:
     return context().scheduler.pause_job(id, disable, queue)
 
 
-def run_job_now(id: str, queue: m.QueueName) -> bool:
-    return context().scheduler.run_now(id, queue)
+def run_job_now(id: str, queue: m.QueueName, trigger: m.Trigger) -> bool:
+    return context().scheduler.run_now(id, queue, trigger)
 
 
 def cancel_job(id: str, queue: m.QueueName) -> bool:
@@ -378,7 +378,6 @@ def restore_scene(key: str, commands: m.Commands) -> None:
 
 
 def dispatch(commands: m.Commands, force: bool = False) -> None:
-    worker = continue_run(_dispatch_one)
     commands = squish(commands)
     survived = set(commands) if force else set(context().engine.apply_override(commands))
     streams: dict[m.YouTubeId, m.Stream] = {}
@@ -402,8 +401,8 @@ def dispatch(commands: m.Commands, force: bool = False) -> None:
                 command = replace(command, value=streams[command.value])
             todo.append((dispatch_handler, w, command))
 
-    with Pool(max_workers=max(1, len(todo))) as ex:
-        list(ex.map(worker, todo))
+    with Pool(max_workers=max(1, len(todo)), initializer=LogContext.active().activate) as ex:
+        list(ex.map(_dispatch_one, todo))
 
 
 def alert(severity: m.Alarm, *, text: m.Text | None = None, path: str | None = None) -> None:
@@ -634,10 +633,11 @@ def rebuild_iot_schedule() -> None:
         Job(
             aware(run_at),
             None,
-            new_run_as(run_schedule_routine, m.Trigger(entry.routine_id, log_source=m.LogSource.ROUTINE)),
+            run_schedule_routine,
             m.IotJob(entry.routine, entry.routine_id),
             id=f"iot-{entry.routine_id}-{run_at:%Y-%m-%dT%H:%M}",
             name=entry.routine.name,
+            meta=LogContext(m.Trigger(entry.routine_id, log_source=m.LogSource.ROUTINE), None),
         )
         for run_at, entry in get_schedule()
         if now <= run_at

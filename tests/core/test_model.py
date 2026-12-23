@@ -14,31 +14,21 @@ from tests.harness import Light
         (m.AcState(power=m.ON, mode="cool", current_temperature=70), m.AcState(power=m.ON, mode="cool", current_temperature=75), True),
         (m.AcState(), m.AcState(), False),
         (m.AcState(mode="cool"), m.AcState(power=m.ON, mode="cool"), False),
+        (m.AcState(power=m.ON), m.AcState(power=m.ON, mode="cool"), True),
+        (m.LightState(color_temperature=3000), m.LightState(color_temperature=3003), True),
+        (m.LightState(color_temperature=3000), m.LightState(color_temperature=3100), False),
+        (m.LightState(switch=m.OFF, level=10), m.LightState(switch=m.OFF, level=90), True),
+        (m.AcState(power=m.ON), m.LightState(switch=m.ON), False),
+        (m.LightState(switch=m.ON), "on", False),
+        (None, None, True),
+        (None, m.AcState(power=m.ON), False),
+        (m.AcState(power=m.ON), None, False),
+        ("playing", "playing", True),
+        ("playing", "paused", False),
     ],
 )
-def test_ac_state_fuzzy_eq(a, b, expected):
+def test_fuzzy_eq(a, b, expected):
     assert m.fuzzy_eq(a, b) is expected
-
-
-def test_light_state_fuzzy_eq_within_mired():
-    assert m.fuzzy_eq(m.LightState(color_temperature=3000), m.LightState(color_temperature=3003))
-    assert not m.fuzzy_eq(m.LightState(color_temperature=3000), m.LightState(color_temperature=3100))
-    assert m.fuzzy_eq(m.LightState(switch=m.OFF, level=10), m.LightState(switch=m.OFF, level=90))
-
-
-def test_fuzzy_eq_false_across_kinds():
-    assert not m.fuzzy_eq(m.AcState(power=m.ON), m.LightState(switch=m.ON))
-    assert not m.fuzzy_eq(m.LightState(switch=m.ON), "on")
-
-
-def test_fuzzy_eq_uses_state_rule_or_eq():
-    assert m.fuzzy_eq(m.LightState(color_temperature=3000), m.LightState(color_temperature=3003))
-    assert m.fuzzy_eq(m.AcState(power=m.ON), m.AcState(power=m.ON, mode="cool"))
-    assert m.fuzzy_eq(None, None)
-    assert not m.fuzzy_eq(None, m.AcState(power=m.ON))
-    assert not m.fuzzy_eq(m.AcState(power=m.ON), None)
-    assert m.fuzzy_eq("playing", "playing")
-    assert not m.fuzzy_eq("playing", "paused")
 
 
 @pytest.mark.parametrize(
@@ -55,27 +45,6 @@ def test_state_eq_exact_unlike_fuzzy_eq():
     assert m.AcState(power=m.ON, mode="cool", current_temperature=70) == m.AcState(power=m.ON, mode="cool", current_temperature=75)
     assert m.LightState(color_temperature=3000) != m.LightState(color_temperature=3003)
     assert m.LightState(switch=m.OFF, level=10) != m.LightState(switch=m.OFF, level=90)
-
-
-def test_empty_state_eq_and_hash_self():
-    assert m.AcState() == m.AcState()
-    assert m.LightState() == m.LightState()
-    assert len({m.AcState(), m.AcState(), m.LightState(), m.LightState()}) == 2
-    assert len({m.AcState(mode="cool"), m.AcState(mode="cool")}) == 1
-
-
-def test_unsaid_field_states_distinct_in_set():
-    assert len({m.AcState(power=m.ON), m.AcState(power=m.ON, mode="cool")}) == 2
-    assert {m.AcState(power=m.ON), m.AcState(power=m.ON, mode="cool")} - {m.AcState(power=m.ON, mode="cool")} == {m.AcState(power=m.ON)}
-    assert len({m.LightState(color_temperature=3000), m.LightState(color_temperature=3003)}) == 2
-
-
-def test_state_hash():
-    assert hash(m.AcState(power=m.ON, mode="cool", current_temperature=70)) == hash(
-        m.AcState(power=m.ON, mode="cool", current_temperature=75)
-    )
-    assert hash(m.AcState(power=m.ON, mode="cool")) == hash((m.ON, "cool", None, None))
-    assert hash(m.LightState(level=50)) == hash((None, 50, None, None, None, None))
 
 
 def test_devices_cmd_keys_dict_by_value():

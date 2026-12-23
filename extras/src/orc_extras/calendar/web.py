@@ -6,7 +6,6 @@ from werkzeug.wrappers import Response
 from yarl import URL
 
 from orc import model as m
-from orc.log import ActiveTrigger
 from orc_extras.calendar import api, plugins
 from orc_extras.calendar.api import EventDestination
 from orc_extras.calendar.plugins import ALARM
@@ -39,7 +38,6 @@ def refresh() -> Response:
     app.orc.scheduler.once(
         plugins.schedule_events, app.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
     )
-    ActiveTrigger.set(m.Trigger("calendar", log_source=plugins.Log.CALENDAR))
     app.orc.log.write(m.Text("Calendar refreshed"))
     return redirect(url_for("calendar.index"))
 

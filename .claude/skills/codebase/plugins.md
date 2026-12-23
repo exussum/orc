@@ -39,9 +39,9 @@ Follow them when touching a plugin; don't move code just to match unless asked.
 ## Listener order and log threads
 Mechanics: `model/triggers.md`. Plugin specifics:
 - Each `setup` registers its status listener with `ctx.api.add_listener`. Setup runs in `plugin` line order (`kernel/declarations.py::collect_declarations`), so listeners fire in that order. `api.log_external` is added after all plugins (`runner._start_services`), so fires last.
-- Per status, the broker clears `ActiveThread`, sets one `Broker` trigger and calls each listener. Plugins never clear the slot (broker per status, web app per request, a queued job sets then clears its captured thread). `ActiveTrigger.update(...)` or `ActiveThread.set(...)` in a listener changes them for later listeners. Re-source with `update(log_source=...)` (react `Log.REACT`, YoLink `PLUGIN`); keeps the id.
+- Per status, the broker clears `ActiveThread`, sets one `Broker` trigger and calls each listener. Plugins never clear the slot (broker per status, web app per request, a queued job's `on_running` sets its captured thread and nothing clears it after). `ActiveTrigger.update(...)` or `ActiveThread.set(...)` in a listener changes them for later listeners. Re-source with `update(log_source=...)` (react `Log.REACT`, YoLink `PLUGIN`); keeps the id.
 - Entrance keeps `Visit(thread, present_before)` in `plugin_state`. `_on_event` reuses the stored thread or starts one (`uuid4()`), `update(log_source=ENTRANCE)`, `ActiveThread.set(thread)`, writes `TRIGGER_MSG` only for a new visit, queues `_run_motion`. Later motion writes into the same visit.
-- The visit ends in `_run_trigger_sensor_off`: clears `plugin_state` to `None`; its job carries the visit's thread (`_run_motion` scheduled it) and `LogContextJob` clears the slot after. Next motion starts a new visit.
+- The visit ends in `_run_trigger_sensor_off`: clears `plugin_state` to `None`; its job carries the visit's thread (`_run_motion` scheduled it). Next motion starts a new visit.
 - YoLink's `dal/yosmart.py` sets its own `Broker(name, origin="yolink")` per connect, disconnect and report; `plugins.py` renames it per sensor with `ActiveTrigger.update(name=...)`.
 
 ## LG AC (`lg_ac/`)
