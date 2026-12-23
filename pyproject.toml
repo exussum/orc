@@ -7,7 +7,7 @@ requires = [
 [project]
 dependencies = [
     "orc-engine==0.1.11",
-    "orc-queue==0.0.7",
+    "orc-queue==0.0.8",
     "aiowebostv==0.10.0",
     "bleak==3.0.2",
     "broadlink==0.19.0",
