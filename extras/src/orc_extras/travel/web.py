@@ -15,19 +15,19 @@ app = cast("OrcFlask", current_app)
 
 @travel_bp.get("/")
 def upcoming() -> dict:
-    jobs = sorted(app.orc.scheduler.jobs(plugins.QUEUE), key=lambda j: j.payload.arrive)
+    trips = sorted(((j.id, cast(TravelJob, j.payload)) for j in app.orc.scheduler.jobs(plugins.QUEUE)), key=lambda t: t[1].arrive)
     return {
         "jobs": [
             {
-                "id": j.id,
-                "summary": j.payload.summary,
-                "arrive": j.payload.arrive.isoformat(),
-                "airport": j.payload.airport,
-                "leave_at": j.payload.leave_at.isoformat() if j.payload.leave_at else None,
-                "late": j.payload.late,
-                "eta": j.payload.eta.isoformat() if j.payload.eta else None,
+                "id": job_id,
+                "summary": trip.summary,
+                "arrive": trip.arrive.isoformat(),
+                "airport": trip.airport,
+                "leave_at": trip.leave_at.isoformat() if trip.leave_at else None,
+                "late": trip.late,
+                "eta": trip.eta.isoformat() if trip.eta else None,
             }
-            for j in jobs[:3]
+            for job_id, trip in trips[:3]
         ],
         "extras": [{"name": e.name, "minutes": e.minutes} for e in plugins.available_extras(app.orc)],
         "places": plugins.place_names(app.orc),

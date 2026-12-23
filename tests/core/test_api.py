@@ -999,7 +999,7 @@ def test_runtime_ignores_unsaid_field_change():
     subject = em.Subject()
     values = {subject: m.AcState(m.ON, "cool", "low", 72)}
     runtime = api.runtime()
-    runtime.evaluate([em.Rule((em.Step(em.Has(subject), em.Command(subject, "x")),))], read=values.__getitem__, force=True)
+    runtime.evaluate([em.Rule((em.Step(em.Has(subject), em.Command(subject, "x")),))], read=values.__getitem__)
     values[subject] = m.AcState(m.ON, "cool")
     assert runtime.world(values.__getitem__).changed(subject) is None
     values[subject] = m.AcState(m.ON, "heat")

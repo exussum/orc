@@ -14,7 +14,7 @@ Separate repo (`orc-engine` on GitHub, pinned in `pyproject.toml`), no README: r
 - Stateful conditions must be `eq=False`: a `Watch` is a frozen dataclass used as a dict key (cooldown, pending jobs), and identity hashing keeps identical lines from sharing state.
 
 ## Watch and evaluation
-- `Runtime.evaluate(items, *, read, force, changes=())` returns one outcome per item; `world(read, changes)` builds the same world for a bare `holds`; `apply_override(commands)` is what non-forced `api.dispatch` calls.
+- `Runtime.evaluate(items, *, read, changes=())` returns one outcome per item; `world(read, changes)` builds the same world for a bare `holds`; `apply_override(commands)` is what non-forced `api.dispatch` calls.
 - `Watch(condition, rule, delay, cooldown, cancel)`.
-- No public cooldown state. A watch in cooldown returns `Cooldown` and keeps its old readings, so an edge condition sees the same change again next time; stateful conditions must allow for that.
+- `cooling_until(watch)` returns when the watch's cooldown ends, or `None` once it has; cancelling a `Defer` before its delay ends clears the cooldown. A watch in cooldown returns `Cooldown` and keeps its old readings, so an edge condition sees the same change again next time; stateful conditions must allow for that.
 - Conditions only see readings while their rule is evaluated, so skipped rules (sleeping react rules) miss readings (`plugins.md`).

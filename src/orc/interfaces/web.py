@@ -17,7 +17,7 @@ from flask import current_app as _current_app
 from flask.wrappers import Response
 from markupsafe import Markup, escape
 from orc_engine import model as em
-from orc_queue import CronJob, Job
+from orc_queue import AnyJob, CronJob
 from werkzeug.exceptions import HTTPException
 from werkzeug.wrappers import Response as BaseResponse
 from yarl import URL
@@ -510,8 +510,8 @@ def schedule() -> str:
 
     present_names = api.present_names()
 
-    def row(job: Job[Any]) -> JobRow:
-        iot_job = job.payload
+    def row(job: AnyJob[Any]) -> JobRow:
+        iot_job = cast(m.IotJob, job.payload)
         return JobRow(
             routine_id=iot_job.routine_id,
             name=iot_job.rule.name,
@@ -640,7 +640,7 @@ def _scheduled_queues(ctx: m.AppContext, now: datetime) -> list[tuple[str, datet
     cards: list[tuple[str, datetime | None, list[tuple[datetime, str, str, str, bool]]]] = []
     for name, queue in sorted(ctx.scheduler.queues().items()):
         paused_since = queue.paused_at.astimezone(config.settings.tz) if queue.paused_at else None
-        rows = []
+        rows: list[tuple[datetime, str, str, str, bool]] = []
         for job in sorted(ctx.scheduler.jobs(name), key=lambda job: job.run_at):
             when = job.run_at.astimezone(config.settings.tz)
             if paused_since and when <= now:

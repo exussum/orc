@@ -22,6 +22,7 @@ from orc_queue import (
     MemoryStore,
     Service,
     SqliteStore,
+    Store,
     ThreadLane,
     ThreadService,
     aware,
@@ -59,7 +60,7 @@ class Scheduler:
     def queue(self, name: m.QueueName, *, lane: m.Lane, persist: bool = False) -> None:
         if self._thread.is_alive():
             raise RuntimeError(f"queue {name!r} registered after start")
-        store = SqliteStore(self._jobs_db, name) if persist else MemoryStore()
+        store: Store[Any] = SqliteStore(self._jobs_db, name) if persist else MemoryStore()
         self._queues[name] = JobQueue(self._lock, self._wake, store, 0, self.events, name=name)
         self._lane_queues[lane].append(self._queues[name])
 
@@ -99,7 +100,7 @@ class Scheduler:
 
     def cron(self, func: Any, crontab: str, *, id: str, name: str, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
         # Each tick is its own run: the trigger carries, the thread does not.
-        job = oq.schedule(crontab, self._tz, func, id_template=id, name=name, meta=LogContext(ActiveTrigger.get(), None))
+        job: AnyJob[Any] = oq.schedule(crontab, self._tz, func, id_template=id, name=name, meta=LogContext(ActiveTrigger.get(), None))
         with self._lock:
             self._queues[queue].add(job)
         return job
@@ -109,9 +110,9 @@ class Scheduler:
         now = utcnow()
         with self._lock:
             queue_ = self._queues[queue]
-            queued = {job.id: job for job in queue_.jobs()}
-            for id, old in queued.items():
-                if id not in jobs and old.run_at > now:
+            queued = {job.id: job for job in queue_.jobs() if isinstance(job, Job)}
+            for id, job in queued.items():
+                if id not in jobs and job.run_at > now:
                     queue_.remove(id)
             for id, job in jobs.items():
                 if (old := queued.get(id)) is None:

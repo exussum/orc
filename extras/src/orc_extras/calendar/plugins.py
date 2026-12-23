@@ -81,7 +81,7 @@ class CalendarJob:
     theme: str | None = None
 
 
-SERIALIZERS = {
+SERIALIZERS: dict[str, scalar | array] = {
     "setting": scalar(
         Settings, types={"window_hours": cast.int, "max_events": cast.int, "warning_minutes": cast.int, "http_timeout": cast.int}
     ),

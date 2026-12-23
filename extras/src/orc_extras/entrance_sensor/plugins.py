@@ -109,7 +109,7 @@ def _door_open(ctx: m.AppContext, sensor: SimpleNamespace) -> bool:
 
 
 def _timed_commands(ctx: m.AppContext, sensor: SimpleNamespace) -> tuple[str, m.Commands]:
-    for outcome in ctx.engine.evaluate(sensor.timed, read=ctx.api.reader(), force=True):
+    for outcome in ctx.engine.evaluate(sensor.timed, read=ctx.api.reader()):
         match outcome:
             case em.Report(em.Rule(name=name), commands) if commands:
                 return name, commands

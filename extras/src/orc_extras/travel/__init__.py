@@ -20,7 +20,7 @@ extra <name> <minutes>
 """
 
 
-_SERIALIZERS = {
+_SERIALIZERS: dict[str, scalar | array] = {
     "setting": scalar(Settings, types={"http_timeout": cast.int, "buffer_minutes": cast.int}),
     "place": array(Place),
     "extra": array(Extra, types={"minutes": int}),

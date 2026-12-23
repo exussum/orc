@@ -70,7 +70,7 @@ version <number>
 
 
 def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = None) -> SimpleNamespace:
-    serializers = {
+    serializers: dict[str, scalar | group | array | raw | each] = {
         "person": group(m.Host),
         "device": each(
             partial(_device, zigbee_config or {}),
@@ -216,8 +216,8 @@ def load_plugin_config(
     # resolve in plugin configs the same way they do in the main config; a parse
     # from declare() runs before the registry exists and gets no devices.
     registry = getattr(config, "registry", None)
-    device = raw(lambda rows, objects: SimpleNamespace(enums=dict(registry.devices.items()) if registry else {}))
-    return SimpleNamespace(**command_cfg.load(text, grammar, {"device": device, **serializers}, variables=os.environ, define="let"))
+    devices = SimpleNamespace(enums=dict(registry.devices.items()) if registry else {})
+    return SimpleNamespace(**command_cfg.load(text, grammar, serializers, variables=os.environ, define="let", ctx={"device": devices}))
 
 
 def resolve_backend(value: ModuleType | None) -> ModuleType:

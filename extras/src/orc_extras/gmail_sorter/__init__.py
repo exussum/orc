@@ -17,7 +17,7 @@ account <name> <address> <password_secret>
 rule <account> <sender> <label>
 classify <account> <label>
 """
-SERIALIZERS = {
+SERIALIZERS: dict[str, scalar | array] = {
     "setting": scalar(Settings, types={"archive_after_days": cast.int}),
     "account": array(Account),
     "rule": array(Rule),

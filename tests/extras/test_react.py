@@ -617,9 +617,10 @@ def _past_cooldown(steps):
 def test_rules_endpoint_reports_cooldown(flask_client, ctx, react_rules, device_report):
     device_report("3", {"switch": m.ON}, m.OFF)
     rules = {r["name"]: r for r in flask_client.get("/").get_json()["rules"]}
-    assert rules["Lights off"]["cooling_until"] == (NOW + timedelta(minutes=10)).isoformat()
+    assert rules["Lights off"]["cooling_until"] == (NOW + model.COOLDOWN).isoformat()
     assert rules["Desk cools"]["cooling_until"] is None
-    assert plugins.cooling_until(ctx.plugin_state[react], "Lights off", NOW + timedelta(minutes=11)) is None
+    ctx.frozen.move_to(NOW + model.COOLDOWN)
+    assert plugins.cooling_until(ctx, ctx.plugin_state[react], "Lights off") is None
 
 
 def test_rules_endpoint_reports_pending_run(flask_client, ctx, react_rules, device_report, deferred_run):
@@ -635,7 +636,7 @@ def _crossings(condition, values):
     rule = em.Rule((em.Step(condition, em.Command(m.OutsideTemperatureSubject(), 1)),), name="rule")
     fired = []
     for value in values:
-        (outcome,) = runtime.evaluate([rule], read=lambda subject, value=value: value, force=True)
+        (outcome,) = runtime.evaluate([rule], read=lambda subject, value=value: value)
         fired.append(isinstance(outcome, em.Report))
     return fired
 

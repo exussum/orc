@@ -6,7 +6,7 @@ requires = [
 
 [project]
 dependencies = [
-    "orc-engine==0.1.11",
+    "orc-engine==0.1.12",
     "orc-queue==0.0.9",
     "aiowebostv==0.10.0",
     "bleak==3.0.2",
@@ -35,7 +35,7 @@ dependencies = [
     "requests==2.34.2",
     "yt-dlp==2026.10.26",
     "yarl==1.25.1",
-    "command-cfg==1.2.0",
+    "command-cfg==2.0.0",
     "pykeepass==4.2.0",
 ]
 name = "orc"
@@ -129,10 +129,10 @@ dev = [
 members = ["extras", "data", "examples/plugin"]
 
 [tool.uv.sources]
-orc-queue = { git = "https://github.com/exussum/orc-queue", tag = "v0.0.9" }
-orc-engine = { git = "https://github.com/exussum/orc-engine", tag = "v0.1.11" }
+orc-queue = { git = "https://github.com/exussum/orc-queue", rev = "93d665e48d112d0425abec40249a9dcff87ad611" }
+orc-engine = { git = "https://github.com/exussum/orc-engine", tag = "v0.1.12" }
 orc = { workspace = true }
 orc_data = { workspace = true, editable = false }
 orc_extras = { workspace = true }
 orc_example = { workspace = true }
-command-cfg = { git = "https://github.com/exussum/command-cfg", tag = "v1.2.0" }
+command-cfg = { git = "https://github.com/exussum/command-cfg", rev = "6a490da33947584def1d88e2d145d60f4696f291" }

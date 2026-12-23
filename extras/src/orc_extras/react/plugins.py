@@ -48,10 +48,8 @@ def delayed_until(state: State, name: str, now: datetime) -> datetime | None:
     return until if until and until > now else None
 
 
-def cooling_until(state: State, name: str, now: datetime) -> datetime | None:
-    ends = [state.fired[w] + max(w.cooldown, w.delay) for w in state.groups[name].watches if w in state.fired]
-    until = max(ends, default=None)
-    return until if until and until > now else None
+def cooling_until(ctx: m.AppContext, state: State, name: str) -> datetime | None:
+    return max(filter(None, (ctx.engine.cooling_until(w) for w in state.groups[name].watches)), default=None)
 
 
 def is_disabled(state: State, watch: em.Watch[Any], now: datetime) -> bool:
@@ -103,17 +101,15 @@ def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status
     awake, paused = partition(watches, lambda e: is_disabled(state, e, now))
 
     fired: list[em.Watch[m.Devices]] = []
-    for outcome in ctx.engine.evaluate(awake, read=_reader(ctx), changes=changes, force=True):
+    for outcome in ctx.engine.evaluate(awake, read=_reader(ctx), changes=changes):
         match outcome:
             case em.Cancel(watch):
                 state.delayed.pop(watch, None)
                 ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
             case em.Defer(watch, when):
-                state.fired[watch] = now
                 state.delayed[watch] = when
                 ctx.scheduler.once(_run_react, when, outcome, id=_job(watch), name=state.name_of[watch])
             case em.Report(em.Watch() as watch, commands) if commands:
-                state.fired[watch] = now
                 fired.append(watch)
 
     for watch in paused:
@@ -158,7 +154,6 @@ def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
 
 def _run_react(payload: em.Defer[m.Devices], *, ctx: m.AppContext) -> None:
     ctx.plugin_state[orc_extras.react].delayed.pop(payload.watch, None)
-    match ctx.engine.evaluate((payload,), read=_reader(ctx), force=True):
+    match ctx.engine.evaluate((payload,), read=_reader(ctx)):
         case (em.Report(em.Watch() as watch, commands),) if commands:
-            ctx.plugin_state[orc_extras.react].fired[watch] = ctx.api.local_now()
             _dispatch(ctx, watch)

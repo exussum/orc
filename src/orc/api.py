@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
 from orc_engine import cast as engine_cast
 from orc_engine import engine
 from orc_engine import model as em
-from orc_queue import Job, aware
+from orc_queue import AnyJob, Job, aware
 from skyfield import almanac
 from skyfield.api import load, load_file, wgs84
 from yarl import URL
@@ -107,7 +107,7 @@ def cancel_job(id: str, queue: m.QueueName) -> bool:
     return context().scheduler.cancel(id, queue)
 
 
-def fetch_jobs(queue: m.QueueName, where: Callable[[Any], bool] = lambda _: True) -> list[Job[Any]]:
+def fetch_jobs(queue: m.QueueName, where: Callable[[Any], bool] = lambda _: True) -> list[AnyJob[Any]]:
     return [job for job in context().scheduler.jobs(queue) if where(job.payload)]
 
 
@@ -797,7 +797,7 @@ def _commands(outcomes: tuple[em.Outcome[m.Devices], ...]) -> m.Commands:
 
 
 def _matching_items(rule: m.Routine, now: datetime, pnames: set[str]) -> m.Commands:
-    return _commands(context().engine.evaluate((rule,), read=reader(pnames, now), force=True))
+    return _commands(context().engine.evaluate((rule,), read=reader(pnames, now)))
 
 
 def _fetch_weather(now: datetime) -> frozenset[m.WeatherCondition]:

@@ -450,8 +450,8 @@ wheels = [
 
 [[package]]
 name = "command-cfg"
-version = "1.2.0"
-source = { git = "https://github.com/exussum/command-cfg?tag=v1.2.0#aafba6e2c2279c21a0ec32b2fb03dab4781a5292" }
+version = "2.0.0"
+source = { git = "https://github.com/exussum/command-cfg?rev=6a490da33947584def1d88e2d145d60f4696f291#6a490da33947584def1d88e2d145d60f4696f291" }
 dependencies = [
     { name = "lark" },
 ]
@@ -1210,7 +1210,7 @@ requires-dist = [
     { name = "audioop-lts", marker = "python_full_version >= '3.13'", specifier = "==0.2.2" },
     { name = "bleak", specifier = "==3.0.2" },
     { name = "broadlink", specifier = "==0.19.0" },
-    { name = "command-cfg", git = "https://github.com/exussum/command-cfg?tag=v1.2.0" },
+    { name = "command-cfg", git = "https://github.com/exussum/command-cfg?rev=6a490da33947584def1d88e2d145d60f4696f291" },
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "dlx", specifier = "==1.0.4" },
     { name = "ecdsa", specifier = "==0.19.2" },
@@ -1221,8 +1221,8 @@ requires-dist = [
     { name = "import-linter", marker = "extra == 'lint'", specifier = "==2.17" },
     { name = "mypy", marker = "extra == 'lint'", specifier = "==2.4.1" },
     { name = "orc-data", directory = "data" },
-    { name = "orc-engine", git = "https://github.com/exussum/orc-engine?tag=v0.1.11" },
-    { name = "orc-queue", git = "https://github.com/exussum/orc-queue?tag=v0.0.9" },
+    { name = "orc-engine", git = "https://github.com/exussum/orc-engine?tag=v0.1.12" },
+    { name = "orc-queue", git = "https://github.com/exussum/orc-queue?rev=93d665e48d112d0425abec40249a9dcff87ad611" },
     { name = "paho-mqtt", specifier = "==2.1.0" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "piper-tts", specifier = "==1.8.0" },
@@ -1260,8 +1260,8 @@ source = { directory = "data" }
 
 [[package]]
 name = "orc-engine"
-version = "0.1.11"
-source = { git = "https://github.com/exussum/orc-engine?tag=v0.1.11#ed67111b48e30923d87c7b2323934e1656723d37" }
+version = "0.1.12"
+source = { git = "https://github.com/exussum/orc-engine?tag=v0.1.12#34a18e30fe03ece8e5f2c6a64cf4d0938409bf75" }
 dependencies = [
     { name = "cryptography" },
 ]
@@ -1295,7 +1295,7 @@ requires-dist = [
 [[package]]
 name = "orc-queue"
 version = "0.0.9"
-source = { git = "https://github.com/exussum/orc-queue?tag=v0.0.9#f1ebc4300392c755d3c684c61396d6714f2098be" }
+source = { git = "https://github.com/exussum/orc-queue?rev=93d665e48d112d0425abec40249a9dcff87ad611#93d665e48d112d0425abec40249a9dcff87ad611" }
 dependencies = [
     { name = "cronsim" },
 ]
