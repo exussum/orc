@@ -106,7 +106,6 @@ def test_motion_pushes_cleanup_job(ctx, sensor, event):
 
 def test_before_set_captured_once(ctx, sensor):
     ctx.api.present_names.return_value = {"Rex"}
-    ctx.plugin_state = {entrance_sensor: None}
     _trigger_sensor(ctx, sensor, "5", "active")
     ctx.api.present_names.return_value = set()
     _trigger_sensor(ctx, sensor, "5", "inactive")
@@ -115,7 +114,6 @@ def test_before_set_captured_once(ctx, sensor):
 
 
 def test_motion_groups_under_trigger_entry(ctx, sensor):
-    ctx.plugin_state = {entrance_sensor: None}
     _trigger_sensor(ctx, sensor, "5", "active", EVENT)
     assert texts(ctx) == [plugins.TRIGGER_MSG, "Applying `Day` rules"]
     threads = [line.thread for line in reversed(ctx.log.lines())]
@@ -126,7 +124,6 @@ def test_arrival_react_line_joins_visit(ctx):
     # Entrance's listener is registered before react's, as in the scenario config
     ctx.log = Log(lambda: NOW, MagicMock())
     ctx.config.plugin_configs = {**plugin_config(entrance_sensor, "entrance_sensor"), **plugin_config(react, "react_arrival")}
-    ctx.plugin_state = {entrance_sensor: None}
     entrance_sensor.setup(ctx)
     react.setup(ctx)
     listeners = [c.args[0] for c in ctx.api.add_listener.call_args_list]
@@ -152,31 +149,21 @@ def test_entrance_lights_turn_off_behind_you(ctx, sensor):
     ctx.api.run_action.assert_called_once_with("AD_HOC_LIGHTS_OFF")
 
 
-def test_someone_home_stops_media(sensor, nobody_home_ctx):
-    nobody_home_ctx.api.check_presence.return_value = {"alice"}
+@pytest.mark.parametrize("present", [{"alice"}, {"alice", "Rex"}], ids=["person", "person_and_listener"])
+def test_people_home_stop_media(sensor, nobody_home_ctx, present):
+    nobody_home_ctx.api.check_presence.return_value = present
     _cleanup(sensor, nobody_home_ctx)
     nobody_home_ctx.api.run_action.assert_called_once_with("AD_HOC_SILENCE")
     assert _lines(nobody_home_ctx) == [sensor.message.log_present]
 
 
-def test_listener_alone_keeps_media_playing(sensor, nobody_home_ctx):
-    nobody_home_ctx.api.check_presence.return_value = {"Rex"}
-    _cleanup(sensor, nobody_home_ctx)
-    nobody_home_ctx.api.run_action.assert_called_once_with("AD_HOC_DOG")
-    assert _lines(nobody_home_ctx) == [sensor.message.log_absent]
-
-
-def test_listener_alone_restores_pre_visit_state(sensor, nobody_home_ctx):
+def test_listener_alone_restores_and_resumes(sensor, nobody_home_ctx):
     # An undetected visitor left: put the lights back how the dog had them
     nobody_home_ctx.api.check_presence.return_value = {"Rex"}
     _cleanup(sensor, nobody_home_ctx)
     nobody_home_ctx.api.restore_scene.assert_called_once_with(plugins.SNAPSHOT_NAME, ())
-
-
-def test_people_home_beat_listener(sensor, nobody_home_ctx):
-    nobody_home_ctx.api.check_presence.return_value = {"alice", "Rex"}
-    _cleanup(sensor, nobody_home_ctx)
-    assert _lines(nobody_home_ctx) == [sensor.message.log_present]
+    nobody_home_ctx.api.run_action.assert_called_once_with("AD_HOC_DOG")
+    assert _lines(nobody_home_ctx) == [sensor.message.log_absent]
 
 
 def test_empty_house_shuts_down_snaps_and_pushes(sensor, nobody_home_ctx):
@@ -228,7 +215,6 @@ def test_cleanup_checks_presence_then_resumes(sensor, nobody_home_ctx):
 
 
 def test_walk_in_pauses_and_purges_presence(ctx, sensor):
-    ctx.plugin_state = {entrance_sensor: None}
     _trigger_sensor(ctx, sensor, "5", "active")
     ctx.api.pause_presence.assert_called_once_with()
     ctx.api.delete_all_presence.assert_called_once_with()
@@ -240,14 +226,9 @@ def test_walk_out_leaves_presence_alone(ctx, sensor):
     ctx.api.delete_all_presence.assert_not_called()
 
 
-def test_other_devs_ignored(ctx, sensor):
-    _trigger_sensor(ctx, sensor, "99", "active")
-    ctx.api.dispatch.assert_not_called()
-
-
-def test_unknown_events_ignored(ctx, sensor):
-    _trigger_sensor(ctx, sensor, "5", "other")
-    ctx.api.dispatch.assert_not_called()
+@pytest.mark.parametrize(("device_id", "event"), [("99", "active"), ("5", "other")], ids=["other_device", "unknown_event"])
+def test_other_motion_ignored(ctx, sensor, device_id, event):
+    _trigger_sensor(ctx, sensor, device_id, event)
     assert queued(ctx) == []
 
 

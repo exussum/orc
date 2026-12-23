@@ -119,14 +119,14 @@ def test_from_submission_destination():
     assert (job.summary, job.destination, job.iata) == ("Home", "Home", None)
 
 
-def test_from_submission_requires_arrive():
-    with pytest.raises(ValueError, match="arrive is required"):
-        m.TravelJob.from_submission(m.Submission(destination="Home", arrive=None, flight=None, extras=[]))
-
-
-def test_from_submission_needs_dest_or_flight():
-    with pytest.raises(ValueError, match="destination is required"):
-        m.TravelJob.from_submission(m.Submission(destination=None, arrive=ARRIVE, flight=None, extras=[]))
+@pytest.mark.parametrize(
+    ("destination", "arrive", "error"),
+    [("Home", None, "arrive is required"), (None, ARRIVE, "destination is required")],
+    ids=["no_arrive", "no_destination"],
+)
+def test_from_submission_rejects_missing(destination, arrive, error):
+    with pytest.raises(ValueError, match=error):
+        m.TravelJob.from_submission(m.Submission(destination=destination, arrive=arrive, flight=None, extras=[]))
 
 
 def test_arrival_flight_uses_backend(flight_travel_job):
@@ -172,14 +172,14 @@ def test_next_run_marks_late_with_eta(home_travel_job):
     assert sched.eta == ARRIVE + timedelta(minutes=30)
 
 
-def test_next_run_leave_includes_extras():
-    job = m.TravelJob("Home", "Home", ARRIVE, {"Coffee"})
-    sched = plugins.next_run(_runtime([m.Extra("Coffee", 10), m.Extra("Parking", 20)]), job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
-    assert sched.leave_at == ARRIVE - timedelta(minutes=40)
-
-
-def test_next_run_leave_includes_buffer(home_travel_job):
-    sched = plugins.next_run(_runtime([], buffer=10), home_travel_job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
+@pytest.mark.parametrize(
+    ("picked", "extras", "buffer"),
+    [({"Coffee"}, [m.Extra("Coffee", 10), m.Extra("Parking", 20)], 0), (set(), [], 10)],
+    ids=["extras", "buffer"],
+)
+def test_next_run_leave_adds_time(picked, extras, buffer):
+    job = m.TravelJob("Home", "Home", ARRIVE, picked)
+    sched = plugins.next_run(_runtime(extras, buffer=buffer), job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
     assert sched.leave_at == ARRIVE - timedelta(minutes=40)
 
 
@@ -188,15 +188,17 @@ def test_next_run_waits_midnight_if_no_arrival(home_travel_job):
     assert sched == m.Schedule(None, datetime(2026, 1, 1, tzinfo=UTC))
 
 
-def test_next_run_steps_to_2h_before_leave(home_travel_job):
-    sched = plugins.next_run(_runtime([]), home_travel_job, ARRIVE - timedelta(hours=3), m.Arrival(ARRIVE, "Home", None))
-    assert sched.next_fire == ARRIVE - timedelta(minutes=30) - timedelta(hours=2)
-
-
-def test_next_run_rechecks_10min_within_2h(home_travel_job):
-    now = ARRIVE - timedelta(hours=1)
+@pytest.mark.parametrize(
+    ("now", "next_fire"),
+    [
+        (ARRIVE - timedelta(hours=3), ARRIVE - timedelta(minutes=30) - timedelta(hours=2)),
+        (ARRIVE - timedelta(hours=1), ARRIVE - timedelta(hours=1) + timedelta(minutes=10)),
+    ],
+    ids=["steps_to_2h_before_leave", "rechecks_10min_within_2h"],
+)
+def test_next_run_next_fire(home_travel_job, now, next_fire):
     sched = plugins.next_run(_runtime([]), home_travel_job, now, m.Arrival(ARRIVE, "Home", None))
-    assert sched.next_fire == now + timedelta(minutes=10)
+    assert sched.next_fire == next_fire
 
 
 def test_flight_lookup_asks_local_date():
@@ -221,8 +223,8 @@ def test_run_job_keeps_trip_on_lookup_failure(ctx, monkeypatch, flight_travel_jo
     now = ARRIVE - timedelta(hours=3)
     ctx.api.local_now.side_effect = lambda: now
     plugins.run_job(flight_travel_job, ctx=ctx)
-    assert len(texts(ctx)) == 1
-    assert "Couldn't verify flight AA1" in texts(ctx)[0]
+    [text] = texts(ctx)
+    assert "Couldn't verify flight AA1" in text
     [job] = queued(ctx)
     assert job.run_at == now + timedelta(minutes=10)
 

@@ -40,13 +40,20 @@ class TestButtons:
         func(payload, ctx=ctx)
         action_run.assert_called_once_with("TV Lights")
 
-    def test_unmapped_event_ignored(self, ctx, action_run):
+    @pytest.mark.parametrize(
+        ("device_id", "attribute", "old", "new"),
+        [
+            ("99", "held", None, 1),
+            (Light.KITCHEN.value, "held", None, 2),
+            (Light.KITCHEN.value, "pushed", None, 1),
+            (Light.KITCHEN.value, "switch", "off", "on"),
+        ],
+        ids=["other_device", "other_button", "other_event", "other_attribute"],
+    )
+    def test_unmapped_event_ignored(self, ctx, action_run, device_id, attribute, old, new):
         on_button = self._wire(ctx, (m.Remote(Light.KITCHEN, 1, "held", "TV Lights"),))
         with patch.object(ctx.scheduler, "now") as now:
-            on_button(self._held("99"))
-            on_button(self._held(Light.KITCHEN.value, 2))
-            on_button(m.Status(_remote(Light.KITCHEN.value), "pushed", None, 1, hubitat.HubitatSource.HUBITAT))
-            on_button(m.Status(_remote(Light.KITCHEN.value), "switch", "off", "on", hubitat.HubitatSource.HUBITAT))
+            on_button(m.Status(_remote(device_id), attribute, old, new, hubitat.HubitatSource.HUBITAT))
         now.assert_not_called()
         action_run.assert_not_called()
 

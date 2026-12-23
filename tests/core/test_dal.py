@@ -251,17 +251,13 @@ class TestMarketHoliday:
             get.return_value.json.return_value = _HOLIDAYS
             return polygon.market_holiday(day)
 
-    def test_nyse_closed_day_holiday(self):
-        assert self._market_holiday(date(2026, 11, 26)) is True
-
-    def test_early_close_day_work_day(self):
-        assert self._market_holiday(date(2026, 11, 27)) is False
-
-    def test_other_exchange_closure_work_day(self):
-        assert self._market_holiday(date(2026, 12, 25)) is False
-
-    def test_ordinary_day_work_day(self):
-        assert self._market_holiday(date(2026, 11, 30)) is False
+    @pytest.mark.parametrize(
+        ("day", "holiday"),
+        [(date(2026, 11, 26), True), (date(2026, 11, 27), False), (date(2026, 12, 25), False), (date(2026, 11, 30), False)],
+        ids=["nyse_closed", "early_close", "other_exchange_closed", "ordinary_day"],
+    )
+    def test_market_holiday(self, day, holiday):
+        assert self._market_holiday(day) is holiday
 
 
 class TestFindHub:

@@ -161,6 +161,10 @@ _VALIDATE_ERRORS = [
     ("validate_polar_sun_times", "Latitude 70.0 has days without a sunrise or sunset: Welcome"),
     ("validate_missing_themes", "Missing required themes: day off, work day"),
     ("validate_missing_reset_name", "Missing required routine names: Reset"),
+    ("tag_unknown_person", "Unknown person 'Bob' in tag line"),
+    ("presence_device_unknown", "Unknown person 'zach' for Presence device 'ZACH'"),
+    ("validate_push_http", "needs https://, got 'http://orc.test'"),
+    ("button_unknown_id", "Unknown scene button 'AD_HOC_X'"),
 ]
 
 
@@ -180,23 +184,8 @@ def test_tag_lines_parse():
     assert parse("core").tag == [m.BleTag("Alice", "Alice Tag")]
 
 
-def test_validate_unknown_tag_person():
-    with pytest.raises(ConfigError, match="Unknown person 'Bob' in tag line"):
-        validate(parse("tag_unknown_person"))
-
-
 def test_validate_accepts_presence_device():
     validate(parse("presence_device"))
-
-
-def test_validate_unknown_presence_device():
-    with pytest.raises(ConfigError, match="Unknown person 'zach' for Presence device 'ZACH'"):
-        validate(parse("presence_device_unknown"))
-
-
-def test_validate_push_needs_https():
-    with pytest.raises(ConfigError, match="needs https://, got 'http://orc.test'"):
-        validate(parse("validate_push_http"))
 
 
 @pytest.mark.parametrize(
@@ -308,11 +297,6 @@ def test_remote_repeats_dev_with_ditto():
         m.Remote(remote, 1, "pushed", "AD_HOC_ALL_LIGHTS_OFF"),
         m.Remote(remote, 1, "held", "AD_HOC_SILENCE"),
     )
-
-
-def test_validate_unknown_button_id():
-    with pytest.raises(ConfigError, match="Unknown scene button 'AD_HOC_X'"):
-        validate(parse("button_unknown_id"))
 
 
 def test_buttons_carry_group_and_stripe():

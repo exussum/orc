@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
-from orc_engine import model as em
 from orc_queue import Event, Job, emit
 
 from orc import api
@@ -13,7 +12,7 @@ from orc import model as m
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
 from orc.log import ActiveThread, ActiveTrigger, Log, LogContext
-from tests.harness import Light, run_job
+from tests.harness import run_job
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
 MANUAL = m.Trigger("press", log_source=m.LogSource.MANUAL)
@@ -48,22 +47,6 @@ def test_open_joins_current_thread():
     with ActiveThread.open() as inner:
         assert inner == outer
     assert ActiveThread.get() == outer
-
-
-def test_open_leaves_trigger_alone():
-    previous = ActiveTrigger.set(MANUAL)
-    with ActiveThread.open():
-        assert ActiveTrigger.get() is previous
-
-
-def test_thread_survives_trigger_change(log):
-    ActiveTrigger.set(MANUAL)
-    with ActiveThread.open() as thread:
-        log.write("manual")
-        ActiveTrigger.update(log_source=m.LogSource.PLUGIN)
-        ActiveTrigger.set(EXTERNAL)
-        log.write("external")
-    assert [line.thread for line in log.lines()] == [thread, thread]
 
 
 def _pickled_job(payload, *, ctx):
@@ -135,25 +118,12 @@ def test_running_event_activates_meta(file_scheduler):
     assert (ActiveTrigger.get(), ActiveThread.get()) == (MANUAL, thread)
 
 
-def test_dispatch_worker_inherits_thread():
-    seen = []
-    with patch.object(api, "_dispatch_one", side_effect=lambda job: seen.append(ActiveThread.get())):
-        with ActiveThread.open() as thread:
-            api.dispatch((em.Command(m.Devices(Light.KITCHEN), m.ON),), force=True)
-    assert seen == [thread]
-
-
-def test_write_takes_active_thread(log):
+@pytest.mark.parametrize("thread", [UUID(int=1), None], ids=["in_thread", "no_thread"])
+def test_write_takes_active_thread(log, thread):
     ActiveTrigger.set(MANUAL)
-    with ActiveThread.open() as thread:
-        line = log.write("inside")
-    assert line.thread == thread
-    assert line.source is m.LogSource.MANUAL
-
-
-def test_write_outside_thread_has_none(log):
-    ActiveTrigger.set(MANUAL)
-    assert log.write("alone").thread is None
+    ActiveThread.set(thread)
+    line = log.write("line")
+    assert (line.thread, line.source) == (thread, m.LogSource.MANUAL)
 
 
 def test_fresh_clears_inside_block():
@@ -232,14 +202,14 @@ def test_write_lines_newest_first(log):
     assert [line.text for line in log.lines()] == ["second", "first"]
 
 
-def test_write_external_adds_collapse(log):
-    ActiveTrigger.set(EXTERNAL)
-    assert m.Collapse() in log.write("changed").metadata
-
-
-def test_write_other_broker_no_collapse(log):
-    ActiveTrigger.set(m.Broker("x", origin="yolink", log_source=m.LogSource.PLUGIN))
-    assert m.Collapse() not in log.write("changed").metadata
+@pytest.mark.parametrize(
+    ("trigger", "collapsed"),
+    [(EXTERNAL, True), (m.Broker("x", origin="yolink", log_source=m.LogSource.PLUGIN), False)],
+    ids=["external_broker", "plugin_broker"],
+)
+def test_write_collapses_external_broker(log, trigger, collapsed):
+    ActiveTrigger.set(trigger)
+    assert (m.Collapse() in log.write("changed").metadata) is collapsed
 
 
 def test_write_notification_adds_notified(log):

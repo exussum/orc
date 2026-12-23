@@ -1,5 +1,5 @@
 from datetime import UTC
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 from orc_engine import engine
@@ -67,12 +67,8 @@ class TestDispatchLGTV:
         api.dispatch((em.Command(m.Devices(self.lg_tv), m.OFF),))
         webos_off.assert_called_once_with(self.ctx, self.webos)
 
-    def test_on_toggles_broadlink_if_tv_off(self):
-        with patch.object(plugins, "is_off", return_value=True):
+    @pytest.mark.parametrize(("tv_off", "toggles"), [(True, 1), (False, 0)], ids=["tv_off", "tv_on"])
+    def test_on_toggles_broadlink_only_if_off(self, tv_off, toggles):
+        with patch.object(plugins, "is_off", return_value=tv_off):
             api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),))
-        self.ctx.api.tv_toggle.assert_called_once_with(self.bl)
-
-    def test_on_skips_toggle_if_tv_on(self):
-        with patch.object(plugins, "is_off", return_value=False):
-            api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),))
-        self.ctx.api.tv_toggle.assert_not_called()
+        assert self.ctx.api.tv_toggle.call_args_list == [call(self.bl)] * toggles

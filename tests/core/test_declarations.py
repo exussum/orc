@@ -7,19 +7,15 @@ import orc
 from orc.kernel import declarations
 
 
-def test_plugin_with_runtime_globals_fails():
+@pytest.mark.parametrize(
+    ("attrs", "error"),
+    [({"config": orc.config}, "bad_plugin.*AppContext.*bad_plugin.config"), ({"anything": orc}, "bad_plugin.anything")],
+    ids=["runtime_globals", "orc_package"],
+)
+def test_plugin_holding_orc_fails(attrs, error):
     mod = ModuleType("bad_plugin")
-    mod.config = orc.config
-    mod.declare = lambda d: None
-    with pytest.raises(ConfigError, match="bad_plugin.*AppContext.*bad_plugin.config"):
-        declarations.collect_declarations([mod], {})
-
-
-def test_plugin_with_orc_package_fails():
-    mod = ModuleType("bad_plugin_pkg")
-    mod.anything = orc
-    mod.declare = lambda d: None
-    with pytest.raises(ConfigError, match="bad_plugin_pkg.anything"):
+    vars(mod).update(attrs, declare=lambda d: None)
+    with pytest.raises(ConfigError, match=error):
         declarations.collect_declarations([mod], {})
 
 

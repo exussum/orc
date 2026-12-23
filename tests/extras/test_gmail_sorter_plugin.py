@@ -22,7 +22,8 @@ def state(ctx) -> model.State:
     return ctx.plugin_state[orc_extras.gmail_sorter]
 
 
-def test_load_reads_accounts_and_rules(state: model.State) -> None:
+def test_load_reads_accounts_rules_settings(state: model.State) -> None:
+    assert state.settings == model.Settings("*/15 * * * *", 7)
     assert state.accounts == [model.Account("alice", "me@gmail.test", "GMAIL_APP_PASSWORD")]
     assert state.rules == [Rule("alice", "*@linkedin.com", "LinkedIn"), Rule("alice", "*ameriprise*", "Ameriprise")]
     assert state.classify == [Classify("alice", "Notices"), Classify("alice", "Interviewing/Recruiter")]
@@ -60,24 +61,22 @@ def test_cron_pushes_unread_count(ctx, state, monkeypatch) -> None:
     ]
 
 
-def test_cron_skips_repeat_of_same_unread_set(ctx, state, monkeypatch) -> None:
-    unread = iter([{"a", "b"}, {"b", "a"}, {"a", "b", "c"}])
+@pytest.mark.parametrize(
+    ("cycles", "notified"),
+    [
+        ([{"a", "b"}, {"b", "a"}, {"a", "b", "c"}], ["alice: 2 unread", "alice: 3 unread"]),
+        ([{"a"}, set(), {"a"}], ["alice: 1 unread", "alice: 1 unread"]),
+    ],
+    ids=["repeat_set_skipped", "renotify_after_read"],
+)
+def test_cron_notifies_on_new_unread(ctx, state, monkeypatch, cycles, notified) -> None:
+    unread = iter(cycles)
     monkeypatch.setattr(plugins.api, "cycle", lambda *args: next(unread))
 
-    for _ in range(3):
+    for _ in cycles:
         plugins._run_cycle(ctx=ctx)
 
-    assert [render(c.args[0]) for c in ctx.api.notify.call_args_list] == ["alice: 2 unread", "alice: 3 unread"]
-
-
-def test_cron_renotifies_after_mail_read(ctx, state, monkeypatch) -> None:
-    unread = iter([{"a"}, set(), {"a"}])
-    monkeypatch.setattr(plugins.api, "cycle", lambda *args: next(unread))
-
-    for _ in range(3):
-        plugins._run_cycle(ctx=ctx)
-
-    assert [render(c.args[0]) for c in ctx.api.notify.call_args_list] == ["alice: 1 unread", "alice: 1 unread"]
+    assert [render(c.args[0]) for c in ctx.api.notify.call_args_list] == notified
 
 
 def test_failed_cycle_is_logged(ctx, state, monkeypatch) -> None:
@@ -89,10 +88,6 @@ def test_failed_cycle_is_logged(ctx, state, monkeypatch) -> None:
     plugins._run_cycle(ctx=ctx)
 
     assert texts(ctx) == ["Failed: boom"]
-
-
-def test_load_settings_reads_cron_and_archive(state: model.State) -> None:
-    assert state.settings == model.Settings("*/15 * * * *", 7)
 
 
 def test_cron_registered_with_crontab(ctx, state) -> None:
