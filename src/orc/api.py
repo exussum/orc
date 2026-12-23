@@ -715,8 +715,8 @@ def _base_theme(today: date) -> str:
     try:
         holiday = config.providers.holiday.market_holiday(today)
     except (OSError, RuntimeError, ValueError, KeyError) as exc:  # request failures, the feed's error payload, malformed json or entries
-        ActiveTrigger.update(log_source=m.LogSource.SYSTEM)
-        context().log.write(m.Text(Message.HOLIDAY_CHECK_FAILED, day=today, exc=exc))
+        with ActiveTrigger.scoped(log_source=m.LogSource.SYSTEM):
+            context().log.write(m.Text(Message.HOLIDAY_CHECK_FAILED, day=today, exc=exc))
         return m.THEME_WORK_DAY
     return m.THEME_DAY_OFF if holiday else m.THEME_WORK_DAY
 
@@ -875,8 +875,8 @@ def _push_job(payload: tuple[str, str, m.Notification, tuple[m.PushSubscription,
         except push.Gone:
             sqlite.delete_push_subscription(subscription.endpoint)
         except Exception as exc:
-            ActiveTrigger.update(log_source=m.LogSource.SYSTEM)
-            context().log.write(m.Text(Message.PUSH_FAILED, endpoint="…" + subscription.endpoint[-8:], exc=exc))
+            with ActiveTrigger.scoped(log_source=m.LogSource.SYSTEM):
+                context().log.write(m.Text(Message.PUSH_FAILED, endpoint="…" + subscription.endpoint[-8:], exc=exc))
 
 
 def log_external(status: m.Status) -> None:

@@ -44,6 +44,15 @@ class ActiveTrigger:
     def update(cls, **changes: Any) -> m.Trigger:
         return cls.set(replace(cls.get(), **changes))
 
+    @classmethod
+    @contextlib.contextmanager
+    def scoped(cls, **changes: Any) -> Iterator[m.Trigger]:
+        previous = cls.get()
+        try:
+            yield cls.update(**changes)
+        finally:
+            cls.set(previous)
+
 
 class _ActiveThreadState(threading.local):
     thread: UUID | None = None

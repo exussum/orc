@@ -72,19 +72,18 @@ class TestButtons:
 def test_notifies_on_entering_critical(ctx, old, new, expected):
     on_event = _capture("add_status_listener", lambda: battery.setup(ctx))
     device = m.Device("16", "front door", "hubitat")
-    with patch.object(ctx.scheduler, "now") as now:
-        on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
-    assert texts(ctx) == []  # queued, not written inline
+    ActiveTrigger.set(TRIGGER)
+    on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
+    assert ActiveTrigger.get() == TRIGGER
     if expected:
-        func, payload = now.call_args[0]
-        func(payload, ctx=ctx)
         [line] = ctx.log.lines()
         assert render(line.text) == "Low battery on `front door` (CRITICAL)"
+        assert line.source == m.LogSource.SYSTEM
         assert line.notified
         [push] = queued(ctx, api._push_job)
         assert push.payload[2] == m.Notification(("battery", "front door"), "/device/")
     else:
-        now.assert_not_called()
+        assert texts(ctx) == []
 
 
 def test_ignores_other_attrs(ctx):

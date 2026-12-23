@@ -1,4 +1,5 @@
 import pickle
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -47,6 +48,14 @@ def test_open_joins_current_thread():
     with ActiveThread.open() as inner:
         assert inner == outer
     assert ActiveThread.get() == outer
+
+
+def test_scoped_trigger_restores_on_raise():
+    ActiveTrigger.set(EXTERNAL)
+    with pytest.raises(RuntimeError), ActiveTrigger.scoped(log_source=m.LogSource.MANUAL):
+        assert ActiveTrigger.get() == replace(EXTERNAL, log_source=m.LogSource.MANUAL)
+        raise RuntimeError("boom")
+    assert ActiveTrigger.get() == EXTERNAL
 
 
 def _pickled_job(payload, *, ctx):
