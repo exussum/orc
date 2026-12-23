@@ -7,7 +7,7 @@ requires = [
 [project]
 dependencies = [
     "orc-engine==0.1.11",
-    "orc-queue==0.0.8",
+    "orc-queue==0.0.9",
     "aiowebostv==0.10.0",
     "bleak==3.0.2",
     "broadlink==0.19.0",
@@ -129,7 +129,7 @@ dev = [
 members = ["extras", "data", "examples/plugin"]
 
 [tool.uv.sources]
-orc-queue = { git = "https://github.com/exussum/orc-queue", tag = "v0.0.8" }
+orc-queue = { git = "https://github.com/exussum/orc-queue", tag = "v0.0.9" }
 orc-engine = { git = "https://github.com/exussum/orc-engine", tag = "v0.1.11" }
 orc = { workspace = true }
 orc_data = { workspace = true, editable = false }
