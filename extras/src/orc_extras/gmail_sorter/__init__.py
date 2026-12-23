@@ -18,7 +18,7 @@ rule <account> <sender> <label>
 classify <account> <label>
 """
 SERIALIZERS: dict[str, scalar | array] = {
-    "setting": scalar(Settings, types={"archive_after_days": cast.int}),
+    "setting": scalar(Settings, types={"archive_after_days": cast.int, "http_timeout": cast.int}),
     "account": array(Account),
     "rule": array(Rule),
     "classify": array(Classify),

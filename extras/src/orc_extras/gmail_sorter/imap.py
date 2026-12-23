@@ -59,8 +59,8 @@ class Head(NamedTuple):
 
 
 @contextmanager
-def session(address: str, password: str) -> Iterator[Mailbox]:
-    conn = imaplib.IMAP4_SSL(IMAP_HOST, ssl_context=ssl.create_default_context())
+def session(address: str, password: str, timeout: int) -> Iterator[Mailbox]:
+    conn = imaplib.IMAP4_SSL(IMAP_HOST, ssl_context=ssl.create_default_context(), timeout=timeout)
     try:
         conn.login(address, password)
         conn.select(ALL_MAIL)

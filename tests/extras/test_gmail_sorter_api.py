@@ -77,13 +77,13 @@ def box(monkeypatch: pytest.MonkeyPatch) -> FakeBox:
     fake = FakeBox()
     fake.example("Work", [f"w{i}" for i in range(4)], REPORT)
     fake.example("Recruiter", [f"r{i}" for i in range(4)], PIZZA)
-    monkeypatch.setattr(imap, "session", lambda address, password: contextlib.nullcontext(fake))
+    monkeypatch.setattr(imap, "session", lambda address, password, timeout: contextlib.nullcontext(fake))
     sqlite.init_db()
     return fake
 
 
 def run(rules: Sequence[Rule] = (), classify: Sequence[Classify] = ALL, scanned: set[str] | None = None) -> int:
-    return api.cycle(ADDRESS, "placeholder", rules, classify, CUTOFF, set() if scanned is None else scanned)
+    return api.cycle(ADDRESS, "placeholder", rules, classify, CUTOFF, set() if scanned is None else scanned, 5)
 
 
 def test_guess_is_labelled_and_stays_in_inbox(box: FakeBox) -> None:

@@ -23,7 +23,7 @@ def state(ctx) -> model.State:
 
 
 def test_load_reads_accounts_rules_settings(state: model.State) -> None:
-    assert state.settings == model.Settings("*/15 * * * *", 7)
+    assert state.settings == model.Settings("*/15 * * * *", 7, 120)
     assert state.accounts == [model.Account("alice", "me@gmail.test", "GMAIL_APP_PASSWORD")]
     assert state.rules == [Rule("alice", "*@linkedin.com", "LinkedIn"), Rule("alice", "*ameriprise*", "Ameriprise")]
     assert state.classify == [Classify("alice", "Notices"), Classify("alice", "Interviewing/Recruiter")]
@@ -44,8 +44,9 @@ def test_cron_sorts_with_own_rules(ctx, state, monkeypatch) -> None:
 
     plugins._run_cycle(ctx=ctx)
 
-    [(address, password, rules, classify, cutoff, scanned)] = cycles
+    [(address, password, rules, classify, cutoff, scanned, timeout)] = cycles
     assert (address, password) == ("me@gmail.test", "placeholder")
+    assert timeout == 120
     assert (rules, classify) == (state.rules, state.classify)
     assert cutoff == NOW - timedelta(days=7)
     assert scanned is state.scanned["me@gmail.test"]

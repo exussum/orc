@@ -107,10 +107,10 @@ def label_archive(box: Mailbox, rules: Sequence[Rule], scanned: set[str]) -> Non
 
 
 def cycle(
-    address: str, password: str, rules: Sequence[Rule], classify: Sequence[Classify], cutoff: datetime, scanned: set[str]
+    address: str, password: str, rules: Sequence[Rule], classify: Sequence[Classify], cutoff: datetime, scanned: set[str], timeout: int
 ) -> set[str]:
     """Sort the inbox by sender rules and classifier, then return the ids of unread mail under user labels."""
-    with imap.session(address, password) as box:
+    with imap.session(address, password, timeout) as box:
         labels = box.user_labels()
         sort_inbox(box, address, labels, rules, classify, cutoff)
         label_archive(box, rules, scanned)

@@ -33,6 +33,7 @@ classify <account> <label>
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `setting cron`               | When to sort, as five cron fields in `tz`. Required; e.g. `'*/15 * * * *'`.                                   |
 | `setting archive_after_days` | Days after arrival when labelled inbox mail is archived; only younger mail gets labelled. Required; e.g. `7`. |
+| `setting http_timeout`       | Seconds to wait on the IMAP server. Required; e.g. `120`.                                                     |
 | `<name>`                     | Account name; `rule` and `classify` lines refer to it.                                                        |
 | `<address>`                  | The Gmail address, written out in the config. Required.                                                       |
 | `<password_secret>`          | Secret holding the Gmail app password. Required, non-blank.                                                   |
@@ -45,6 +46,7 @@ classify <account> <label>
 ```
 setting cron               '*/15 * * * *'
 setting archive_after_days 7
+setting http_timeout       120
 
 account alice alice@gmail.test GMAIL_APP_PASSWORD
 

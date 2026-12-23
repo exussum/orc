@@ -1,5 +1,6 @@
 setting cron               '*/15 * * * *'
 setting archive_after_days 7
+setting http_timeout       120
 
 account alice alice@gmail.test GMAIL_APP_PASSWORD
 

@@ -31,6 +31,7 @@ def _run_cycle(*, ctx: m.AppContext) -> None:
                 [line for line in state.classify if line.account == account.name],
                 cutoff,
                 state.scanned.setdefault(account.address, set()),
+                state.settings.http_timeout,
             )
         except Exception as exc:
             ctx.log.write(m.Text(FAILED, exc=exc))

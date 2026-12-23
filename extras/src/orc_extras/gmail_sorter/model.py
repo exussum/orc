@@ -30,6 +30,7 @@ class Log(m.LogSourceEnum):
 class Settings(NamedTuple):
     cron: str
     archive_after_days: int
+    http_timeout: int
 
 
 class Account(NamedTuple):
