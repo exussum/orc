@@ -1,17 +1,20 @@
 ---
 name: commit
-description: Commits changes in the orc repo. Scans the diff for restating comments, runs the verify skill, stages files by name and writes a short one-line message (no co-author trailer; never CLAUDE.md or anything under .claude/plans/). Also covers hook failures, config-version bumps and merges to main. Use whenever the user says commit, commit that, or asks to commit or merge work in this repo.
+description: Commits changes in the orc repo. Scans the diff for restating comments, runs the verify skill, stages files by name and writes a short one-line message (no co-author trailer; never CLAUDE.md or anything under .claude/plans/). Also covers hook failures, config-version bumps and merges to main. Use whenever the user says commit, commit that, or asks to commit or merge work in this repo. Runs without the conversation: pass the files or change to commit, and the user's subject if they gave one, as arguments.
 model: haiku
 effort: low
+context: fork
+agent: general-purpose
+background: false
 ---
 
 # Commit in the orc repo
 
-Only when the user asks. In order:
+Only when the user asks. The arguments name the files or change to commit and may give the subject; with no arguments, commit every change in the working tree, split per step 4. In order:
 
-1. **Restating comments.** `git diff -U0 | grep '^+' | grep '#\|"""'`, plus new untracked files. Delete comments that say what the code says (`comments.md`).
+1. **Restating comments.** `git diff -U0 | grep '^+' | grep '#\|"""'`, plus new untracked files. Delete comments that say what the code says (`${CLAUDE_SKILL_DIR}/comments.md`).
 2. **Verify.** Run the `verify` skill until it passes; note files hooks rewrote. Stage nothing before it passes.
-3. **Grammar check.** If `git diff --stat` touches `GRAMMAR`, a plugin's `VOCABULARY` or config grammar, argparse options, plugin `README.md` tables, or adds a `raise ConfigError(...)` in `kernel/loader.py` rejecting a config that loaded before (a new class named `ConfigError` isn't it): read `grammar-version.md`.
+3. **Grammar check.** If `git diff --stat` touches `GRAMMAR`, a plugin's `VOCABULARY` or config grammar, argparse options, plugin `README.md` tables, or adds a `raise ConfigError(...)` in `kernel/loader.py` rejecting a config that loaded before (a new class named `ConfigError` isn't it): read `${CLAUDE_SKILL_DIR}/grammar-version.md`.
 4. **Split and stage.** One logical change per commit, files by name. Never `git add -A`/`git add .`, `CLAUDE.md` or anything under `.claude/plans/`.
 5. **Leak check** on staged added lines and the subject. No output = clean; fix every hit. Placeholders are fine: `example.com`, `127.0.0.1`, `0.0.0.0`, `tmp_path`.
 
@@ -24,10 +27,10 @@ printf '%s\n' "$ADDED" | grep -E '[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{
 [ -n "$N" ] && printf '%s\n' "$ADDED" | grep -F -- "$N"
 ```
 
-The first grep: emails, home paths, hostnames (`*.int.*`, `.lan`, `.local`, ...), IPv4. The rest: this home dir, git user name and email. Also `grep -F` each string in the `private-names` memory (house domain, deploy repo path segment; never written here); any hit blocks.
+The first grep: emails, home paths, hostnames (`*.int.*`, `.lan`, `.local`, ...), IPv4. The rest: this home dir, git user name and email. Also `grep -F` each string listed in `~/.claude/projects/*/memory/private-names.md` (house domain, deploy repo path segment; never written here), as its "How to apply" says; any hit blocks. File missing: stop and report; don't commit.
 
 6. **Commit:** `git commit -m "<subject>"`.
-7. **Confirm:** `git status --short` shows nothing meant for the commit; `git log -1 --format=%s` shows the subject. Commit hooks failed: `hook-failures.md`.
+7. **Confirm:** `git status --short` shows nothing meant for the commit; `git log -1 --format=%s` shows the subject. Commit hooks failed: `${CLAUDE_SKILL_DIR}/hook-failures.md`.
 
 ## Messages
 - One imperative line, **at most 60 characters**, no body. Check: `printf %s "<subject>" | wc -c` ≤ 60.
@@ -43,7 +46,7 @@ The first grep: emails, home paths, hostnames (`*.int.*`, `.lan`, `.local`, ...)
 - `--no-verify`, or `--amend` after a failed commit (it never happened; make a new one).
 
 ## Reference files
-- `comments.md`: which comments to remove; past misses.
-- `hook-failures.md`: a hook fails or rewrites files during commit.
-- `grammar-version.md`: `CONFIG_VERSION` bumps (never on a feature branch; once per merge to main).
-- `merges.md`: merges into main; removing branch and worktree.
+- `${CLAUDE_SKILL_DIR}/comments.md`: which comments to remove; past misses.
+- `${CLAUDE_SKILL_DIR}/hook-failures.md`: a hook fails or rewrites files during commit.
+- `${CLAUDE_SKILL_DIR}/grammar-version.md`: `CONFIG_VERSION` bumps (never on a feature branch; once per merge to main).
+- `${CLAUDE_SKILL_DIR}/merges.md`: merges into main; removing branch and worktree.

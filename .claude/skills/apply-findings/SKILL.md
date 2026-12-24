@@ -3,6 +3,9 @@ name: apply-findings
 description: Applies an already-decided list of code changes (review findings, an approved wart list, a step-by-step fix plan) to the orc repo exactly as written, then runs the verify skill (every fast pre-commit hook: ruff, mypy, the Python and JS tests) and reports each item as applied or skipped. Use when the findings are settled and only the mechanical edits remain; the caller passes the full list as the skill's arguments. Not for deciding what to change.
 model: haiku
 effort: low
+context: fork
+agent: general-purpose
+background: false
 ---
 
 # Apply findings

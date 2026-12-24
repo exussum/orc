@@ -1,20 +1,23 @@
 ---
 name: live-house-devices
-description: Real-hardware access to the actual house (not stubs), through the orc repo's own api layer. Reads live state of lights (Hubitat over MQTT) and Chromecasts (never the LG TV), and makes small explicit writes (resume a Chromecast, put lights back) with api.dispatch. Also covers the opt-in pytest live suite (tests/live, pytest --live CONFIG_DIR). Use when the user asks what state lights, Chromecasts or the TV are in right now, to compare state before and after a change, to restore or resume something on the real hardware, or to run or write a live test.
+description: Real-hardware access to the actual house (not stubs), through the orc repo's own api layer. Reads live state of lights (Hubitat over MQTT) and Chromecasts (never the LG TV), and makes small explicit writes (resume a Chromecast, put lights back) with api.dispatch. Also covers the opt-in pytest live suite (tests/live, pytest --live CONFIG_DIR). Use when the user asks what state lights, Chromecasts or the TV are in right now, to compare state before and after a change, to restore or resume something on the real hardware, or to run or write a live test. Runs without the conversation: pass what to read, or the exact write; before a write, tell the user what will change and get their OK.
 model: haiku
 effort: low
+context: fork
+agent: general-purpose
+background: false
 ---
 
 # Live house devices (via orc's api)
 
-Use orc's functions, not drivers (no raw paho or pychromecast): they know ids, capabilities and squish rules. Exception: the live suite tests the adapter itself (`live-tests.md`). Check counts after boot; re-read after each write.
+Use orc's functions, not drivers (no raw paho or pychromecast): they know ids, capabilities and squish rules. Exception: the live suite tests the adapter itself (`${CLAUDE_SKILL_DIR}/live-tests.md`). Check counts after boot; re-read after each write.
 
 ## Rules
-- Read first. Write only the exact change asked for; say what will change first. Send only what differs; never blanket-republish.
+- Read first. Write only the exact change in the arguments; the caller got the user's OK for it. No write in the arguments: read only. Send only what differs; never blanket-republish.
 - Scripts in the scratchpad, run from the repo root with `uv run python <script>`.
 - House config path and hostnames never go into orc's git; pass at run time.
 - Broker takes anonymous login; don't hunt for secrets.
-- A failed `api.dispatch` pushes and announces aloud on the attention device, trying the announcement twice (`_report_failure`); warn before a write that may fail.
+- A failed `api.dispatch` pushes and announces aloud on the attention device, trying the announcement twice (`_report_failure`). A write that may fail: send it only if the arguments say the user was warned; otherwise report instead.
 
 ## Boot recipe
 Import `api` before the first load, or `declare_core` never registers the Light, Chromecast and USB handlers and they silently vanish from captures and dispatch. Broker steps copy `runner._start_services` ("mqtt start").
@@ -76,4 +79,4 @@ Values: `m.ON`, `m.OFF`, int (light level or volume), `m.RESUME` (paused casts o
 - `api.run_action` dispatches real commands and, for snapshot ad hocs, takes a snapshot (`codebase/model/routine-adhoc-theme.md`). Diagnose with reads.
 
 ## Reference files
-- `live-tests.md`: `tests/live/`: the `--live CONFIG_DIR` gate, command, rules (near silent, skip in-use devices, restore, nothing local in git).
+- `${CLAUDE_SKILL_DIR}/live-tests.md`: `tests/live/`: the `--live CONFIG_DIR` gate, command, rules (near silent, skip in-use devices, restore, nothing local in git).
