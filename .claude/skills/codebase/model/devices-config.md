@@ -17,4 +17,4 @@
 - An indented line continues the previous command. `${NAME-default}` expands from the environment.
 - Every complete config needs one `version <n>` line (`loader.CONFIG_VERSION`); `validate` rejects a missing one and the parser any number this orc doesn't read. When to bump it: `commit` skill.
 - Config is hand-edited on purpose; the UI Configuration view stays read-only. Routines and ad hocs have an id (`ROUTINE_*`, `AD_HOC_*`) and a display name: references, run requests, job ids and arrow use the id; log and pages show the name.
-- `src/config.ccfg` is the public contract: a grammar change migrates the sample, tests and deployed config (`../<deploy-repo>`) in one change, no deprecation machinery; no incidental edits to the sample (`protect-sample-config` hook; `SKIP=protect-sample-config` is the deliberate gate).
+- `src/config.ccfg` is the public contract: a grammar change migrates the sample, the tests and the house config in one change, no deprecation machinery; no incidental edits to the sample (`protect-sample-config` hook; `SKIP=protect-sample-config` is the deliberate gate).

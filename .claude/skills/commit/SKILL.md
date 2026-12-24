@@ -27,7 +27,7 @@ printf '%s\n' "$ADDED" | grep -E '[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{
 [ -n "$N" ] && printf '%s\n' "$ADDED" | grep -F -- "$N"
 ```
 
-The first grep: emails, home paths, hostnames (`*.int.*`, `.lan`, `.local`, ...), IPv4. The rest: this home dir, git user name and email. Also `grep -F` each string listed in `~/.claude/projects/*/memory/private-names.md` (house domain, deploy repo path segment; never written here), as its "How to apply" says; any hit blocks. File missing: stop and report; don't commit.
+The first grep: emails, home paths, hostnames (`*.int.*`, `.lan`, `.local`, ...), IPv4. The rest: this home dir, git user name and email. Also `grep -F` each string listed in `~/.claude/projects/*/memory/private-names.md` (never written here), as its "How to apply" says; any hit blocks. File missing: stop and report; don't commit.
 
 6. **Commit:** `git commit -m "<subject>"`.
 7. **Confirm:** `git status --short` shows nothing meant for the commit; `git log -1 --format=%s` shows the subject. Commit hooks failed: `${CLAUDE_SKILL_DIR}/hook-failures.md`.

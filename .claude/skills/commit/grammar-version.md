@@ -4,7 +4,7 @@
 
 **Feature branch: no bump.** Don't touch `CONFIG_VERSION` or any `version` line (keeps `protect-sample-config` quiet); say in the commit report that the branch changes the grammar or what a config may say.
 
-**Merge to main: one bump per batch.** Before merging or rebasing onto main (or when asked to merge), check every incoming commit for the triggers. Any hit → one bump commit for the batch (+1, not per branch); tell the user the house config in the sibling deploy repo needs the new number. Drop a branch's own bump while rebasing so two never claim one number. Grammar merged without the bump isn't done: stop and ask.
+**Merge to main: one bump per batch.** Before merging or rebasing onto main (or when asked to merge), check every incoming commit for the triggers. Any hit → one bump commit for the batch (+1, not per branch); tell the user the house config needs the new number. Drop a branch's own bump while rebasing so two never claim one number. Grammar merged without the bump isn't done: stop and ask.
 
 Triggers (commit report and merge):
 - `.ccfg` grammar changes: `GRAMMAR` in `src/orc/kernel/loader.py`, a plugin's config grammar, or an existing line's meaning.
