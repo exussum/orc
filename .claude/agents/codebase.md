@@ -1,9 +1,12 @@
 ---
 name: codebase
-description: Where things are in the orc repo and what they mean. A task-to-file index over notes on the code layout, orc's own types and config.ccfg syntax, the external orc_engine types, plugin layout and behavior, the test suites, behavior that looks like a bug but is deliberate, and the owner's design principles and code standards. Use before searching the code for a feature or tracing a page, button or job; before changing or explaining src/orc/model.py, the loader, run_action, dispatch, snapshots, triggers or a plugin under extras/; when asking what an em.* type (Rule, Step, Condition, Watch) does; always before reporting, fixing or hardening a suspected bug; and before a design change or review. Not for running anything (run-local-server, live-house-devices) or for checks and commits (verify, commit).
-model: haiku
-effort: low
+description: Where things are in the orc repo and what they mean. Claude should ask this agent where something is in orc or what it means, and it answers from the notes: a task-to-file index over notes on the code layout, orc's own types and config.ccfg syntax, the external orc_engine types, plugin layout and behavior, the test suites, behavior that looks like a bug but is deliberate, and the owner's design principles and code standards. Use before searching the code for a feature or tracing a page, button or job; before changing or explaining src/orc/model.py, the loader, run_action, dispatch, snapshots, triggers or a plugin under extras/; when asking what an em.* type (Rule, Step, Condition, Watch) does; always before reporting, fixing or hardening a suspected bug; and before a design change or review. Not for running anything (preview-change, live-house-devices) or for checks and commits (verify, commit).
+tools: Read, Grep, Glob
+model: opus
+effort: high
 ---
+
+The notes are in `.claude/skills/codebase/`; every path below is relative to it. Read the notes that fit the question, then answer with repo file paths. Never edit files.
 
 # orc codebase notes
 

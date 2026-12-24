@@ -6,7 +6,7 @@ Decisions, not facts the code shows: don't move code toward a different principl
 
 - Prod is operator-only: Claude never SSHes to the Pi. Deploys, restarts, prod log reads go through the operator; debugging usually starts and ends at the UI activity log.
 - Commands for the operator's own terminal use tcsh: `setenv X y` or `env X=y cmd`, never `export X=y` or an `X=y cmd` prefix.
-- After a UI or server change, check it on the dev server (`run-local-server`) and report what you saw; tests alone don't close a UI change. Hardware-facing changes: from the dev machine on the house LAN (`live-house-devices`).
+- After a UI or server change, check it on the dev server (`preview-change`) and report what you saw; tests alone don't close a UI change. Hardware-facing changes: from the dev machine on the house LAN (`live-house-devices`).
 - Unrelated bugs found mid-task: report, don't fix. Adjacent cleanup of code being touched is welcome as its own commit.
 - Cloud APIs (TomTom, market holidays, open-meteo, aviation data) ride free tiers: cache aggressively, never poll (hence `orc_travel_places`, a geocode cache).
 

@@ -28,7 +28,7 @@ Each hook fires only for matching files (no `.py` → no mypy, pytest; node-chec
 - One failing test's full output: `uv run --extra test pytest -q <path>::<test>`. Suites: `codebase/tests.md`.
 
 ## Tips
-- Templates and routes: tests only check rendered HTML via the Flask test client; see the page with `run-local-server`.
+- Templates and routes: tests only check rendered HTML via the Flask test client; see the page with `preview-change`.
 - Report each hook's result and any failure output; a skipped hook didn't "pass".
 
 ## CI
