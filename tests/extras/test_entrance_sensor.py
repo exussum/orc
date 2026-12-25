@@ -56,7 +56,7 @@ def nobody_home_ctx(ctx):
 
 def test_day_walk_in_brightens_entrance(ctx, sensor):
     _trigger_sensor(ctx, sensor, "5", "active")
-    ctx.api.dispatch.assert_called_once_with((em.Command(m.Devices(Light.KITCHEN), 20),), force=True)
+    ctx.api.dispatch.assert_called_once_with((em.Command(m.Devices(Light.KITCHEN), 20),))
 
 
 def test_night_walk_in_dims_and_stops_media(ctx, sensor):
@@ -64,7 +64,6 @@ def test_night_walk_in_dims_and_stops_media(ctx, sensor):
     _trigger_sensor(ctx, sensor, "5", "active")
     ctx.api.dispatch.assert_called_once_with(
         (em.Command(m.Devices(Light.STUDY), 1), em.Command(m.Devices(Chromecast.KITCHEN), m.STOP)),
-        force=True,
     )
 
 
@@ -79,7 +78,7 @@ def test_walk_in_uses_first_matching_window(ctx, sensor, frozen_clock):
 def test_walk_in_outside_windows_does_nothing(ctx, sensor):
     sensor.timed = (_window("Morning", time(8), time(9), _cmd(Light.KITCHEN, 20)),)
     _trigger_sensor(ctx, sensor, "5", "active")
-    ctx.api.dispatch.assert_called_once_with((), force=True)
+    ctx.api.dispatch.assert_called_once_with(())
 
 
 def test_walk_in_after_shutdown_restores_lights(ctx, sensor):

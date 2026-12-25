@@ -63,7 +63,7 @@ def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> N
         restore = _restorable(ctx, sensor, ctx.engine.pop_snapshot(SNAPSHOT_NAME))
         timed_name, timed_commands = _timed_commands(ctx, sensor)
         ctx.log.write(m.Text(APPLYING, name=timed_name))
-        ctx.api.dispatch((*restore, *timed_commands), force=True)
+        ctx.api.dispatch((*restore, *timed_commands))
     else:
         ctx.api.run_action(sensor.rules.inside)
     ctx.scheduler.once(
