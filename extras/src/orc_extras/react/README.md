@@ -68,6 +68,7 @@ inside it are strings, so use the other quote: `if 'Eq(switch, "on")'`.
 | `Playing(Chromecast.<member>)`  | That Chromecast is playing.                                                                    |
 | `Present("alice", "bob")`       | Any of the named people is home.                                                               |
 | `Anyone()` / `Nobody()`         | Someone / no one is home.                                                                      |
+| `During("22:00", "10:00")`      | The time is in `start <= now < stop`; a window may cross midnight.                             |
 
 Names resolve in two layers:
 
@@ -92,6 +93,7 @@ react 'Dry'        Sensor.LIVING_ROOM if 'And(Present("alice","bob"), Entered(de
 react 'Dry off'    Sensor.LIVING_ROOM if 'And(AcIs(AC.LIVING_ROOM, "on"), Entered(dewpoint(self, "temperature", "humidity"), 0, 56))' set AC off
 react Arrive Sensor.ENTRANCE_SENSOR turns active set Light      on
 react Arrive Sensor.ENTRANCE_SENSOR turns active set Chromecast pause
+react 'Hall light' Sensor.ENTRANCE_SENSOR turns active if 'During("22:00", "10:00")' set Light.HALL 1 --cooldown=0
 ```
 
 A long expression can continue on indented lines:

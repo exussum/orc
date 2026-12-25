@@ -1,4 +1,4 @@
-from datetime import UTC, timedelta
+from datetime import UTC, time, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -676,6 +676,10 @@ def test_crossed_thresholds_any_order_not_equal():
 def test_crossed_conds_parse_in_vocab(ctx):
     built = react._eval("CrossedUp(Outside.temperature, 55, 52)", {**react.VOCABULARY})
     assert isinstance(built, model.CrossedUp) and (built.high, built.low) == (55, 52)
+
+
+def test_during_parses_clock_times():
+    assert react._eval('During("22:00", "10:00")', {**react.VOCABULARY}) == em.During(time(22), time(10))
 
 
 def test_crossed_up_in_cooldown_waits_next_rise(ctx, ruleset, dispatches, device_report):

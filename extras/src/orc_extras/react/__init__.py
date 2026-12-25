@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from command_cfg import each
+from orc_engine import cast as engine_cast
 from orc_engine import model as em
 
 import orc_extras.react
@@ -265,6 +266,7 @@ VOCABULARY: Mapping[str, Any] = {
     "Has": em.Has,
     "In": em.In,
     "Never": em.Never,
+    "During": lambda start, stop: em.During(engine_cast.clock(start), engine_cast.clock(stop)),
     "Became": _became,
     "Range": Range,
     "Entered": lambda subject, low, high: Range(subject, low, high, edge=True),
