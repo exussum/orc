@@ -81,9 +81,9 @@ timed Night 22:00 8:00  AD_HOC_SILENCE
   - someone other than the listener is home, or the door is open: `present`;
   - only the listener is home: the pre-visit scene is restored and `absent`
     runs;
-  - nobody is home: `shutdown` runs as a scene override for `snapshot`
-    minutes, and if nobody was tracked before the visit either, `log_nobody`
-    is logged with a phone notification.
+  - nobody is home: any remote snapshot is dropped, `shutdown` runs as a
+    scene override for `snapshot` minutes, and if nobody was tracked before
+    the visit either, `log_nobody` is logged with a phone notification.
 
 Everything logs under the `entrance` source, nested under the walk-in's row.
 The row stays open until the cleanup decides, so anything else triggered by

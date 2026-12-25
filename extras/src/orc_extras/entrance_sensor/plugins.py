@@ -93,6 +93,8 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
         ctx.api.run_action(payload.rules.absent)
         ctx.log.write(m.Text.literal(payload.message.log_absent))
     else:
+        # A remote scene ends when everyone leaves; its snapshot would hold back the next arrival's lights.
+        ctx.engine.pop_snapshot(m.ORC_SYSTEM_SNAPSHOT)
         end = ctx.api.local_now() + timedelta(minutes=payload.setting.snapshot)
         ctx.api.override_scene(SNAPSHOT_NAME, ctx.config.ad_hoc_routines[payload.rules.shutdown].commands, end, SNAPSHOT_NAME)
         ctx.log.write(m.Text.literal(payload.message.log_shutdown))

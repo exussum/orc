@@ -182,6 +182,14 @@ def test_shutdown_after_person_left_unpushed(sensor, nobody_home_ctx):
     assert texts(nobody_home_ctx) == [sensor.message.log_shutdown]
 
 
+@pytest.mark.parametrize(("present", "kept"), [(set(), False), ({"alice"}, True), ({"Rex"}, True)], ids=["empty", "person", "listener"])
+def test_only_shutdown_ends_remote_snapshot(sensor, nobody_home_ctx, present, kept):
+    nobody_home_ctx.engine.save_snapshot(m.ORC_SYSTEM_SNAPSHOT, _snapshot(_cmd(Light.LAMP, m.ON)))
+    nobody_home_ctx.api.check_presence.return_value = present
+    _cleanup(sensor, nobody_home_ctx)
+    assert nobody_home_ctx.engine.snapshot_active(m.ORC_SYSTEM_SNAPSHOT) is kept
+
+
 @pytest.mark.parametrize(
     "contact, expected",
     [
