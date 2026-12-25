@@ -373,13 +373,14 @@ omitted, so a production config only needs to name `weather`, `holiday`,
 and `blaster`. An explicit `provider` line, stub or real, always overrides
 the default.
 
-Three backends are for development against a real house:
+The stub broker, `orc.dal.broker.stub`, is a Hubitat hub in memory: it has
+the config's devices, carries out light commands and reports back, and opens
+no connection.
+
+Two backends are for development against a real house:
 
 - `provider adapter orc.dal.mqtt.none` claims no devices, so every `Light`,
   `Button`, and `Sensor` is virtual and dispatch skips them.
-- `provider broker orc.dal.broker.stub` keeps every adapter's routing but
-  opens no connection and drops what they publish, so a boot with a plugin
-  adapter needs no broker.
 - `provider broker orc.dal.broker.readonly` connects and subscribes to the
   real broker named by `mqtt_host` but drops every publish, so you can
   watch the house's devices without being able to command them.

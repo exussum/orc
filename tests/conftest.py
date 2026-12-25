@@ -15,7 +15,9 @@ os.environ["ORC_QUIET_STUBS"] = "1"
 import orc  # noqa: E402
 from orc import api, decorators  # noqa: E402
 from orc import model as m  # noqa: E402
+from orc.collections import LockedDict  # noqa: E402
 from orc.dal import audio, broker, chromecast, net, sqlite  # noqa: E402
+from orc.dal.mqtt import hubitat  # noqa: E402
 from orc.dal.scheduler import Scheduler  # noqa: E402
 from orc.dal.sqlite import init_db  # noqa: E402
 from orc.kernel.declarations import Declarations  # noqa: E402
@@ -39,8 +41,16 @@ def _reset_process_state() -> None:
     ActiveThread.clear()
     chromecast.stub.reset()
     audio.stub.reset()
+    broker.stub.reset()
     sqlite._durations.clear()
     sqlite._pending.clear()
+
+
+@pytest.fixture(autouse=True)
+def fresh_hubitat(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("_devices", "_command_sent", "_commanded"):
+        monkeypatch.setattr(hubitat, name, LockedDict())
+    monkeypatch.setattr(hubitat, "hub_id", None)
 
 
 @pytest.fixture(autouse=True)

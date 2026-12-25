@@ -12,12 +12,13 @@ warn_stub("chromecast")
 
 _volumes: dict[m.DeviceEnum, int] = {}
 _content: dict[m.DeviceEnum, str] = {}
+_paused: set[m.DeviceEnum] = set()
 _announced: list[str] = []
 
 
 def fetch_state(device: m.DeviceEnum) -> m.SoundState:
     content = _content.get(device)
-    playback = m.Playback.PLAYING if content else m.Playback.STOPPED
+    playback = m.Playback.STOPPED if not content else m.Playback.PAUSED if device in _paused else m.Playback.PLAYING
     return m.SoundState(what=device, content=content, volume=_volumes.get(device, 0), playback=playback)
 
 
@@ -29,23 +30,25 @@ def download_youtube(id: str, path: Path) -> str:
 def speak(device: m.DeviceEnum, text: str) -> None:
     check_length(text, "Announcement")
     _announced.append(text)
-    _content[device] = text
+    _load(device, text)
 
 
 def pause(device: m.DeviceEnum) -> None:
-    pass
+    if device in _content:
+        _paused.add(device)
 
 
 def play(device: m.DeviceEnum, stream_url: m.MediaUrl, title: str) -> None:
-    _content[device] = stream_url
+    _load(device, title)
 
 
 def resume(device: m.DeviceEnum) -> None:
-    pass
+    _paused.discard(device)
 
 
 def stop(device: m.DeviceEnum) -> None:
     _content.pop(device, None)
+    _paused.discard(device)
 
 
 def set_volume(device: m.DeviceEnum, lvl: int) -> None:
@@ -55,4 +58,10 @@ def set_volume(device: m.DeviceEnum, lvl: int) -> None:
 def reset() -> None:
     _volumes.clear()
     _content.clear()
+    _paused.clear()
     _announced.clear()
+
+
+def _load(device: m.DeviceEnum, content: str) -> None:
+    _content[device] = content
+    _paused.discard(device)

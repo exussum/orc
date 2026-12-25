@@ -7,7 +7,6 @@ import paho.mqtt.client as paho
 import pytest
 
 from orc import model as m
-from orc.collections import LockedDict
 from orc.dal import broker
 from orc.dal.broker import paho as mqtt
 from orc.dal.mqtt import hubitat, none
@@ -20,9 +19,6 @@ HUB = "05bd449a-6f6d-45a6-b2e6-7ecb91105f7e"
 
 @pytest.fixture(autouse=True)
 def reset_mqtt(monkeypatch):
-    for name in ("_devices", "_command_sent", "_commanded"):
-        monkeypatch.setattr(hubitat, name, LockedDict())
-    monkeypatch.setattr(hubitat, "hub_id", None)
     monkeypatch.setattr(mqtt, "_client", None)
     mqtt.register(hubitat)
 

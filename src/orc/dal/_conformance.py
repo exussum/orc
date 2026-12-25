@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from orc.dal.hubitat import stub as hubitat_stub
     from orc.dal.mqtt import hubitat
     from orc.dal.mqtt import none as adapter_none
-    from orc.dal.mqtt import stub as adapter_stub
     from orc.dal.push import stub as push_stub
     from orc.dal.push import webpush
     from orc.dal.secrets import bws, keepass
@@ -43,7 +42,6 @@ if TYPE_CHECKING:
     _findhub_real: interfaces.FindHubService = nova
     _findhub_stub: interfaces.FindHubService = findhub_stub
     _adapter_real: interfaces.Adapter = hubitat
-    _adapter_stub: interfaces.Adapter = adapter_stub
     _adapter_none: interfaces.Adapter = adapter_none
     _broker_real: interfaces.BrokerService = paho
     _broker_stub: interfaces.BrokerService = broker_stub
