@@ -69,9 +69,10 @@ timed Night 22:00 8:00  AD_HOC_SILENCE
 
 - **Motion active**: presence is paused and purged, and the first `timed`
   window containing the current time is dispatched together with the restore
-  of a previous `shutdown` snapshot. Reactions to arrival itself (pause
-  media, light the hall) belong in a [react](../react/README.md) rule on the
-  same sensor.
+  of a previous `shutdown` snapshot. An active remote snapshot holds all of
+  that back. Reactions to arrival itself (pause media, light the hall) belong
+  in a [react](../react/README.md) rule on the same sensor, which a remote
+  snapshot does not hold back.
 - **Motion inactive**: the `inside` routine runs.
 - Every motion event, active or inactive, restarts the cleanup countdown,
   `cleanup_delay_minutes` out. It is one scheduler job with a fixed id, so a
