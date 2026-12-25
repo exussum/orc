@@ -27,4 +27,4 @@ runner._start_services = patched
 runner.flask()
 ```
 
-Start: `ORC_CONFIG_DIR=$S/cfg uv run python <launcher>`. System page: Internals → Status (both accordions start collapsed); log: `/log/`.
+Start: `ORC_CONFIG_DIR=src uv run python <launcher>`. System page: Internals → Status (both accordions start collapsed); log: `/log/`.
