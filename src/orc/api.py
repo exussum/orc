@@ -859,8 +859,8 @@ def _dispatch_presence(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[A
             raise ValueError(f"Presence devices only take a number of minutes, got {command.value!r}")
 
 
-def _expire_presence_job(person: str, *, ctx: m.AppContext) -> None:
-    expire_presence([person], force=True)
+def _expire_presence_job(payload: str, *, ctx: m.AppContext) -> None:
+    expire_presence([payload], force=True)
 
 
 def _schedule_push(title: str, body: str, notification: m.Notification, subscriptions: tuple[m.PushSubscription, ...] | None) -> None:

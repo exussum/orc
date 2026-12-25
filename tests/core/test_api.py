@@ -446,6 +446,15 @@ def test_presence_timer_expiry_drops_checkin():
     assert api.present_names() == set()
 
 
+def test_presence_expiry_job_ends_the_checkin_through_the_queue(ctx):
+    api.dispatch((em.Command(m.Devices(Presence.ANN), 5),), force=True)
+    [job] = ctx.scheduler.jobs(m.Queue.ADHOC)
+
+    oq.run(replace(job, context=api.context()))  # the queue offers ctx and payload by name, as it does for every job
+
+    assert api.present_names() == set()
+
+
 @pytest.mark.parametrize("state", [True, 0, -5, m.ON, m.OFF, m.STOP])
 def test_dispatch_presence_rejects_other_state(state):
     api.dispatch((em.Command(m.Devices(Presence.ANN), state),), force=True)

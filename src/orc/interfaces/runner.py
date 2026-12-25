@@ -135,6 +135,8 @@ def setup_scheduler(ctx: m.AppContext) -> None:
     ctx.scheduler.now(inbound.refresh_stats_cron, name="Stats Boot Check", queue=m.Queue.FETCH)
     ctx.scheduler.add_listener(oq.Event.CANCELED, inbound.on_cancelled)
     ctx.scheduler.add_listener(oq.Event.EXPIRED, inbound.on_expired)
+    ctx.scheduler.add_listener(oq.Event.FAILED, inbound.on_failed)
+    ctx.scheduler.add_listener(oq.Event.SUCCEEDED, inbound.on_succeeded)
 
 
 def _start_services(ctx: m.AppContext, boot: Boot) -> None:

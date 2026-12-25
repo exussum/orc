@@ -158,6 +158,7 @@ class Message:
 
     TASK_QUEUED: str = "Queued: {id!c} (until {when:%I:%M})"
     TASK_EXPIRED: str = "Expired: {id!c} was not run in time"
+    TASK_FAILED: str = "Failed: {id!c}: {exc}"
     TASK_CANCELLED: str = "Cancelled: {id!c}"
     TASK_PAUSED: str = "Paused: {id!c} ({when:%a %I:%M %p})"
     TASK_UNPAUSED: str = "Unpaused: {id!c} ({when:%a %I:%M %p})"

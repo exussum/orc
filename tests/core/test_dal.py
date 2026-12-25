@@ -354,7 +354,11 @@ def test_tag_clock_moves_past_half_window(offsets, expected):
     assert sqlite.fetch_tags() == [m.Tag("Alice", m.BleKey(bytes(32), 5), m.TagClock(expected, 0))]
 
 
-def _noop():
+def _noop(payload=None):
+    pass
+
+
+def _needs_person(person):
     pass
 
 
@@ -389,6 +393,16 @@ def test_sync_removes_unwanted_keeps_past_due(scheduler):
     scheduler.sync([_job("past", now - timedelta(minutes=1)), _job("gone", now + timedelta(hours=1))], m.Queue.IOT)
     scheduler.sync([], m.Queue.IOT)
     assert [job.id for job in scheduler.jobs(m.Queue.IOT)] == ["past"]
+
+
+def test_cron_rejects_a_function_orc_queue_cannot_run(scheduler):
+    with pytest.raises(TypeError, match="person"):
+        scheduler.cron(_needs_person, "* * * * *", id="c", name="c")
+
+
+def test_sync_rejects_a_function_orc_queue_cannot_run(scheduler):
+    with pytest.raises(TypeError, match="person"):
+        scheduler.sync([Job(utcnow() + timedelta(hours=1), None, _needs_person, "Ann", id="a", name="a")], m.Queue.IOT)
 
 
 def test_sync_updates_payload_keeps_pause(scheduler):
