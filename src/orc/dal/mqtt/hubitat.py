@@ -72,7 +72,7 @@ def decode(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
 def encode(device: m.DeviceEnum, command: Any) -> tuple[m.Message, ...]:
     if hub_id is None:
         raise RuntimeError(f"hub not yet seen; cannot command {device.name}")
-    asked = _light_state(device, command)
+    asked = light_state(device, command)
     current = _current(device.value)
     if current is not None and m.fuzzy_eq(asked, current):
         return ()
@@ -177,7 +177,7 @@ def _echo(topic: str) -> None:
         sqlite.update_avg(topic, time.monotonic() - sent)
 
 
-def _light_state(device: m.DeviceEnum, command: Any) -> m.LightState:
+def light_state(device: m.DeviceEnum, command: Any) -> m.LightState:
     if isinstance(command, m.LightState):
         if command.color_mode and m.Capability.color not in device.capabilities:
             raise ValueError(f"{device.name} does not support colour; cannot set {command}")
@@ -209,7 +209,7 @@ def _hub_commands(hub_id: str, device_id: str, state: m.LightState) -> tuple[m.M
 
 
 def _explains(asked: m.LightState, attribute: str, reported: Any) -> bool:
-    wanted = _hub_attributes(asked).get(attribute)
+    wanted = hub_attributes(asked).get(attribute)
     return wanted is not None and reported is not None and m.fuzzy_eq(_record({attribute: wanted}), _record({attribute: reported}))
 
 
@@ -225,7 +225,7 @@ def _record(attributes: Mapping[str, Any]) -> m.LightState:
     )
 
 
-def _hub_attributes(state: m.LightState) -> dict[str, Any]:
+def hub_attributes(state: m.LightState) -> dict[str, Any]:
     return {
         "switch": state.switch,
         "level": state.level,
