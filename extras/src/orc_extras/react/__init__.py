@@ -138,6 +138,14 @@ def _pause(minutes: int | None) -> timedelta:
     return timedelta(minutes=minutes)
 
 
+def _cooldown(seconds: int | None) -> timedelta:
+    if seconds is None:
+        return model.COOLDOWN
+    elif seconds <= 0:  # without one, two rules that undo each other never stop
+        raise ValueError(f"Invalid --cooldown {seconds!r}: expected a positive number of seconds")
+    return timedelta(seconds=seconds)
+
+
 def _phrase(objects: dict[str, Any], args: Any) -> None:
     if args.name in objects["phrase"]:
         raise ValueError(f"react phrase {args.name!r}: that name is already taken")
@@ -149,7 +157,6 @@ def _rule(objects: dict[str, Any], args: Any) -> None:
     types = objects["device"].enums
     delay = timedelta(seconds=args.delay) if args.delay else timedelta()
     pause = _pause(args.pause)
-    cooldown = model.COOLDOWN if args.cooldown is None else timedelta(seconds=args.cooldown)
     condition = " ".join(args.condition) if args.condition else None
     for source in cast.devices(args.devices, objects).all():
         guards = [_build(source, condition, types, objects["phrase"])] if condition else []
@@ -168,7 +175,7 @@ def _rule(objects: dict[str, Any], args: Any) -> None:
             cancel = em.Changed(subject)
         command = em.Command(target or Devices(source), action)
         rule = em.Rule((em.Step(em.And(*guards), command),))
-        watch = em.Watch(trigger, rule, delay, cooldown, cancel)
+        watch = em.Watch(trigger, rule, delay, _cooldown(args.cooldown), cancel)
         objects["react"].append(model.Reaction(watch, pause, args.name, source))
 
 

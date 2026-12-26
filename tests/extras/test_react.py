@@ -19,8 +19,9 @@ from tests.harness import AC, DEVICES, NOW, Chromecast, Light, Sensor, plugin_co
 
 TRIGGER = m.Trigger("react", log_source=model.Log.REACT)
 EVENT = m.Broker("3", origin="hubitat", log_source=m.LogSource.EXTERNAL)
-_PAUSE_ERRORS = [
+_OPTION_ERRORS = [
     ("react_pause_zero", ConfigError, "Invalid --pause 0"),
+    ("react_cooldown_zero", ConfigError, "Invalid --cooldown 0"),
     ("react_pause_mismatch", ValueError, "same --pause"),
 ]
 
@@ -541,8 +542,8 @@ def test_unknown_rule_404(flask_client):
     assert flask_client.get("/Nope/sleep?sleeping=1").status_code == 404
 
 
-@pytest.mark.parametrize("case, error, message", _PAUSE_ERRORS, ids=[case for case, _, _ in _PAUSE_ERRORS])
-def test_bad_pause_rejected(ctx, case, error, message):
+@pytest.mark.parametrize("case, error, message", _OPTION_ERRORS, ids=[case for case, _, _ in _OPTION_ERRORS])
+def test_bad_option_rejected(ctx, case, error, message):
     ctx.config.plugin_configs = plugin_config(react, case)
     with pytest.raises(error, match=message):
         react.setup(ctx)
