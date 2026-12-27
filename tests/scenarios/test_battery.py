@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from orc import api, config
-from orc.simulator import ACTIVE, INACTIVE, Attribute, status
+from tests.harness.simulator import ACTIVE, INACTIVE, Attribute, status
 
 
 def test_a_door_battery_crossing_into_critical_is_pushed_once(house):

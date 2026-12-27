@@ -8,9 +8,8 @@ from orc import api, config
 from orc import model as m
 from orc.interfaces import runner
 from orc.log import ActiveThread, ActiveTrigger, LogContext
-from orc.simulator import ACTIVE, CLOSED, INACTIVE, OPEN, Attribute, status
 from tests.harness import SCENARIOS
-from tests.harness.scenario import scenario_simulator
+from tests.harness.simulator import ACTIVE, CLOSED, INACTIVE, OPEN, Attribute, scenario_simulator, status
 
 
 @pytest.fixture

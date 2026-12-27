@@ -1,7 +1,7 @@
 from orc import config
 from orc import model as m
-from orc.simulator import status
 from tests.harness import NOON
+from tests.harness.simulator import status
 
 
 def test_button_press_runs_off_network_thread(house):

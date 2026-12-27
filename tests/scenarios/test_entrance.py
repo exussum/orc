@@ -2,8 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 from orc import config
 from orc.model import AcMode, AcState
-from orc.simulator import ACTIVE, INACTIVE, OPEN, Attribute, status
 from tests.harness import NOON
+from tests.harness.simulator import ACTIVE, INACTIVE, OPEN, Attribute, status
 
 LATE = datetime(2024, 1, 2, 4, tzinfo=UTC)  # 23:00 America/New_York
 
