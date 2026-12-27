@@ -270,7 +270,7 @@ class TestFindHub:
 
     def test_reads_cbc_wrapped_key(self):
         iv = bytes(16)
-        encryptor = Cipher(algorithms.AES(self.OWNER_KEY), modes.CBC(iv)).encryptor()
+        encryptor = Cipher(algorithms.AES(self.OWNER_KEY), modes.CBC(iv)).encryptor()  # nosemgrep: crypto-mode-without-authentication
         encrypted = iv + encryptor.update(self.EIK) + encryptor.finalize()
         reply = self._devices_list(("Galaxy S22", b"x" * 48, 1, ""), ("Chipolo POP", encrypted, self.PAIR_DATE, ""))
         assert nova.registration("Chipolo POP", reply, self.OWNER_KEY) == m.BleKey(self.EIK, self.PAIR_DATE)
@@ -290,7 +290,7 @@ class TestFindHub:
         secrets = m.Secrets(find_hub_username="u", find_hub_aas_token="t", find_hub_android_id="a", find_hub_owner_key=self.OWNER_KEY.hex())
         monkeypatch.setattr(config, "secrets", secrets)
         iv = bytes(16)
-        encryptor = Cipher(algorithms.AES(self.OWNER_KEY), modes.CBC(iv)).encryptor()
+        encryptor = Cipher(algorithms.AES(self.OWNER_KEY), modes.CBC(iv)).encryptor()  # nosemgrep: crypto-mode-without-authentication
         reply = self._devices_list(("Chipolo POP", iv + encryptor.update(self.EIK) + encryptor.finalize(), self.PAIR_DATE, ""))
         with patch.object(nova.gpsoauth, "perform_oauth", return_value={"Auth": "bearer"}) as oauth, patch("requests.post") as post:
             post.return_value.content = reply

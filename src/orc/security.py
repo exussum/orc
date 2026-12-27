@@ -87,6 +87,7 @@ def fmdn_identity_key(owner_key: bytes, encrypted: bytes, *, inverted: bool = Fa
     if inverted:
         encrypted = bytes(b ^ 0xFF for b in encrypted)
     if len(encrypted) == 48:
+        # nosemgrep: crypto-mode-without-authentication -- Google wraps some keys this way
         decryptor = Cipher(algorithms.AES(owner_key), modes.CBC(encrypted[:16])).decryptor()
         return decryptor.update(encrypted[16:]) + decryptor.finalize()
     elif len(encrypted) == 60:

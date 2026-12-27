@@ -23,7 +23,7 @@ repos:
         name: opengrep
         entry: opengrep scan
         language: system
-        args: ["--config", "auto", "--error", "--skip-unknown-extensions"]
+        args: ["--config", "auto", "--config", "p/python", "--error", "--skip-unknown-extensions"]
         require_serial: true
         exclude: '^src/orc/static/vendor/'
 
