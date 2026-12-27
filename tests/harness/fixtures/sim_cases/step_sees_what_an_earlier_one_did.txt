@@ -1,0 +1,2 @@
+log    lamp switch: off → on
+log    lamp switch: on → off

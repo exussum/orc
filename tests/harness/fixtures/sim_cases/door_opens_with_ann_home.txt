@@ -1,0 +1,2 @@
+log    Running Den for Ann
+set    Light.DEN on

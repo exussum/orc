@@ -936,7 +936,7 @@ def _refresh_tag_keys_job(payload: None, *, ctx: m.AppContext) -> None:
 
 def refresh_retry_stats() -> None:
     global _retry_stats
-    _retry_stats = config.providers.hubitat.fetch_retry_stats()
+    _retry_stats = config.providers.hub.fetch_retry_stats()
 
 
 def alert_video(text: str) -> str:

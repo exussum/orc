@@ -1,0 +1,3 @@
+log    BEDROOM state: off → cool:low:75
+log    Running Den follows AC
+set    Light.DEN on

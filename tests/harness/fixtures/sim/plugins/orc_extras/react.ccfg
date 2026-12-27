@@ -1,0 +1,9 @@
+react 'Lamp on at arrival'    Sensor.HALL turns active set Light.LAMP on
+react 'Lamp on too long'      Light.LAMP turns on set off --delay=600
+react 'Den for Ann'           Sensor.DOOR turns open if 'Present("Ann")' set Light.DEN on
+react 'Cool when warm'        Sensor.ROOM if 'CrossedUp(temperature, 80, 78)' set AC.BEDROOM ac:cool:low:75
+react 'Den follows AC'        AC.BEDROOM turns on set Light.DEN on
+react 'Loop off'              Light.LOOP turns on  set off
+react 'Loop on'               Light.LOOP turns off set on
+react 'Den if off'            Sensor.DOOR turns closed if 'Eq(Light.DEN.switch, "off")' set Light.DEN on
+react 'Lamp when warmer'      Sensor.DOOR turns open if 'CrossedUp(Sensor.ROOM.temperature, 80, 78)' set Light.LAMP on

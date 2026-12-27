@@ -1,0 +1,4 @@
+log    Running Cool when warm
+set    AC.BEDROOM ac:cool:low:75
+log    Running Den follows AC
+set    Light.DEN on

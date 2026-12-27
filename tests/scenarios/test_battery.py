@@ -1,14 +1,15 @@
 from unittest.mock import patch
 
-from orc import api
+from orc import api, config
+from orc.simulation import ACTIVE, INACTIVE, Attribute, status
 
 
 def test_a_door_battery_crossing_into_critical_is_pushed_once(house):
-    house.report("FRONT", "battery", 50)
+    house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 50))
     with patch.object(api, "_schedule_push") as push:
-        house.report("FRONT", "battery", 5)  # crosses into critical: pushed
-        house.report("FRONT", "battery", 4)  # still critical: no second push
-        house.drain_job_queue()
+        house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 5))  # crosses into critical: pushed
+        house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 4))  # still critical: no second push
+        house.run_all_jobs()
 
     assert [call.args[:2] for call in push.call_args_list] == [("system", "Low battery on FRONT (CRITICAL)")]
     assert house.log_rows() == [
@@ -17,15 +18,15 @@ def test_a_door_battery_crossing_into_critical_is_pushed_once(house):
 
 
 def test_a_battery_report_during_a_walk_in_nests_and_flags_the_entry(house):
-    house.report("FRONT", "battery", 50)
-    house.report("HALL", "motion", "inactive")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 50))
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, INACTIVE))
+    house.run_all_jobs()
     house.commands()
 
-    house.report("HALL", "motion", "active")  # the walk-in opens its row and is not cleaned up yet
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))  # the walk-in opens its row and is not cleaned up yet
     house.run_ready_jobs()
     with patch.object(api, "_schedule_push") as push:
-        house.report("FRONT", "battery", 5)  # the battery line stays out of the walk-in's row
+        house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 5))  # the battery line stays out of the walk-in's row
         house.run_ready_jobs()  # the cleanup stays queued
 
     assert [call.args[:2] for call in push.call_args_list] == [("system", "Low battery on FRONT (CRITICAL)")]
@@ -55,10 +56,10 @@ def test_a_battery_report_during_a_walk_in_nests_and_flags_the_entry(house):
 
 
 def test_remote_battery_critical_is_pushed(house):
-    house.report("REMOTE", "battery", 20)
+    house.do(status(config.devices.Button.REMOTE, Attribute.BATTERY, 20))
     with patch.object(api, "_schedule_push") as push:
-        house.report("REMOTE", "battery", 10)
-        house.drain_job_queue()
+        house.do(status(config.devices.Button.REMOTE, Attribute.BATTERY, 10))
+        house.run_all_jobs()
 
     assert [call.args[:2] for call in push.call_args_list] == [("system", "Low battery on REMOTE (CRITICAL)")]
     assert house.log_rows() == [("system", "Low battery on `REMOTE` (CRITICAL)", [])]

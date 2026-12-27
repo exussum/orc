@@ -1,0 +1,9 @@
+at 2024-01-01 12:00
+weather cloudy 40
+now says Sensor.HALL motion inactive
+now says Sensor.DOOR contact closed
+now says Sensor.ROOM temperature 70
+now says Sensor.ROOM humidity 40
+now set AC.BEDROOM off
+
+then run ROUTINE_SUN

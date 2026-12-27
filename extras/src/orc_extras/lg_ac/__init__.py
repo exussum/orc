@@ -14,14 +14,14 @@ from command_cfg import scalar
 from orc_engine import cast
 
 import orc_extras.lg_ac
-from orc.kernel.loader import load_plugin_config
+from orc.kernel.loader import load_plugin_config, resolve_backend
 from orc.model import AppContext, Secrets
 from orc_extras.lg_ac import api, plugins, web
 from orc_extras.lg_ac.dal.capture import Capture
 from orc_extras.lg_ac.dal.mqtt.interfaces import Transport
-from orc_extras.lg_ac.dal.mqtt.thinq import Thinq
 from orc_extras.lg_ac.model import Settings
 
+BACKEND = "orc_extras.lg_ac.dal.mqtt.thinq"  # unless the plugin line has its own --backend
 CONFIG = "orc_extras/lg_ac"
 GRAMMAR = """
 setting <key> <value>
@@ -60,7 +60,7 @@ def setup(ctx: AppContext) -> None:
     if s.fqdn.endswith(".example"):
         raise RuntimeError("lg_ac: set 'fqdn' in lg_ac.ccfg to this server's real FQDN (still the .example placeholder)")
     capture = Capture()
-    adapter = Thinq(
+    adapter = resolve_backend(ctx.config.plugin_for(orc_extras.lg_ac).backend).Thinq(
         {str(device.value): device.label or device.name for device in ctx.config.devices.AC}, capture.record if s.capture else None
     )
     ctx.plugin_state[orc_extras.lg_ac] = State(s, adapter, capture)

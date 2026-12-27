@@ -6,7 +6,7 @@ requires = [
 
 [project]
 dependencies = [
-    "orc-engine==0.1.12",
+    "orc-engine==0.1.13",
     "orc-queue==0.0.9",
     "aiowebostv==0.10.0",
     "bleak==3.0.2",
@@ -45,11 +45,15 @@ license-files = ["LICENSE"]
 requires-python = ">=3.14,<3.15"
 
 [project.optional-dependencies]
+sim = [
+    "time-machine==3.6.0",
+]
 test = [
+    "orc[sim]",
     "pytest==9.2.0",
     "pytest-socket==0.7.0",
+    "pytest-timeout==2.4.0",
     "pytest-xdist==3.8.0",
-    "time-machine==3.6.0",
 ]
 lint = [
     "import-linter==2.17",
@@ -62,6 +66,7 @@ orc = "orc.interfaces.runner:web"
 orc-dev = "orc.interfaces.runner:flask"
 orc-audio-devices = "orc.dal.audio.pyaudio:list_devices_cli"
 orc-secrets = "orc.interfaces.runner:secrets"
+orc-sim = "orc.interfaces.sim:main"
 orc-vapid-key = "orc.dal.push.webpush:vapid_key"
 
 [tool.ruff]
@@ -89,6 +94,7 @@ enable_error_code = ["explicit-override"]
 minversion = "9.0"
 testpaths = [ "tests/core", "tests/extras", "tests/scenarios" ]
 addopts = "--allow-hosts=127.0.0.1,::1 --import-mode=importlib"
+timeout = 1
 markers = [ "plugins(*modules): plugin packages a scenario boots" ]
 
 [tool.importlinter]
@@ -130,7 +136,7 @@ members = ["extras", "data", "examples/plugin"]
 
 [tool.uv.sources]
 orc-queue = { git = "https://github.com/exussum/orc-queue", rev = "93d665e48d112d0425abec40249a9dcff87ad611" }
-orc-engine = { git = "https://github.com/exussum/orc-engine", tag = "v0.1.12" }
+orc-engine = { git = "https://github.com/exussum/orc-engine", tag = "v0.1.13" }
 orc = { workspace = true }
 orc_data = { workspace = true, editable = false }
 orc_extras = { workspace = true }

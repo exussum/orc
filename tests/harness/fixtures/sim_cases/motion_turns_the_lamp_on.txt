@@ -1,0 +1,3 @@
+log    Running Lamp on at arrival
+set    Light.LAMP on
+queued 12:10 Lamp on too long

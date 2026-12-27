@@ -45,6 +45,54 @@ log pages are live, driven by the sample config in
 [`src/config.ccfg`](src/config.ccfg). To run the tests, use
 `uv run pytest && uv run pytest extras`.
 
+## Trying a config
+
+`orc-sim` shows what a config's rules would do, without a house. Describe the
+house and what happens in it in a file, in the config's own language:
+
+```
+at 2026-01-06 18:30
+weather cloudy 30
+
+# how the house is
+now set  Light.LIVING_ROOM 40
+now says Sensor.ENTRANCE_SENSOR motion inactive
+now says Sensor.PATIO_DOOR contact closed
+
+# what happens, in order
+then says Button.LIVING_ROOM_REMOTE pushed 1
+```
+
+```sh
+uv run orc-sim house.ccfg --config src
+```
+
+```
+log    Running All Lights On
+set    Light.BEDROOM_LAMP 100
+set    Light.LIVING_ROOM 100
+```
+
+It prints what orc does at once, then the jobs it leaves `queued`. The clock
+stands still, so those do not run.
+
+- `at` is the date and time. `weather` is `cloudy` or `sunny`, and the
+  temperature outdoors.
+- `home NAME` is a person at home, one line each. Without any, nobody is.
+- `set` is someone changing a device by hand. Lights and ACs take the values a
+  config does, such as `on`, `40`, `hue:8:87` or `ac:cool:low:75`. A speaker
+  takes a volume, and a Chromecast also `playing`, `paused` or `stopped`.
+- `says` is a sensor or button reporting something. Every `Sensor` and `AC`
+  needs a `now` line; a light left out is off, and a leak sensor dry.
+- `then run ID` runs a routine, and `theme NAME` queues that theme's routines.
+
+Every service is replaced by its stub, and the network is blocked, so it is
+safe on a real house's config. Elsewhere, install orc with its `sim` extra.
+
+A rule that tries to run again within its cooldown is an error; orc would skip
+it and say nothing. A rule about a reading crossing a line may not run if
+something else, such as an open door, blocked it at the start.
+
 ## How it works
 
 Everything starts from one config file, `config.ccfg`. These are the words
@@ -80,8 +128,8 @@ To run orc against real devices, you need the following:
 - A host with the same packages as the quick start: uv, Git LFS, PortAudio,
   and libpcap.
 - An MQTT broker, with the Hubitat MQTT Export app pointed at it. A house
-  with no Hubitat names `provider adapter orc.dal.mqtt.none` instead and
-  has no `Light`, `Button`, or `Sensor` devices.
+  with no Hubitat names `provider hub orc.dal.hub.none` instead and has no
+  `Light`, `Button`, or `Sensor` devices.
 - A secrets provider: a Bitwarden Secrets Manager account, which is the
   default, or a KeePass file. See [Secrets](#secrets-bitwarden).
 
@@ -366,20 +414,23 @@ pre-commit install
 Every capability is a `provider` line naming a backend module. The sample
 config names the stubs (`orc.dal.<capability>.stub`), so every device and
 secret integration is faked in memory. A real installation names the real
-backends instead, for example `provider adapter orc.dal.mqtt.hubitat`;
-`secrets`, `hubitat`, `adapter`, `broker`, `chromecast`, `audio`, `push`,
-and `findhub` default to their real backend when the `provider` line is
+backends instead, for example `provider weather orc.dal.weather.open_meteo`;
+`secrets`, `hub`, `broker`, `chromecast`, `audio`, `push`, and
+`findhub` default to their real backend when the `provider` line is
 omitted, so a production config only needs to name `weather`, `holiday`,
 and `blaster`. An explicit `provider` line, stub or real, always overrides
 the default.
 
+`provider hub` names the hub whose MQTT messages orc speaks. For a hub other
+than Hubitat, write a module like `orc.dal.hub.hubitat` and name it there.
+
 The stub broker, `orc.dal.broker.stub`, is a Hubitat hub in memory: it has
-the config's devices, carries out light commands and reports back, and opens
-no connection.
+the config's lights, sensors, buttons and ACs, carries out commands and
+reports back, and opens no connection.
 
 Two backends are for development against a real house:
 
-- `provider adapter orc.dal.mqtt.none` claims no devices, so every `Light`,
+- `provider hub orc.dal.hub.none` claims no devices, so every `Light`,
   `Button`, and `Sensor` is virtual and dispatch skips them.
 - `provider broker orc.dal.broker.readonly` connects and subscribes to the
   real broker named by `mqtt_host` but drops every publish, so you can

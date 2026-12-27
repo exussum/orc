@@ -1,0 +1,11 @@
+at 2024-01-01 12:00
+weather sunny 40
+now says Sensor.HALL motion active
+now says Sensor.DOOR contact open
+now says Sensor.ROOM temperature 90
+now says Sensor.ROOM humidity 40
+now set AC.BEDROOM ac:cool:low:75
+now set Light.LAMP on
+now set Light.DEN hue:8:87
+now set Chromecast.KITCHEN 30
+now set Chromecast.KITCHEN playing

@@ -1,16 +1,24 @@
-"""Hubitat MQTT Export adapter.
+"""A Hubitat hub, through its MQTT Export app.
 
 Turns the hub's retained per-device JSON documents on
 ``hubitat/<hub-uuid>/devices/<id>`` into device statuses and light commands into
 publishes; the hub uuid is captured from the first message rather than
-configured. Everything but the past-log scrape flows through here.
+configured. The retry counts are the one thing not on MQTT: they come from the
+hub's past log, over plain HTTP.
 """
 
 import logging
+import re
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlparse
 
+import requests
+
+import orc
 from orc import model as m
 from orc.collections import LockedDict
 from orc.dal import sqlite
@@ -23,6 +31,11 @@ _SOURCE = "hubitat"
 # The commandable attributes, in the hub's spelling: the ones a pending command can
 # explain and an unexplained move of which is reported as external.
 _WATCHED = ("switch", "level", "hue", "saturation", "colorTemperature")
+
+_STATS_WINDOW = timedelta(days=2)
+_FAILED = "failed after 5 retries"
+_RETRIED = "succeeded on retry"
+_STATE_CHANGE = re.compile(r"(?:was turned (?:on|off)(?: \[digital\])?|level was set to \d+%)$")
 
 
 class HubitatSource(m.SourceEnum):
@@ -113,6 +126,34 @@ def discover(messages: Sequence[m.Message]) -> dict[str, tuple[str, frozenset[m.
     if unretained := sorted(found.keys() - retained):
         raise RuntimeError(f"mqtt: device documents are not retained for {', '.join(unretained)}; turn retain on in the MQTT Export app")
     return found
+
+
+def fetch_retry_stats() -> tuple[m.RetryStats, ...]:
+    base = urlparse(orc.config.settings.hubitat_url or "")
+    resp = requests.get(f"{base.scheme}://{base.netloc}/logs/past/json", timeout=orc.config.settings.http_timeout)
+    resp.raise_for_status()
+    cutoff = datetime.now(orc.config.settings.tz).replace(tzinfo=None) - _STATS_WINDOW
+    failed: Counter[str] = Counter()
+    retried: Counter[str] = Counter()
+    changes: Counter[str] = Counter()
+    for line in resp.json():
+        fields = line.split("\t")
+        parts = fields[-1].split("|", 3)
+        if len(parts) != 4 or parts[0] != "dev" or not parts[1].isdigit():
+            continue
+        elif datetime.fromisoformat(fields[0]) < cutoff:
+            continue
+        device_id, msg = parts[1], parts[3]
+        if _FAILED in msg:
+            failed[device_id] += 1
+        elif _RETRIED in msg:
+            retried[device_id] += 1
+        elif _STATE_CHANGE.search(msg):
+            changes[device_id] += 1
+    return tuple(
+        m.RetryStats(id=i, failed=failed[i], clean=max(changes[i] - retried[i], 0), retried=retried[i])
+        for i in sorted({*failed, *retried, *changes})
+    )
 
 
 def parse_document(doc: dict[str, Any]) -> m.DeviceState | None:

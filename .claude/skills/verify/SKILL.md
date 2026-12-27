@@ -20,7 +20,7 @@ for hook in check-merge-conflict end-of-file-fixer trailing-whitespace ruff-chec
 
 Keep `xargs` (zsh doesn't word-split `$FILES`) and the `[ -n ]` guard (an empty `--files` runs every file).
 
-Each hook fires only for matching files (no `.py` → no mypy, pytest; node-check only `.js`; pytest `-n 8`). Commit-only (slower, rewrite locks, or can't run here): `opengrep`, `pip-audit` (lock changed), `pylock`, `uv-lock`, `betterleaks`, `betterleaks-config`, `protect-sample-config`. `.pre-commit-config.yaml` is the source of truth.
+Each hook fires only for matching files (no `.py` → no mypy, pytest; node-check only `.js`; pytest `-n auto`). Commit-only (slower, rewrite locks, or can't run here): `opengrep`, `pip-audit` (lock changed), `pylock`, `uv-lock`, `betterleaks`, `betterleaks-config`, `protect-sample-config`. `.pre-commit-config.yaml` is the source of truth.
 
 - Nothing changed / whole tree: `pre-commit run <hook> --all-files` per fast hook.
 - One hook: `pre-commit run <id> --files ...`.
@@ -32,4 +32,4 @@ Each hook fires only for matching files (no `.py` → no mypy, pytest; node-chec
 - Report each hook's result and any failure output; a skipped hook didn't "pass".
 
 ## CI
-`.github/workflows/ci.yml` (pushes and PRs to main): `pre-commit run --all-files` via `uvx`, then pytest (`-n 8`, JUnit) and JS tests as separate steps, which local hooks don't cover. It pins pre-commit, opengrep, pip-audit, tailwindcss and uv versions; local may differ. `betterleaks` can't run in this shell, only CI; `betterleaks-config` only checks `.betterleaks.toml` exists.
+`.github/workflows/ci.yml` (pushes and PRs to main): pytest (`-n auto`, JUnit; first, so its timings are a fresh install's), `pre-commit run --all-files` via `uvx`, then JS tests, as separate steps, which local hooks don't cover. It pins pre-commit, opengrep, pip-audit, tailwindcss and uv versions; local may differ. `betterleaks` can't run in this shell, only CI; `betterleaks-config` only checks `.betterleaks.toml` exists.

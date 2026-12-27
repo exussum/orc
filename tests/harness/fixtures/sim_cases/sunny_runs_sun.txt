@@ -1,0 +1,3 @@
+log    Running Sun
+log    weather: SUNNY
+set    Light.DEN on

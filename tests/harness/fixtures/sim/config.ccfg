@@ -1,0 +1,64 @@
+version 10
+
+setting base_url         https://orc.internal.example
+setting lan_domain       orc.internal.example
+setting jobs_db          /tmp/sim-jobs.sqlite
+setting media_dir        /tmp/sim-media
+setting lat              40.7143
+setting long             -74.0060
+setting broadlink_codes  /etc/orc/broadlink_codes.json
+setting mqtt_host        hubitat.example
+setting warning_device   USB.DESK
+setting attention_device USB.DESK
+setting emergency_device USB.DESK
+setting emergency_routine ROUTINE_EMERGENCY
+
+# a real house's services: orc-sim has to put the stubs in their place, and in the place of those left out
+provider secrets    orc.dal.secrets.bws
+provider weather    orc.dal.weather.open_meteo
+provider holiday    orc.dal.holiday.polygon
+provider blaster    orc.dal.blaster.stub
+
+device define Light
+device add Light LAMP lamp
+device add Light DEN  den
+device add Light LOOP loop
+device seal Light
+
+device only Chromecast KITCHEN kitchen-cast
+device only USB        DESK    Speaker
+device only Button     REMOTE  remote
+device only AC         BEDROOM clip-1
+device only LGTV
+device only WebOS
+device only Leak       SINK    leak-1
+
+device define Sensor
+device add Sensor HALL hall
+device add Sensor DOOR door
+device add Sensor ROOM room
+device seal Sensor
+
+routine define ROUTINE_RESET     Reset
+routine append ROUTINE_RESET     Light off --trigger-person SYSTEM
+routine define ROUTINE_DEFAULT   Welcome
+routine append ROUTINE_DEFAULT   Light on  --trigger-person SYSTEM
+routine define ROUTINE_EMERGENCY Emergency
+routine append ROUTINE_EMERGENCY USB.DESK 100
+routine define ROUTINE_SUN       Sun
+routine append ROUTINE_SUN       Light.DEN on --trigger-weather SUNNY
+
+theme 'work day' ROUTINE_SUN   10:00
+theme 'day off'  ROUTINE_RESET 23:00
+
+person Ann ann.example aa:bb:cc:dd:ee:01
+person Bo  bo.example  aa:bb:cc:dd:ee:02
+
+ad_hoc define AD_HOC_LAMP 'Lamp On' --section scene --no-reset --delay 7 Light.LAMP on
+
+remote Button.REMOTE 1 pushed AD_HOC_LAMP
+
+plugin React   orc_extras.react --section system
+plugin Buttons orc.plugins.buttons
+plugin 'LG AC' orc_extras.lg_ac
+plugin Leaks   orc_extras.yolink test_sensor --section device --backend orc_extras.yolink.dal.yosmart

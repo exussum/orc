@@ -1,0 +1,2 @@
+log    Queued: Lamp On (until 12:07)
+queued 12:07 Lamp On

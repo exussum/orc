@@ -1,0 +1,2 @@
+log    Water cleared in SINK
+set    USB.DESK Water cleared in SINK

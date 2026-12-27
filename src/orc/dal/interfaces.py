@@ -7,8 +7,7 @@ from orc.dal.audio import pyaudio as _audio_default
 from orc.dal.broker import paho as _broker_default
 from orc.dal.chromecast import pychromecast as _chromecast_default
 from orc.dal.findhub import nova as _findhub_default
-from orc.dal.hubitat import http as _hubitat_default
-from orc.dal.mqtt import hubitat as _adapter_default
+from orc.dal.hub import hubitat as _hub_default
 from orc.dal.push import webpush as _push_default
 from orc.dal.secrets import bws as _secrets_default
 from orc.model import (
@@ -100,7 +99,7 @@ class PushService(Backend, Protocol):
     def send(self, subscription: PushSubscription, title: str, body: str, notification: Notification) -> None: ...
 
 
-class HubitatService(Backend, Protocol):
+class HubService(Adapter, Protocol):
     def fetch_retry_stats(self) -> tuple[RetryStats, ...]: ...
 
 
@@ -112,11 +111,10 @@ class Provider(NamedTuple):
     secrets: SecretsService | None = _secrets_default
     weather: WeatherService | None = None
     holiday: HolidayService | None = None
-    adapter: Adapter | None = _adapter_default
     broker: BrokerService | None = _broker_default
     chromecast: ChromecastService | None = _chromecast_default
     blaster: BlasterService | None = None
-    hubitat: HubitatService | None = _hubitat_default
+    hub: HubService | None = _hub_default
     audio: AudioService | None = _audio_default
     push: PushService | None = _push_default
     findhub: FindHubService | None = _findhub_default

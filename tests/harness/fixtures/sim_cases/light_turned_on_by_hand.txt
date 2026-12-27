@@ -1,0 +1,4 @@
+log    lamp switch: off → on
+log    lamp hue: 0 → 8
+log    lamp saturation: 0 → 87
+queued 12:10 Lamp on too long

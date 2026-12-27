@@ -15,7 +15,7 @@ Follow them when touching a plugin; don't move code just to match unless asked.
 - `plugins.py`: core-called handlers. Listeners `_on_<thing>`, scheduled jobs `_run_<thing>`, entry points public verbs (`pair`, `sleep`, `wake`). Helpers `_private` unless another module uses them.
 - `web.py`: blueprint `bp`, `@bp.get`/`@bp.post`; imported as `<plugin>_bp`.
 - `api.py`: internal API for the plugin's own modules (calendar, gmail_sorter, lg_ac). The outward surface is `plugins.py`: core reaches `CONFIG`, `GRAMMAR`, `SERIALIZERS` and handlers through it.
-- `dal/` only with a real backend and a stub; interface in `interfaces.py`.
+- `dal/` only with a real backend and a stub; interface in `interfaces.py`. The `plugin` line's `--backend` picks one; without it, the module's `BACKEND`, if it has one. For `orc-sim`, a stub lists the device types it answers for: `SENSORS` (type -> attribute -> allowed values, with `report`) or `DEVICE_TYPES` (with `set_state`).
 - Module docstrings go in `README.md`. Process-wide side effects (tracing, threads) start in `setup`, not `declare`.
 - Declare handlers by full dotted path, not re-exports from `__init__.py`.
 - `Log` (the plugin's `LogSourceEnum`) is defined once, in `model.py` when it exists.
@@ -45,7 +45,7 @@ Mechanics: `model/triggers.md`. Plugin specifics:
 - YoLink's `dal/yosmart.py` sets its own `Broker(name, origin="yolink")` per connect, disconnect and report; `plugins.py` renames it per sensor with `ActiveTrigger.update(name=...)`.
 
 ## LG AC (`lg_ac/`)
-- Local control over reverse-engineered ThinQ2, no LG cloud: the AC enrols over HTTPS and holds an MQTT session to orc's broker (plugin README). `dal/mqtt/thinq.py` is the `Thinq` adapter (stub beside it), registered in setup with `ctx.api.register_adapter`; it rides the shared broker connection and builds no trigger (the listener sees the per-message `Broker`).
+- Local control over reverse-engineered ThinQ2, no LG cloud: the AC enrols over HTTPS and holds an MQTT session to orc's broker (plugin README). `dal/mqtt/thinq.py` is the `Thinq` adapter, the plugin's default `BACKEND`; `stub.py` beside it has a `Thinq` whose ACs obey at once. Registered in setup with `ctx.api.register_adapter`; it rides the shared broker connection and builds no trigger (the listener sees the per-message `Broker`).
 - The AC is the core `AC` device; `m.AcState` and `fuzzy_eq`: `model/devices-config.md`.
 - `lg-ac-calibrate` (`calibrate.py`, console script in `extras/pyproject.toml`) is rerun after drift or an AC reset: keep it working.
 - Secrets: `LG_THINQ_CA_CERT`, `LG_THINQ_CA_KEY` (made by `gen_certs.py`).

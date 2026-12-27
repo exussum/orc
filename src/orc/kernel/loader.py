@@ -19,8 +19,6 @@ from orc.dal import interfaces
 from orc.dal.push import webpush
 from orc.kernel import cast
 
-_BUTTON_EVENTS = frozenset({"pushed", "held", "doubleTapped", "released"})
-
 _POLAR_LATITUDE = 65.7
 
 CONFIG_VERSION = 10
@@ -116,7 +114,7 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         group=objects["group"],
         person=tuple(m.Person(name, tuple(hosts)) for name, hosts in objects["person"].items()),
         plugin_modules=[p.module for p in objects["plugin"]],
-        plugins=tuple(p for p in objects["plugin"] if p.section is not None),
+        plugins=tuple(objects["plugin"]),
         provider=objects["provider"] or interfaces.Provider(),
         remote=objects["remote"],
         room=objects["room"],
@@ -359,8 +357,8 @@ def _ad_hoc(objects: dict[str, Any], args: SimpleNamespace) -> None:
 
 
 def _remote(objects: dict[str, Any], args: SimpleNamespace) -> None:
-    if args.event not in _BUTTON_EVENTS:
-        raise ValueError(f"Invalid button event {args.event!r}: expected one of {sorted(_BUTTON_EVENTS)}")
+    if args.event not in m.ButtonEvent:
+        raise ValueError(f"Invalid button event {args.event!r}: expected one of {sorted(m.ButtonEvent)}")
     objects["remote"] = (*objects["remote"], m.Remote(cast.device(args.device, objects), args.button, args.event, args.action))
 
 
@@ -375,7 +373,10 @@ def _button(objects: dict[str, Any], args: SimpleNamespace) -> None:
 
 
 def _plugin(objects: dict[str, Any], args: SimpleNamespace) -> None:
-    params = {key: value for key, value in (("section", args.section), ("icon", args.icon), ("backend", args.backend)) if value is not None}
+    backend = args.backend
+    if backend is None and (default := getattr(args.module, "BACKEND", None)):
+        backend = engine_cast.module(default)
+    params = {key: value for key, value in (("section", args.section), ("icon", args.icon), ("backend", backend)) if value is not None}
     if "section" in params:
         params["section"] = cast.section(params["section"])
     if args.function:

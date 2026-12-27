@@ -5,11 +5,12 @@ import subprocess
 import sys
 import time
 import traceback
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
@@ -139,22 +140,27 @@ def setup_scheduler(ctx: m.AppContext) -> None:
     ctx.scheduler.add_listener(oq.Event.SUCCEEDED, inbound.on_succeeded)
 
 
+def start_devices(ctx: m.AppContext, step: Callable[[str], AbstractContextManager[Any]] = nullcontext) -> None:
+    """Connects orc to the house: plugins, the broker, presence. ``step`` wraps each part, to time and log it."""
+    for hook in config.registry.setup_hooks:
+        with step(f"{hook.__module__} setup"):
+            hook(ctx)
+    with step("mqtt start"):
+        config.providers.broker.register(config.providers.hub)
+        api.add_listener(api.log_external)
+        config.providers.broker.start(inbound.on_message)
+    with step("ble setup"):
+        net.presence.start(config.tags, config.settings.tz, inbound.on_heard)
+
+
 def _start_services(ctx: m.AppContext, boot: Boot) -> None:
     step = partial(_step, boot)
     ActiveTrigger.set(boot.trigger)
     with step("scheduler setup"):
         setup_scheduler(ctx)
-    for hook in config.registry.setup_hooks:
-        with step(f"{hook.__module__} setup"):
-            hook(ctx)
-    with step("mqtt start"):
-        config.providers.broker.register(config.providers.adapter)
-        api.add_listener(api.log_external)
-        config.providers.broker.start(inbound.on_message)
-    with step("ble setup"):
-        net.presence.start(config.tags, config.settings.tz, inbound.on_heard)
-        if net.presence.tagged:
-            ctx.scheduler.service(net.presence.listen, name="ble-listener")
+    start_devices(ctx, step)
+    if net.presence.tagged:
+        ctx.scheduler.service(net.presence.listen, name="ble-listener")
     with step("scheduler start"):
         ctx.scheduler.start(ctx)
     with step("scheduler resume"):

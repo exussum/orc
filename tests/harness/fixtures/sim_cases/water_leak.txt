@@ -1,0 +1,4 @@
+log    Water detected in SINK
+set    USB.DESK 100
+set    Chromecast.KITCHEN https://orc.internal.example/media/alert-4594d6b0a1e42544.mp4
+set    USB.DESK Water detected in SINK

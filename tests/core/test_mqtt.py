@@ -9,7 +9,7 @@ import pytest
 from orc import model as m
 from orc.dal import broker
 from orc.dal.broker import paho as mqtt
-from orc.dal.mqtt import hubitat, none
+from orc.dal.hub import hubitat, none
 from orc.interfaces.inbound import on_message
 from orc.log import ActiveThread
 from tests.harness import AC, Chromecast, Light
@@ -438,7 +438,7 @@ class TestFetchHubitatConfig:
     )
     def test_bad_flood_fails_boot(self, monkeypatch, names, retain, error):
         with pytest.raises(RuntimeError, match=error):
-            self._fetch(monkeypatch, [_doc(id=17, name=name) for name in names], timeout=0.1, retain=retain)
+            self._fetch(monkeypatch, [_doc(id=17, name=name) for name in names], timeout=0.01, retain=retain)
 
 
 class _Adapter:

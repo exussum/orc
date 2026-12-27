@@ -1,7 +1,7 @@
 """A broker with a hub on it, both in memory. The hub has every light, sensor and button the config names, and every
 command works: the device changes, and the hub publishes its new document, as Hubitat does. An adapter gets back what it
-publishes, as it would from a real broker. ``change`` is what happens to a device outside orc; ``put``, before ``start``,
-is what orc finds when it connects.
+publishes, as it would from a real broker. ``set_state`` (a light) and ``report`` (a sensor or button) are what happens outside orc;
+``put``, before ``start``, is what orc finds when it connects.
 """
 
 import json
@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, override
 import orc
 from orc import model as m
 from orc.dal import broker, warn_stub
+from orc.dal.hub import hubitat
 from orc.log import ActiveTrigger
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ def start(on_message: OnMessage) -> None:
     global _on_message
     _on_message = on_message
     for id in list(_devices):  # a hub's documents are retained, so a new subscriber gets them all
-        _announce(id)
+        _deliver(m.Message(_ROOT + id, _document(id)))
     for adapter in broker.adapters:
         adapter.start()
 
@@ -61,7 +62,7 @@ def publish(message: m.Message) -> None:
     _deliver(message)
     if message.topic.startswith(_ROOT) and "/commands/" in message.topic:
         id, _, name = message.topic.removeprefix(_ROOT).partition("/commands/")
-        change(id, _commanded(name, message.payload))
+        _change(id, _commanded(name, message.payload))
 
 
 def put(id: str, attributes: dict[str, Any]) -> None:
@@ -69,13 +70,19 @@ def put(id: str, attributes: dict[str, Any]) -> None:
     _devices[id] = attributes
 
 
-def change(id: str, attributes: dict[str, Any]) -> None:
-    """The device now has these attributes too. The hub says so only if something changed."""
-    with _lock:
-        before = _devices[id]
-        _devices[id] = {**before, **attributes}
-    if _devices[id] != before:
-        _announce(id)
+def set_state(device: m.DeviceEnum, value: str | int | m.LightState) -> None:
+    """Someone sets the light by hand. The value is one orc could command."""
+    light = hubitat.light_state(device, value)
+    attributes = {**hubitat.hub_attributes(light), "colorMode": light.color_mode}
+    _change(device.value, {name: new for name, new in attributes.items() if new is not None})
+
+
+def report(status: m.Status) -> None:
+    """The sensor or button now says this: a reading, or the number of the button that was pressed."""
+    if status.attribute in m.ButtonEvent:
+        _deliver(m.Message(f"{_ROOT}{status.device.id}/button", {"button": status.new, "event_type": status.attribute}))
+    else:
+        _change(status.device.id, {status.attribute: status.new})
 
 
 def reset() -> None:
@@ -84,8 +91,13 @@ def reset() -> None:
     _devices.clear()
 
 
-def _announce(id: str) -> None:
-    _deliver(m.Message(_ROOT + id, _document(id)))
+def _change(id: str, attributes: dict[str, Any]) -> None:
+    """The device now has these attributes too. The hub says so only if something changed."""
+    with _lock:
+        before = _devices[id]
+        _devices[id] = {**before, **attributes}
+    if _devices[id] != before:
+        _deliver(m.Message(_ROOT + id, _document(id)))
 
 
 def _deliver(message: m.Message) -> None:

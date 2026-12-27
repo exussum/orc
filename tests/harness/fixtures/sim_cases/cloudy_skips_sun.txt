@@ -1,0 +1,2 @@
+log    Running Sun
+log    skipped: SUNNY

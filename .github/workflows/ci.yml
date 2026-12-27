@@ -60,11 +60,11 @@ jobs:
       with:
         path: ~/.cache/pre-commit
         key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+    - name: Run pytest with JUnit report  # before pre-commit runs it again: the time limits are set from a fresh install
+      run: uv run --extra test pytest -n auto --junitxml=pytest-report.xml
     - name: Run pre-commit
-      run: uvx pre-commit@4.7.0 run --all-files --show-diff-on-failure
-    - name: Run pytest with JUnit report
       if: always()
-      run: uv run --extra test pytest -n 8 --junitxml=pytest-report.xml
+      run: uvx pre-commit@4.7.0 run --all-files --show-diff-on-failure
     - name: Run JS tests with JUnit report
       if: always()
       run: |
