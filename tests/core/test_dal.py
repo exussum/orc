@@ -28,6 +28,7 @@ from orc.dal.holiday import polygon
 from orc.dal.push import webpush
 from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
+from orc.dal.weather import stub as weather_stub
 from orc.model import BleKey
 from tests.harness import USB, Chromecast
 
@@ -655,6 +656,14 @@ def test_weather_empty_on_http_error():
             assert open_meteo.fetch_weather(asked, 1.0, 2.0) == frozenset()
             assert open_meteo.fetch_temperature(asked, 1.0, 2.0) is None
     open_meteo._forecast.cache_clear()
+
+
+def test_stub_weather_is_what_was_set():
+    asked = datetime(2026, 11, 26, 15, 30, tzinfo=UTC)
+    weather_stub.set_weather(m.WeatherCondition.CLOUDY, 40.0)
+    assert weather_stub.fetch_weather(asked, 1.0, 2.0) == {m.WeatherCondition.CLOUDY}
+    assert weather_stub.fetch_temperature(asked, 1.0, 2.0) == 40.0
+    weather_stub.set_weather(m.WeatherCondition.SUNNY, 70.0)
 
 
 def test_stale_card_cache_clears_on_open_failure():

@@ -9,10 +9,18 @@ REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 
 warn_stub("weather")
 
+_condition = m.WeatherCondition.SUNNY
+_temperature = 70.0
+
+
+def set_weather(condition: m.WeatherCondition, temperature: float) -> None:
+    global _condition, _temperature
+    _condition, _temperature = condition, temperature
+
 
 def fetch_weather(now: datetime, lat: float, lon: float) -> frozenset[m.WeatherCondition]:
-    return frozenset({m.WeatherCondition.SUNNY})
+    return frozenset({_condition})
 
 
 def fetch_temperature(now: datetime, lat: float, lon: float) -> float:
-    return 70.0
+    return _temperature
