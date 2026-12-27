@@ -1,7 +1,7 @@
 """Adapter routing shared by every broker backend: the adapter list, the listener bus,
 inbound documents routed by their first topic segment to the adapter that declared
 that namespace, and commands routed by device type to the adapter's ``encode``.
-The ``adapter`` provider is registered at boot; plugins register theirs during setup.
+The ``hub`` provider is registered at boot; plugins register theirs during setup.
 """
 
 import json

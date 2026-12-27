@@ -37,9 +37,9 @@ from orc.interfaces import inbound
 from orc.log import ActiveTrigger
 
 orc.config.load(m.Secrets(), {})  # blank pass: selects the providers
-orc.config.load(m.Secrets(), orc.config.providers.broker.discover(orc.config.providers.adapter, m.Secrets()))  # real device ids
+orc.config.load(m.Secrets(), orc.config.providers.broker.discover(orc.config.providers.hub, m.Secrets()))  # real device ids
 api.set_ctx(m.AppContext(MagicMock(), api.runtime()))
-orc.config.providers.broker.register(orc.config.providers.adapter)
+orc.config.providers.broker.register(orc.config.providers.hub)
 orc.config.providers.broker.start(inbound.on_message)  # fills the device state cache
 ActiveTrigger.set(m.Trigger("diagnostic", log_source=m.LogSource.MANUAL))
 time.sleep(3)  # let the retained documents arrive

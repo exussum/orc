@@ -21,10 +21,9 @@ if TYPE_CHECKING:
     from orc.dal.findhub import stub as findhub_stub
     from orc.dal.holiday import polygon
     from orc.dal.holiday import stub as holiday_stub
-    from orc.dal.hubitat import http as hubitat_http
-    from orc.dal.hubitat import stub as hubitat_stub
-    from orc.dal.mqtt import hubitat
-    from orc.dal.mqtt import none as adapter_none
+    from orc.dal.hub import hubitat
+    from orc.dal.hub import none as hub_none
+    from orc.dal.hub import stub as hub_stub
     from orc.dal.push import stub as push_stub
     from orc.dal.push import webpush
     from orc.dal.secrets import bws, keepass
@@ -41,16 +40,15 @@ if TYPE_CHECKING:
     _holiday_stub: interfaces.HolidayService = holiday_stub
     _findhub_real: interfaces.FindHubService = nova
     _findhub_stub: interfaces.FindHubService = findhub_stub
-    _adapter_real: interfaces.Adapter = hubitat
-    _adapter_none: interfaces.Adapter = adapter_none
+    _hub_real: interfaces.HubService = hubitat
+    _hub_none: interfaces.HubService = hub_none
+    _hub_stub: interfaces.HubService = hub_stub
     _broker_real: interfaces.BrokerService = paho
     _broker_stub: interfaces.BrokerService = broker_stub
     _chromecast_real: interfaces.ChromecastService = pychromecast
     _chromecast_stub: interfaces.ChromecastService = chromecast_stub
     _blaster_real: interfaces.BlasterService = broadlink
     _blaster_stub: interfaces.BlasterService = blaster_stub
-    _hubitat_real: interfaces.HubitatService = hubitat_http
-    _hubitat_stub: interfaces.HubitatService = hubitat_stub
     _audio_real: interfaces.AudioService = pyaudio
     _audio_stub: interfaces.AudioService = audio_stub
     _push_real: interfaces.PushService = webpush

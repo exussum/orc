@@ -80,8 +80,8 @@ To run orc against real devices, you need the following:
 - A host with the same packages as the quick start: uv, Git LFS, PortAudio,
   and libpcap.
 - An MQTT broker, with the Hubitat MQTT Export app pointed at it. A house
-  with no Hubitat names `provider adapter orc.dal.mqtt.none` instead and
-  has no `Light`, `Button`, or `Sensor` devices.
+  with no Hubitat names `provider hub orc.dal.hub.none` instead and has no
+  `Light`, `Button`, or `Sensor` devices.
 - A secrets provider: a Bitwarden Secrets Manager account, which is the
   default, or a KeePass file. See [Secrets](#secrets-bitwarden).
 
@@ -366,20 +366,23 @@ pre-commit install
 Every capability is a `provider` line naming a backend module. The sample
 config names the stubs (`orc.dal.<capability>.stub`), so every device and
 secret integration is faked in memory. A real installation names the real
-backends instead, for example `provider adapter orc.dal.mqtt.hubitat`;
-`secrets`, `hubitat`, `adapter`, `broker`, `chromecast`, `audio`, `push`,
-and `findhub` default to their real backend when the `provider` line is
+backends instead, for example `provider weather orc.dal.weather.open_meteo`;
+`secrets`, `hub`, `broker`, `chromecast`, `audio`, `push`, and
+`findhub` default to their real backend when the `provider` line is
 omitted, so a production config only needs to name `weather`, `holiday`,
 and `blaster`. An explicit `provider` line, stub or real, always overrides
 the default.
 
+`provider hub` names the hub whose MQTT messages orc speaks. For a hub other
+than Hubitat, write a module like `orc.dal.hub.hubitat` and name it there.
+
 The stub broker, `orc.dal.broker.stub`, is a Hubitat hub in memory: it has
-the config's devices, carries out light commands and reports back, and opens
-no connection.
+the config's lights, sensors and buttons, carries out light commands and
+reports back, and opens no connection.
 
 Two backends are for development against a real house:
 
-- `provider adapter orc.dal.mqtt.none` claims no devices, so every `Light`,
+- `provider hub orc.dal.hub.none` claims no devices, so every `Light`,
   `Button`, and `Sensor` is virtual and dispatch skips them.
 - `provider broker orc.dal.broker.readonly` connects and subscribes to the
   real broker named by `mqtt_host` but drops every publish, so you can

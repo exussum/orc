@@ -107,7 +107,7 @@ class Scheduler:
     def once(self, func: Any, when: datetime, payload: Any = None, *,
              id: str | None = None, name: str | None = None, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
         check_job(func, payload)
-        job = Job(aware(when), None, func, payload, id=id or str(uuid.uuid4()), name=name, meta=LogContext.active())
+        job = Job(aware(when), None, func, payload, id=id or str(uuid.uuid7()), name=name, meta=LogContext.active())
         with self._lock:
             self._queues[queue].add(job)
         return job

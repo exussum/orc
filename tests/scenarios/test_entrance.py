@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
+from orc import config
 from orc.model import AcMode, AcState
+from orc.simulator import ACTIVE, INACTIVE, OPEN, Attribute, status
 from tests.harness import NOON
 
 LATE = datetime(2024, 1, 2, 4, tzinfo=UTC)  # 23:00 America/New_York
@@ -8,8 +10,8 @@ LATE = datetime(2024, 1, 2, 4, tzinfo=UTC)  # 23:00 America/New_York
 
 def test_arrival_in_daytime_runs_day_window(house):
     house.at(NOON)
-    house.report("HALL", "motion", "active")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.run_all_jobs()
 
     assert house.commands() == [
         ("LAMP", "on"),
@@ -33,8 +35,8 @@ def test_arrival_in_daytime_runs_day_window(house):
 
 def test_arrival_at_night_runs_night_window(house):
     house.at(LATE)
-    house.report("HALL", "motion", "active")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.run_all_jobs()
 
     assert house.commands() == [
         ("LAMP", "off"),  # the night window only silences the Chromecast; the cleanup's shutdown turns the lights off
@@ -56,8 +58,8 @@ def test_arrival_at_night_runs_night_window(house):
 
 def test_motion_clear_runs_inside_routine(house):
     house.at(NOON)
-    house.report("HALL", "motion", "inactive")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, INACTIVE))
+    house.run_all_jobs()
 
     assert house.commands() == [
         ("LAMP", "off"),  # the inside routine
@@ -80,9 +82,9 @@ def test_motion_clear_runs_inside_routine(house):
 
 
 def test_visit_with_someone_inside_skips_shutdown(house):
-    house.lan_sees("Cy")
-    house.report("HALL", "motion", "active")
-    house.drain_job_queue()
+    house.on_network("Cy")
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.run_all_jobs()
 
     assert house.present() == {"Cy"}
     assert house.log_rows() == [
@@ -100,11 +102,11 @@ def test_visit_with_someone_inside_skips_shutdown(house):
 
 
 def test_two_sensor_triggers_make_two_log_rows(house):
-    house.report("HALL", "motion", "active")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.run_all_jobs()
     house.advance(timedelta(minutes=1))
-    house.report("HALL", "motion", "inactive")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, INACTIVE))
+    house.run_all_jobs()
 
     assert house.log_rows() == [
         (
@@ -131,12 +133,12 @@ def test_two_sensor_triggers_make_two_log_rows(house):
 
 
 def test_clear_during_visit_nests_under_same_row(house):
-    house.lan_sees("Cy")
-    house.report("HALL", "motion", "active")
-    house.run_next_job()  # the arrival runs and queues the cleanup
+    house.on_network("Cy")
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.run_ready_jobs()  # the arrival runs and queues the cleanup
     house.advance(timedelta(seconds=60))  # the sensor clears a minute later, before the cleanup runs
-    house.report("HALL", "motion", "inactive")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, INACTIVE))
+    house.run_all_jobs()
 
     assert house.commands() == [
         ("LAMP", "on"),  # the Day window
@@ -162,12 +164,12 @@ def test_clear_during_visit_nests_under_same_row(house):
 
 
 def test_ble_during_visit_counts_only_at_cleanup(house):
-    house.report("HALL", "motion", "active")
-    house.run_next_job()  # the arrival pauses presence and queues the cleanup
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.run_ready_jobs()  # the arrival pauses presence and queues the cleanup
     house.advance(timedelta(seconds=1))
-    house.ble_hears("Bo")  # heard while presence is paused, so the listener drops it
-    house.probe_answers("Bo")  # Bo's tag answers the cleanup's probe
-    house.drain_job_queue()
+    house.hear_tags("Bo")  # heard while presence is paused, so the listener drops it
+    house.tags_answer("Bo")  # Bo's tag answers the cleanup's probe
+    house.run_all_jobs()
 
     assert house.commands() == [("LAMP", "on"), ("DEN", "on")]
     assert house.log_rows() == [
@@ -185,10 +187,10 @@ def test_ble_during_visit_counts_only_at_cleanup(house):
 
 
 def test_visit_with_patio_door_open_skips_shutdown(house):
-    house.report("PATIO", "contact", "open")
+    house.do(status(config.devices.Sensor.PATIO, Attribute.CONTACT, OPEN))
     house.advance(timedelta(seconds=30))
-    house.report("HALL", "motion", "active")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.run_all_jobs()
 
     assert house.commands() == [("LAMP", "on"), ("DEN", "on")]
     assert house.log_rows() == [
@@ -205,9 +207,9 @@ def test_visit_with_patio_door_open_skips_shutdown(house):
 
 
 def test_visit_with_only_ann_home_resumes(house):
-    house.report("HALL", "motion", "active")
-    house.probe_answers("Ann")  # Ann's tag answers the cleanup's probe; nothing is heard during the visit
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.tags_answer("Ann")  # Ann's tag answers the cleanup's probe; nothing is heard during the visit
+    house.run_all_jobs()
 
     assert house.commands() == [
         ("LAMP", "on"),  # the Day window
@@ -230,18 +232,18 @@ def test_visit_with_only_ann_home_resumes(house):
 
 
 def test_sensor_drives_ac_react_lines_in_visit(house):
-    house.report("HALL", "motion", "inactive")
-    house.drain_job_queue()
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, INACTIVE))
+    house.run_all_jobs()
     house.commands()
     house.advance(timedelta(minutes=1))
 
-    house.report("HALL", "motion", "active")  # the arrival cools the AC
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))  # the arrival cools the AC
     house.run_ready_jobs()
     house.advance(timedelta(seconds=60))
-    house.report("HALL", "motion", "inactive")  # the clear switches it off
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, INACTIVE))  # the clear switches it off
     house.run_ready_jobs()
     house.advance(timedelta(seconds=60))
-    house.report("HALL", "motion", "active")  # the next arrival cools it again
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))  # the next arrival cools it again
     house.run_ready_jobs()
 
     cool = AcState(power="on", mode=AcMode.COOL, fan_mode="low", temperature=75)
@@ -279,31 +281,31 @@ def test_sensor_drives_ac_react_lines_in_visit(house):
 
 
 def test_rescan_during_visit_gets_own_row(house):
-    house.rescan(lan=("Cy",))
+    house.press_rescan(network=("Cy",))
     house.advance(timedelta(minutes=1))
-    house.report("HALL", "motion", "active")
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
     house.run_ready_jobs()  # the cleanup stays queued, so the visit is still open
     house.advance(timedelta(seconds=30))
-    house.rescan(lan=("Cy",))
+    house.press_rescan(network=("Cy",))
 
     assert house.log_rows()[0] == ("manual", "Presence rescan", ["Presence lost: `Cy`", "Presence detected: `Cy`"])
 
 
 def test_expire_during_visit_gets_own_row(house):
-    house.rescan(lan=("Cy",))
+    house.press_rescan(network=("Cy",))
     house.advance(timedelta(minutes=1))
-    house.report("HALL", "motion", "active")
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
     house.run_ready_jobs()
     house.advance(timedelta(seconds=30))
-    house.expire("Cy")
+    house.press_expire("Cy")
 
     assert house.log_rows()[0] == ("manual", "Presence expired: `Cy`", ["Presence lost: `Cy`"])
 
 
 def test_checkin_during_visit_gets_own_row(house):
-    house.report("HALL", "motion", "active")
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
     house.run_ready_jobs()
     house.advance(timedelta(seconds=30))
-    house.checkin("Cy")
+    house.press_checkin("Cy")
 
     assert house.log_rows()[0] == ("manual", "Presence checked in: `Cy`", ["Presence detected: `Cy`"])

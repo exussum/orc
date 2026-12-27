@@ -10,7 +10,7 @@ from orc_engine import model as em
 from orc import model as m
 from orc.dal.audio import pyaudio
 from orc.dal.chromecast import pychromecast
-from orc.dal.hubitat import http as hubitat_http
+from orc.dal.hub import hubitat
 from orc.dal.push import webpush
 from orc.dal.secrets import bws
 from orc.dal.secrets import stub as secrets_stub
@@ -360,7 +360,7 @@ def test_provider_imports_backends():
     from orc.dal.blaster import stub as blaster_stub
     from orc.dal.chromecast import stub as chromecast_stub
     from orc.dal.holiday import stub as holiday_stub
-    from orc.dal.hubitat import stub as hubitat_stub
+    from orc.dal.hub import stub as hub_stub
     from orc.dal.secrets import stub as secrets_stub
     from orc.dal.weather import stub as weather_stub
 
@@ -370,16 +370,16 @@ def test_provider_imports_backends():
     assert providers.holiday is holiday_stub
     assert providers.chromecast is chromecast_stub
     assert providers.blaster is blaster_stub
-    assert providers.hubitat is hubitat_stub
+    assert providers.hub is hub_stub
     assert providers.audio is audio_stub
 
 
 def test_unnamed_providers_default_real_or_none():
     provider = parse("core").provider
-    assert (provider.secrets, provider.chromecast, provider.hubitat, provider.audio, provider.push) == (
+    assert (provider.secrets, provider.chromecast, provider.hub, provider.audio, provider.push) == (
         bws,
         pychromecast,
-        hubitat_http,
+        hubitat,
         pyaudio,
         webpush,
     )

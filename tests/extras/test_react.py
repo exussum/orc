@@ -13,7 +13,7 @@ from orc_queue import api as queue_api
 import orc
 from orc import api
 from orc import model as m
-from orc.dal.mqtt import hubitat
+from orc.dal.hub import hubitat
 from orc.log import ActiveTrigger
 from tests.harness import AC, DEVICES, NOW, Chromecast, Light, Sensor, plugin_config, queued, run_job, texts
 

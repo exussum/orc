@@ -17,7 +17,7 @@ from orc import api, decorators  # noqa: E402
 from orc import model as m  # noqa: E402
 from orc.collections import LockedDict  # noqa: E402
 from orc.dal import audio, broker, chromecast, net, sqlite  # noqa: E402
-from orc.dal.mqtt import hubitat  # noqa: E402
+from orc.dal.hub import hubitat  # noqa: E402
 from orc.dal.scheduler import Scheduler  # noqa: E402
 from orc.dal.sqlite import init_db  # noqa: E402
 from orc.kernel.declarations import Declarations  # noqa: E402
@@ -25,6 +25,21 @@ from orc.log import ActiveThread, ActiveTrigger  # noqa: E402
 from tests.harness import DEVICES, manual_coordinator  # noqa: E402
 
 orc.config.load()
+
+
+# Seconds a test may take where pyproject.toml's timeout is too short: about twice the slowest in CI's test report.
+_SECONDS = {
+    "tests/core/test_dal.py::TestKeepass": 2,
+    "tests/extras/test_gmail_sorter_api.py": 8,  # the first to train loads sklearn
+    "tests/live": 0,  # no limit: real devices take as long as they take
+}
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        for where, seconds in _SECONDS.items():
+            if item.nodeid.startswith(where):
+                item.add_marker(pytest.mark.timeout(seconds))
 
 
 @pytest.fixture(autouse=True)

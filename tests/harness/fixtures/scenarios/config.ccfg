@@ -18,7 +18,7 @@ provider weather    orc.dal.weather.stub
 provider holiday    orc.dal.holiday.stub
 provider chromecast orc.dal.chromecast.stub
 provider blaster    orc.dal.blaster.stub
-provider hubitat    orc.dal.hubitat.stub
+provider hub        orc.dal.hub.stub
 provider broker     orc.dal.broker.stub
 provider audio      orc.dal.audio.stub
 provider push       orc.dal.push.stub
@@ -34,7 +34,7 @@ device add USB DESK Speaker
 device seal USB
 
 device only Chromecast KITCHEN kitchen-cast --room Living
-device only Button     REMOTE scene       --room Living
+device only Button     REMOTE REMOTE     --room Living
 device only AC BEDROOM clip-1
 device only LGTV
 device only WebOS
@@ -43,7 +43,7 @@ device only Leak
 device define Sensor
 device add Sensor HALL 'entrance motion'
 device add Sensor PATIO 'patio door'
-device add Sensor FRONT 'front door'
+device add Sensor FRONT FRONT
 device seal Sensor
 
 routine define ROUTINE_RESET      Reset

@@ -19,8 +19,6 @@ from orc.dal import interfaces
 from orc.dal.push import webpush
 from orc.kernel import cast
 
-_BUTTON_EVENTS = frozenset({"pushed", "held", "doubleTapped", "released"})
-
 _POLAR_LATITUDE = 65.7
 
 CONFIG_VERSION = 10
@@ -359,8 +357,8 @@ def _ad_hoc(objects: dict[str, Any], args: SimpleNamespace) -> None:
 
 
 def _remote(objects: dict[str, Any], args: SimpleNamespace) -> None:
-    if args.event not in _BUTTON_EVENTS:
-        raise ValueError(f"Invalid button event {args.event!r}: expected one of {sorted(_BUTTON_EVENTS)}")
+    if args.event not in m.ButtonEvent:
+        raise ValueError(f"Invalid button event {args.event!r}: expected one of {sorted(m.ButtonEvent)}")
     objects["remote"] = (*objects["remote"], m.Remote(cast.device(args.device, objects), args.button, args.event, args.action))
 
 

@@ -30,7 +30,7 @@ def download_youtube(id: str, path: Path) -> str:
 def speak(device: m.DeviceEnum, text: str) -> None:
     check_length(text, "Announcement")
     _announced.append(text)
-    _load(device, text)
+    _start_playing(device, text)
 
 
 def pause(device: m.DeviceEnum) -> None:
@@ -39,7 +39,7 @@ def pause(device: m.DeviceEnum) -> None:
 
 
 def play(device: m.DeviceEnum, stream_url: m.MediaUrl, title: str) -> None:
-    _load(device, title)
+    _start_playing(device, title)
 
 
 def resume(device: m.DeviceEnum) -> None:
@@ -55,6 +55,20 @@ def set_volume(device: m.DeviceEnum, lvl: int) -> None:
     _volumes[device] = lvl
 
 
+def set_state(device: m.DeviceEnum, value: int | m.Playback) -> None:
+    """Someone sets its volume, or starts, pauses or stops it, by hand."""
+    match value:
+        case m.Playback.STOPPED:
+            stop(device)
+        case m.Playback.PLAYING:
+            _start_playing(device, "stub")
+        case m.Playback.PAUSED:
+            _start_playing(device, "stub")
+            pause(device)
+        case int():
+            set_volume(device, value)
+
+
 def reset() -> None:
     _volumes.clear()
     _content.clear()
@@ -62,6 +76,6 @@ def reset() -> None:
     _announced.clear()
 
 
-def _load(device: m.DeviceEnum, content: str) -> None:
+def _start_playing(device: m.DeviceEnum, content: str) -> None:
     _content[device] = content
     _paused.discard(device)

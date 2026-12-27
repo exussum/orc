@@ -6,7 +6,7 @@ from orc import api, config
 from orc import model as m
 from orc.dal import broker
 from orc.dal.broker import stub as hub
-from orc.dal.mqtt import hubitat
+from orc.dal.hub import hubitat
 from orc.interfaces import inbound
 from orc.log import ActiveTrigger
 from tests.harness import SCENARIOS, Light
@@ -50,7 +50,7 @@ def test_every_light_command_changes_the_light(heard, light, command, attributes
 
 def test_orc_can_tell_its_own_change_from_someone_elses(heard, light):
     hub.command(light, m.OFF)
-    hub.change(light.value, {"switch": m.ON})
+    hub.set_state(light, m.ON)
     assert heard["switch"] == [("on", "off", m.Source.ORC), ("off", "on", m.Source.EXTERNAL)]
 
 
@@ -63,7 +63,7 @@ def test_light_already_as_asked_is_sent_nothing(heard, light, monkeypatch):
 def test_config_devices_are_found_under_the_names_it_uses(monkeypatch):
     monkeypatch.setattr(config, "config_dir", str(SCENARIOS))
     found = hub.discover(hubitat, m.Secrets())
-    assert set(found) == {"bedroom lamp", "living room desk", "entrance motion", "patio door", "front door", "scene"}
+    assert set(found) == {"bedroom lamp", "living room desk", "entrance motion", "patio door", "FRONT", "REMOTE"}
     assert found["bedroom lamp"][1] == {m.Capability.change_level, m.Capability.color}
 
 
@@ -71,3 +71,25 @@ def test_senders_trigger_survives_the_reply(heard, light):
     trigger = ActiveTrigger.set(m.Trigger("mine", log_source=m.LogSource.SYSTEM))
     hub.command(light, m.OFF)
     assert ActiveTrigger.get() is trigger
+
+
+@pytest.mark.parametrize(
+    ("value", "changes"),
+    [
+        (m.ON, {}),
+        (30, {"level": [("100", "30", m.Source.EXTERNAL)]}),
+        (
+            m.LightState("on", hue=20, saturation=90, color_mode=m.ColorMode.RGB),
+            {
+                "hue": [("0", "20", m.Source.EXTERNAL)],
+                "saturation": [("0", "90", m.Source.EXTERNAL)],
+                "colorMode": [("CT", "RGB", hubitat.HubitatSource.HUBITAT)],  # the hub sets this itself when the colour changes
+            },
+        ),
+    ],
+)
+def test_light_set_by_hand_is_external(heard, light, value, changes):
+    hub.command(light, m.OFF)
+    heard.clear()
+    hub.set_state(light, value)
+    assert heard == {"switch": [("off", "on", m.Source.EXTERNAL)], **changes}
