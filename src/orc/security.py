@@ -1,4 +1,5 @@
 import base64
+import functools
 from collections.abc import Sequence
 from datetime import datetime
 
@@ -73,6 +74,7 @@ def fmdn_parse(service_data: bytes) -> bytes | None:
 
 # Google's Find Hub Network accessory spec, Table 10; the three variants follow
 # BSkando's GoogleFindMy-HA (GPL-3.0): https://github.com/BSkando/GoogleFindMy-HA.
+@functools.lru_cache(maxsize=4096)  # an index is rebuilt every few minutes, from almost the same counters
 def fmdn_eids(eik: bytes, counter: int) -> tuple[bytes, bytes, bytes]:
     """The EID variants a tag may broadcast: secp160r1, p256, and p256 truncated."""
     r = int.from_bytes(_fmdn_prf(eik, counter), "big")
