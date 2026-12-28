@@ -72,7 +72,6 @@ class Simulator:
         send.update({kind: partial(self._send, handler) for kind, handler in send.items()})
         api.init_db()
         api.set_ctx(self.ctx)
-        self._told = 0  # how much of the history ``commands`` has returned
         self.web = _build_flask(self.ctx).test_client()
         self.probed: list[list[str]] = []  # who each probe asked for
         self.network_calls: list[str] = []  # device calls made while a report was being handled, which holds up the next one
@@ -191,18 +190,9 @@ class Simulator:
 
     def commands(self) -> list[tuple[str, Any]]:
         """Each command to a light or AC since the last call."""
-        commands = [each for each in self.history[self._told :] if not isinstance(each, m.Line)]
-        self._told = len(self.history)
+        commands = [each for each in self.history if not isinstance(each, m.Line)]
+        self.history.clear()
         return [(device.name, each.value) for each in commands if (device := each.subject.one()).kind in ("Light", "AC")]
-
-    def print_history(self) -> None:
-        """Everything orc did, in order. pytest shows it when a test fails."""
-        for each in self.history:
-            if isinstance(each, m.Line):
-                print("log", each.text.plain())
-            else:
-                device = each.subject.one()
-                print(f"set {device.kind}.{device.name} {each.value}")
 
     def present(self) -> set[str]:
         return api.present_names()
@@ -291,10 +281,7 @@ def scenario_simulator(config_dir: Path) -> Iterator[Simulator]:
             for tag in config.tags:
                 key = m.BleKey(eik=hashlib.sha256(tag.person.encode()).digest()[:16], anchor=1_700_000_000)  # any fixed second works
                 net.presence.set_key(tag.person, key)
-            try:
-                yield house
-            finally:
-                house.print_history()
+            yield house
             assert not house.network_calls, f"device calls made while handling a report: {house.network_calls}"
         finally:
             vars(config).clear()
