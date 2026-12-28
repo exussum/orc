@@ -18,6 +18,10 @@ def set_weather(condition: m.WeatherCondition, temperature: float) -> None:
     _condition, _temperature = condition, temperature
 
 
+def reset() -> None:
+    set_weather(m.WeatherCondition.SUNNY, 70.0)
+
+
 def fetch_weather(now: datetime, lat: float, lon: float) -> frozenset[m.WeatherCondition]:
     return frozenset({_condition})
 

@@ -48,7 +48,7 @@ def _fail(payload):
     raise ValueError("broken")
 
 
-def test_history_has_log_lines_and_commands(house):
+def test_history_holds_lines_then_commands(house):
     house.do(config.ad_hoc_routines["AD_HOC_BEDROOM_ON"])
     house.run_ready_jobs()
     line, *commands = house.history

@@ -24,6 +24,10 @@ def report(status: m.Status) -> None:
         ActiveTrigger.set(trigger)
 
 
+def reset() -> None:
+    _sensors.clear()
+
+
 def authenticate(secrets: m.Secrets, timeout: int) -> tuple[str, int]:
     return "stub-token", 10**9
 
