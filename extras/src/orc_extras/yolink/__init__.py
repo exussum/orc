@@ -1,10 +1,3 @@
-"""YoLink leak-sensor integration.
-
-Registers the ``Leak`` device type, a status capture, and a boot-time MQTT client.
-Runtime state (api, config, device enums) comes only through the AppContext captured
-at setup(); module tops import orc leaf modules for types and helpers.
-"""
-
 from functools import partial
 from typing import Any, NamedTuple
 
@@ -52,11 +45,6 @@ def test_sensor(ctx: AppContext, device: str) -> None:
 
 
 def leak_state(ctx: AppContext) -> list[m.DeviceStatus]:
-    """Per-sensor state rows for core's generic state renderer.
-
-    Each row carries ``action`` so core renders the name as a clickable runner that
-    hits ``/api/run/Test Leak Sensor?device=<name>`` — the config-declared plugin.
-    """
     return [
         m.DeviceStatus(
             name=s.name,

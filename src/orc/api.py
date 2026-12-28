@@ -64,7 +64,6 @@ def context() -> m.AppContext:
 
 
 def duration_stats() -> dict[str, tuple[int, float]]:
-    """name -> (samples, average seconds); job names and command topics alike."""
     return _durations()
 
 
@@ -197,7 +196,7 @@ def sound_states() -> tuple[m.SoundState, ...]:
     def read(w: m.DeviceEnum) -> m.SoundState | None:
         try:
             return _fetch_sound(w)
-        except Exception:  # one unreadable device must not hide the others
+        except Exception:
             _log.warning("could not read the state of %s", w.name, exc_info=True)
             return None
 
@@ -212,7 +211,6 @@ def capture_sounds() -> m.Commands:
     def restore(sound: m.SoundState) -> tuple[Any, ...]:
         return (sound.volume, m.RESUME) if sound.playback == m.Playback.PLAYING else (sound.volume,)
 
-    # a cast that cannot be reached reads as volume 0 with no content; restoring it would mute something we never read
     casts = [s for s in sound_states() if s.what.kind == "Chromecast" and (s.volume or s.content)]
     return tuple(em.Command(m.Devices(s.what), value) for s in casts for value in restore(s))
 
@@ -230,7 +228,6 @@ def capture_acs() -> tuple[m.AcStatus, ...]:
     return tuple(m.AcStatus(w, ac_state(w)) for w in config.devices.AC)
 
 
-# default to cool since you can't turn on an ac w/o a mode
 def ac_command(device: m.DeviceEnum, asked: m.AcState) -> m.AcState:
     whole = replace(ac_state(device) or m.AcState(), **{name: v for name, v in vars(asked).items() if v is not None})
     return replace(whole, mode="cool") if whole.power == m.ON and whole.mode is None else whole
@@ -311,7 +308,7 @@ def run_action(
         if action.delay and not skip_delay:
             when = local_now() + action.delay
 
-            def run() -> None:
+            def run(payload: None, *, ctx: m.AppContext) -> None:
                 line = ctx.log.write(display)
                 if id != ORC_SYSTEM_SNAPSHOT:
                     ctx.log.last_action = line.text
@@ -349,7 +346,6 @@ def run_room(id: str, state: str | None) -> None:
 
 
 def _pause_not_stop(commands: m.Commands) -> m.Commands:
-    # A stop quits the cast app, which a snapshot restore cannot bring back; a pause can be resumed.
     return tuple(
         replace(c, value=m.PAUSE) if c.value == m.STOP and all(w.kind == "Chromecast" for w in c.subject.all()) else c for c in commands
     )
@@ -525,7 +521,7 @@ def apply_theme_change(name: str, start: date | None, end: date | None) -> None:
         context().log.write(m.Text(Message.THEME_OVERRIDE_CLEARED))
         clear_theme_override()
     else:
-        assert start is not None and end is not None  # a named theme override always carries a start/end window
+        assert start is not None and end is not None
         set_theme_override(name, start, end)
         context().log.write(m.Text(Message.THEME_OVERRIDE_SET, name=name, start=start, end=end))
     rebuild_iot_schedule()
@@ -703,7 +699,6 @@ def _op_cmp(k: m.DeviceCommand) -> tuple[float, int]:
 
 
 def _squish(items: list[m.DeviceCommand]) -> tuple[m.DeviceCommand, ...]:
-    # either return the last item, or stop first then adjust the volume
     last = items[-1]
     preceding = (lambda c: c.value == m.STOP) if isinstance(last.value, int) else (lambda c: isinstance(c.value, int))
     match = next((item for item in reversed(items[:-1]) if preceding(item)), None)
@@ -715,7 +710,7 @@ def _base_theme(today: date) -> str:
         return m.THEME_DAY_OFF
     try:
         holiday = config.providers.holiday.market_holiday(today)
-    except (OSError, RuntimeError, ValueError, KeyError) as exc:  # request failures, the feed's error payload, malformed json or entries
+    except (OSError, RuntimeError, ValueError, KeyError) as exc:
         with ActiveTrigger.scoped(log_source=m.LogSource.SYSTEM):
             context().log.write(m.Text(Message.HOLIDAY_CHECK_FAILED, day=today, exc=exc))
         return m.THEME_WORK_DAY

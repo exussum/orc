@@ -90,7 +90,7 @@ def test_fires_per_attr_incl_unchanged(mqtt_events):
     assert mqtt_events == []
     _receive([_doc(id=56, name="balcony door", attributes={"contact": "open", "battery": "100"})])
     assert ("56", "contact", "closed", "open") in mqtt_events
-    assert ("56", "battery", "100", "100") in mqtt_events  # republished unchanged, still delivered
+    assert ("56", "battery", "100", "100") in mqtt_events
 
 
 def test_status_clears_stale_thread(mqtt_events):
@@ -113,7 +113,7 @@ def test_failing_listener_spares_cache_and_others(mqtt_events):
 def test_replayed_doc_updates_cache_silently(mqtt_events):
     broker.add_status_listener(lambda s: mqtt_events.append(s.attribute))
     doc = _doc(id=56, name="balcony door", attributes={"contact": "open"})
-    _receive([doc, doc])  # first sighting, then a replay (reconnect flood, hub republish)
+    _receive([doc, doc])
     assert mqtt_events == []
     assert broker.snapshot()[0].attributes == {"contact": "open"}
 
@@ -484,7 +484,6 @@ def _doc(id=17, name="entrance bulb 1", attributes=None, last_activity=None):
 
 
 def _receive(docs):
-    """Deliver device documents through _on_message as if the broker pushed them."""
     for doc in docs:
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/{doc['id']}", doc))
 

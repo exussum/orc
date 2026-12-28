@@ -141,7 +141,6 @@ def setup_scheduler(ctx: m.AppContext) -> None:
 
 
 def start_devices(ctx: m.AppContext, step: Callable[[str], AbstractContextManager[Any]] = nullcontext) -> None:
-    """Connects orc to the house: plugins, the broker, presence. ``step`` wraps each part, to time and log it."""
     for hook in config.registry.setup_hooks:
         with step(f"{hook.__module__} setup"):
             hook(ctx)
@@ -201,7 +200,7 @@ def _build_flask(ctx: m.AppContext) -> OrcFlask:
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
     app.orc = ctx
     app.jinja_env.globals.update(build_sha=_build.SHA, build_time=_build.BUILD_TIME)
-    app.before_request(start_request)  # each request starts as Manual with no log thread, plugin blueprints included
+    app.before_request(start_request)
     app.register_blueprint(bp)
     for plugin, namespace, plugin_bp in config.registry.blueprints:
         app.register_blueprint(plugin_bp, url_prefix=f"/api/{plugin}/{namespace}")

@@ -8,8 +8,8 @@ from orc import api, config
 from orc import model as m
 from orc.interfaces import runner
 from orc.log import ActiveThread, ActiveTrigger, LogContext
-from tests.harness import SCENARIOS
-from tests.harness.simulator import ACTIVE, CLOSED, INACTIVE, OPEN, Attribute, scenario_simulator, status
+from tests.harness import SCENARIOS, texts
+from tests.harness.simulator import ACTIVE, CLOSED, INACTIVE, OPEN, Attribute, Log, Set, scenario_simulator, status
 
 
 @pytest.fixture
@@ -25,8 +25,6 @@ def noted():
 
 @pytest.fixture
 def at_start(monkeypatch):
-    """Has a plugin do this while orc starts."""
-
     def add(fn):
         start_devices = runner.start_devices
 
@@ -51,9 +49,8 @@ def _fail(payload):
 def test_history_holds_lines_then_commands(house):
     house.do(config.ad_hoc_routines["AD_HOC_BEDROOM_ON"])
     house.run_ready_jobs()
-    line, *commands = house.history
-    assert isinstance(line, m.Line)
-    assert sorted((command.subject.one().name, command.value) for command in commands) == [("DEN", m.OFF), ("LAMP", m.ON)]
+    assert isinstance(house.history[0], Log)
+    assert sorted((each.device, each.value) for each in house.did(Set)) == [("DEN", m.OFF), ("LAMP", m.ON)]
 
 
 @pytest.mark.parametrize(
@@ -69,7 +66,7 @@ def test_speaker_is_changed_by_hand(house, value, volume, playback):
 
 def test_ac_is_changed_by_hand(house):
     house.do(em.Command(m.Devices(config.devices.AC.BEDROOM), m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75)))
-    assert house.activity() == ["`BEDROOM` state: off → cool:low:75"]
+    assert texts(house.ctx) == ["`BEDROOM` state: off → cool:low:75"]
 
 
 def test_jobs_due_together_run_in_order(house, noted):
@@ -141,17 +138,17 @@ def test_rule_within_its_cooldown_raises(house):
 
 def test_rule_runs_again_after_its_cooldown(house):
     _arrive(house)
-    house.commands()
-    house.advance(timedelta(seconds=10))
+    house.history.clear()
+    house.wait(seconds=10)
     _arrive(house)
-    assert ("LAMP", m.ON) in house.commands()
+    assert Set("12:00", "LAMP", m.ON) in house.did(Set)
 
 
 def test_rule_on_every_report_may_be_held_back(house):
     for temperature in (85, 86):
         house.do(status(config.devices.Sensor.FRONT, Attribute.TEMPERATURE, temperature))
         house.run_ready_jobs()
-    assert [name for name, _ in house.commands()] == ["BEDROOM"]
+    assert [each.device for each in house.did(Set)] == ["BEDROOM"]
 
 
 def test_checking_a_held_rule_changes_nothing(house):
@@ -160,7 +157,7 @@ def test_checking_a_held_rule_changes_nothing(house):
         for state in (CLOSED, OPEN):
             house.do(status(config.devices.Sensor.PATIO, Attribute.CONTACT, state))
             house.run_ready_jobs()
-    assert house.commands() == [("LAMP", m.ON)]
+    assert house.did(Set) == [Set("12:00", "LAMP", m.ON)]
 
 
 def test_paused_job_waits_until_released(house, noted):
@@ -185,7 +182,6 @@ def test_repeating_job_waits_for_its_next_time(at_start):
     at_start(lambda ctx: ctx.scheduler.cron(_fail, "* * * * *", id="often", name="Often"))
     with scenario_simulator(SCENARIOS) as house:
         house.run_ready_jobs()
-        house.run_all_jobs()
         assert [job.name for job in house.waiting()] == ["Often"]
 
 

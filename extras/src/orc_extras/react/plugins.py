@@ -114,7 +114,7 @@ def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status
 
     for watch in paused:
         name = state.name_of[watch]
-        ctx.scheduler.once(_recheck, state.disabled[name], (ctx, sources, status, watch), id=f"{JOB_ID}-recheck-{name}", name=name)
+        ctx.scheduler.once(_recheck, state.disabled[name], (sources, status, watch), id=f"{JOB_ID}-recheck-{name}", name=name)
 
     if fired:
         _log(ctx, fired[0])
@@ -123,8 +123,8 @@ def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status
         ctx.api.dispatch(ctx.api.squish(map(_command, fired), log_conflicts=True))
 
 
-def _recheck(payload: tuple[m.AppContext, dict[str, m.DeviceEnum], m.Status, em.Watch[m.Devices]]) -> None:
-    ctx, sources, status, watch = payload
+def _recheck(payload: tuple[dict[str, m.DeviceEnum], m.Status, em.Watch[m.Devices]], *, ctx: m.AppContext) -> None:
+    sources, status, watch = payload
     current = _reader(ctx)(MqttDeviceSubject(sources[status.device.id], status.attribute))
     _react(ctx, sources, replace(status, new=current), [watch])
 

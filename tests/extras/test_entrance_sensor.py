@@ -84,7 +84,7 @@ def test_walk_in_outside_windows_does_nothing(ctx, sensor):
 
 def test_walk_in_after_shutdown_restores_lights(ctx, sensor):
     snap = _snapshot(
-        em.Command(m.Devices(Light.LAMP), m.ON),  # how the house looked before shutdown
+        em.Command(m.Devices(Light.LAMP), m.ON),
         em.Command(m.Devices(Light.KITCHEN), m.OFF),  # entrance lights: off because the plugin turned them off
         em.Command(m.Devices(Light.STUDY), m.OFF),
     )
@@ -92,7 +92,7 @@ def test_walk_in_after_shutdown_restores_lights(ctx, sensor):
     _trigger_sensor(ctx, sensor, "5", "active")
     executed = ctx.api.dispatch.call_args[0][0]
     assert {c.subject.one(): c.value for c in executed} == {
-        Light.LAMP: m.ON,  # restored
+        Light.LAMP: m.ON,
         Light.KITCHEN: 20,  # follows the current window, never the snapshot
     }
 
@@ -134,7 +134,7 @@ def test_arrival_react_line_joins_visit(ctx):
     for listener in listeners:
         listener(status)
     for job in queued(ctx):
-        run_job(job, ctx)  # the job carries its trigger and thread
+        run_job(job, ctx)
 
     lines = ctx.log.lines()
     assert lines[0].thread is not None
@@ -158,7 +158,6 @@ def test_people_home_stop_media(sensor, nobody_home_ctx, present):
 
 
 def test_listener_alone_restores_and_resumes(sensor, nobody_home_ctx):
-    # An undetected visitor left: put the lights back how the dog had them
     nobody_home_ctx.api.check_presence.return_value = {"Rex"}
     _cleanup(sensor, nobody_home_ctx)
     nobody_home_ctx.api.restore_scene.assert_called_once_with(plugins.SNAPSHOT_NAME, ())

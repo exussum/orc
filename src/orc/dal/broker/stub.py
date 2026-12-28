@@ -1,8 +1,4 @@
-"""A broker with a hub on it, both in memory. The hub has every light, sensor and button the config names, and every
-command works: the device changes, and the hub publishes its new document, as Hubitat does. An adapter gets back what it
-publishes, as it would from a real broker. ``set_state`` (a light) and ``report`` (a sensor or button) are what happens outside orc;
-``put``, before ``start``, is what orc finds when it connects.
-"""
+"""An in-memory broker with a Hubitat hub on it that has every device the config names."""
 
 import json
 import threading
@@ -25,7 +21,7 @@ warn_stub("broker")
 _ROOT = "hubitat/stub/devices/"
 _LIGHT: dict[str, Any] = {"switch": m.OFF, "level": 100, "hue": 0, "saturation": 0, "colorTemperature": 2700, "colorMode": m.ColorMode.CT}
 
-_devices: dict[str, dict[str, Any]] = {}  # device id -> its attributes
+_devices: dict[str, dict[str, Any]] = {}
 _lock = threading.RLock()
 _on_message: OnMessage | None = None
 
@@ -37,7 +33,7 @@ def register(adapter: Adapter) -> None:
 def start(on_message: OnMessage) -> None:
     global _on_message
     _on_message = on_message
-    for id in list(_devices):  # a hub's documents are retained, so a new subscriber gets them all
+    for id in list(_devices):
         _deliver(m.Message(_ROOT + id, _document(id)))
     for adapter in broker.adapters:
         adapter.start()
@@ -56,7 +52,6 @@ def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict
 
 
 def publish(message: m.Message) -> None:
-    """Delivers a message to orc, after the hub acts on it if it is a command."""
     _deliver(message)
     if message.topic.startswith(_ROOT) and "/commands/" in message.topic:
         id, _, name = message.topic.removeprefix(_ROOT).partition("/commands/")
@@ -64,19 +59,16 @@ def publish(message: m.Message) -> None:
 
 
 def put(id: str, attributes: dict[str, Any]) -> None:
-    """The device has exactly these attributes when orc connects."""
     _devices[id] = attributes
 
 
 def set_state(device: m.DeviceEnum, value: str | int | m.LightState) -> None:
-    """Someone sets the light by hand. The value is one orc could command."""
     light = hubitat.light_state(device, value)
     attributes = {**hubitat.hub_attributes(light), "colorMode": light.color_mode}
     _change(device.value, {name: new for name, new in attributes.items() if new is not None})
 
 
 def report(status: m.Status) -> None:
-    """The sensor or button now says this: a reading, or the number of the button that was pressed."""
     if status.attribute in m.ButtonEvent:
         _deliver(m.Message(f"{_ROOT}{status.device.id}/button", {"button": status.new, "event_type": status.attribute}))
     else:
@@ -90,7 +82,6 @@ def reset() -> None:
 
 
 def _change(id: str, attributes: dict[str, Any]) -> None:
-    """The device now has these attributes too. The hub says so only if something changed."""
     with _lock:
         before = _devices[id]
         _devices[id] = {**before, **attributes}
@@ -102,7 +93,7 @@ def _deliver(message: m.Message) -> None:
     if _on_message is None:
         return
     payload = json.dumps(message.payload) if isinstance(message.payload, dict) else message.payload or ""
-    trigger = ActiveTrigger.get()  # a real broker delivers on its own thread, so the sender's trigger is not touched
+    trigger = ActiveTrigger.get()
     try:
         _on_message(message.topic, payload.encode())
     finally:
@@ -110,7 +101,7 @@ def _deliver(message: m.Message) -> None:
 
 
 def _document(id: str) -> dict[str, Any]:
-    attributes = [{"name": name, "value": str(value)} for name, value in _devices[id].items()]  # Hubitat sends numbers as text too
+    attributes = [{"name": name, "value": str(value)} for name, value in _devices[id].items()]
     return {"id": id, "name": id, "attributes": attributes, "lastActivity": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%S%z}"}
 
 

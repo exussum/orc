@@ -1,17 +1,14 @@
-"""ACs that do as they are told: a command works at once, and the AC reports the change through the broker, as a real one does."""
-
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, replace
 from typing import Any
 
 from orc import model as m
 
-_states: dict[str, m.AcState] = {}  # device id -> its state; one not here is off
+_states: dict[str, m.AcState] = {}
 _publish: Callable[[m.Message], None] = lambda message: None  # noqa: E731
 
 
 def set_state(device: m.DeviceEnum, value: m.AcState, source: m.Source = m.Source.EXTERNAL) -> None:
-    """Someone sets the AC by hand. It keeps what the value leaves unsaid."""
     old = _states.get(device.value, m.AcState(power=m.OFF))
     new = _states[device.value] = replace(old, **{name: given for name, given in asdict(value).items() if given is not None})
     if asdict(old) != asdict(new):
@@ -27,7 +24,7 @@ class Thinq:
     device_types: tuple[str, ...] = ("AC",)
 
     def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:
-        self._names = names  # device id -> display name
+        self._names = names
 
     def attach(self, publish: Callable[[m.Message], None]) -> None:
         global _publish

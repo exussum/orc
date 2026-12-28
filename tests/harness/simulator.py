@@ -1,23 +1,23 @@
-"""The scenario tests' house: orc's real rules, plugins and scheduler on stub devices, with the people in it and orc's web page."""
-
 import copy
 import hashlib
 import itertools
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import partial, wraps
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, override
+from uuid import UUID
 
 import pytest
 import time_machine
 from orc_engine import model as em
 from orc_extras.lg_ac.dal.mqtt import stub as lg_ac
-from orc_queue import AnyJob, CronJob, Event, ManualCoordinator, aware
+from orc_queue import AnyJob, Event, ManualCoordinator, aware
 from orc_queue import api as oq
 
 from orc import api, config
@@ -26,24 +26,20 @@ from orc.dal import net
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound, runner
 from orc.interfaces.runner import _build_flask
-from orc.interfaces.web import group_log
-from orc.log import ActiveThread, ActiveTrigger, Log
+from orc.log import ActiveThread, ActiveTrigger
+from orc.log import Log as ActivityLog
 from orc.security import FMDN_SERVICE_UUID
 from tests.harness import NOON, render
-
-type SetState = Callable[[m.DeviceEnum, Any], None]  # someone changes a device by hand, to a value orc could command
 
 OPEN = "open"
 CLOSED = "closed"
 ACTIVE = "active"
 INACTIVE = "inactive"
 
-MAX_JOBS = 50  # in one run; only jobs that keep setting each other off get this far
+MAX_JOBS = 50
 
 
 class Attribute(StrEnum):
-    """What a sensor says."""
-
     CONTACT = "contact"
     MOTION = "motion"
     TEMPERATURE = "temperature"
@@ -51,35 +47,62 @@ class Attribute(StrEnum):
     BATTERY = "battery"
 
 
+@dataclass(frozen=True)
+class Act:
+    # not a NamedTuple: those of different types can compare equal
+
+    at: str
+    thread: UUID | None = field(default=None, kw_only=True, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class Log(Act):
+    source: str
+    text: str
+
+
+@dataclass(frozen=True)
+class Set(Act):
+    device: str
+    value: Any
+
+
+@dataclass(frozen=True)
+class Push(Act):
+    title: str
+    body: str
+
+
+@dataclass(frozen=True)
+class Probe(Act):
+    people: str
+
+
 class Simulator:
-    """orc on the config already loaded, whose services must be stubs. ``do`` says what happens in the house, and ``history``
-    is what orc did about it, in order: each command it sent and each line it logged. A command to a light or AC is noted, but
-    not carried out, so each scenario's commands are its own doing. Jobs run only when told to, and move ``clock`` to their
-    time."""
+    """Commands to lights and ACs are recorded, not carried out."""
 
     def __init__(self, clock: Any) -> None:
         self.clock = clock
-        self.history: list[m.DeviceCommand | m.Line] = []
+        self.history: list[Act] = []
         self._errors: list[Exception] = []
         self.scheduler = _ManualScheduler(config.settings.jobs_db, config.settings.tz)
         oq.on(self.scheduler.events, Event.FAILED, lambda *, error, **_: self._errors.append(error))
-        self.ctx = m.AppContext(self.scheduler, api.runtime(), log=_RecordingLog(self.history))
+        self.ctx = m.AppContext(self.scheduler, api.runtime(), log=_RecordingLog(self._note))
         self.ctx.engine.evaluate = partial(self._evaluate, self.ctx.engine.evaluate)
         hub, speakers, usb = config.providers.broker, config.providers.chromecast, config.providers.audio
-        self._set_state: dict[str, SetState] = {
+        self._set_state: dict[str, Callable[[m.DeviceEnum, Any], None]] = {
             "Light": hub.set_state,
             "AC": lg_ac.set_state,
             "Chromecast": speakers.set_state,
             "USB": usb.set_volume,
         }
         for sensor in config.devices.Sensor:
-            hub.put(sensor.value, {})  # it says only what it is told to
+            hub.put(sensor.value, {})  # drops the stub's made-up readings
         send = config.registry.dispatch_handlers
         send.update({kind: partial(self._send, handler) for kind, handler in send.items()})
         api.init_db()
         api.set_ctx(self.ctx)
         self.web = _build_flask(self.ctx).test_client()
-        self.probed: list[list[str]] = []  # who each probe asked for
         self.network_calls: list[str] = []  # device calls made while a report was being handled, which holds up the next one
         self._handling_report = False
         self._on_network: set[str] = set()
@@ -91,8 +114,6 @@ class Simulator:
         self.scheduler.start(self.ctx)
 
     def do(self, what: m.DeviceCommand | m.Status | m.AdhocAction | m.Routine) -> None:
-        """A command is someone changing a light, AC or speaker by hand; a speaker takes a volume or a ``Playback``. A status
-        is a sensor or button saying something: see ``status``. A routine is run as its button would."""
         match what:
             case em.Command(subject=devices, value=value):
                 for device in devices.all():
@@ -108,27 +129,23 @@ class Simulator:
                 routines = config.ad_hoc_routines | config.schedule_routines
                 api.run_action(next(id for id, each in routines.items() if each is routine))
 
-    # Time
-
     def at(self, when: datetime) -> None:
         self.clock.move_to(when)
 
-    def advance(self, delta: timedelta) -> None:
-        self.at(api.local_now() + delta)
+    def wait(self, **delta: int) -> None:
+        self.run_until(api.local_now() + timedelta(**delta))
 
     def waiting(self) -> list[AnyJob[Any]]:
-        """The queued jobs that are not paused, soonest first."""
         jobs = [job for name in self.scheduler.queues() for job in self.scheduler.jobs(name) if not job.disable]
         return sorted(jobs, key=lambda job: job.run_at)
 
     def run_until(self, when: datetime) -> None:
-        """Runs the jobs due by then, and any they queue. A job's error is raised, where the scheduler would only log it."""
         count = itertools.count(1)
 
         def tick(at: datetime) -> None:
             if next(count) > MAX_JOBS:
                 raise RuntimeError(f"still going after {MAX_JOBS} jobs: something keeps setting itself off")
-            self.clock.move_to(max(at, api.local_now()))  # never back, if a job was overdue
+            self.clock.move_to(max(at, api.local_now()))
 
         try:
             self.scheduler.run_until(when, tick)
@@ -141,25 +158,7 @@ class Simulator:
     def run_ready_jobs(self) -> None:
         self.run_until(api.local_now())
 
-    def run_all_jobs(self) -> None:
-        """Runs jobs, and any they queue, until only repeating ones are left."""
-        while jobs := [job for job in self.waiting() if not isinstance(job, CronJob)]:
-            self.run_until(jobs[0].run_at)
-
-    def run_scheduled(self, routine_id: str) -> None:
-        """Runs the routine at its next time in the day's schedule, and none of the others."""
-        api.rebuild_iot_schedule()
-        jobs = sorted(self.scheduler.jobs(m.Queue.IOT), key=lambda job: job.run_at)
-        chosen = next(job for job in jobs if job.payload.routine_id == routine_id)
-        for job in jobs:
-            if job is not chosen:
-                self.scheduler.cancel(job.id, m.Queue.IOT)
-        self.run_until(chosen.run_at)
-
-    # People
-
     def hear_tags(self, *people: str) -> None:
-        """These people's tags broadcast, and orc's Bluetooth listener hears them."""
         presence = net.presence
         for person in people:
             presence._index = net._eid_index(presence._tags, presence._clocks.copy(), presence._now())
@@ -167,56 +166,43 @@ class Simulator:
             presence._seen(None, SimpleNamespace(service_data={FMDN_SERVICE_UUID: bytes([0x40]) + eid}))
 
     def tags_answer(self, *people: str) -> None:
-        """These people's tags are heard when orc next probes for them."""
         self._tags_answering = set(people)
 
     def on_network(self, *people: str) -> None:
-        """These people, and nobody else, are on the network from now on."""
         self._on_network = set(people)
 
-    def check_presence(self, *, network: tuple[str, ...] = (), tags: tuple[str, ...] = ()) -> None:
-        """orc's hourly check, with these people on the network and these tags answering."""
-        self.on_network(*network)
-        self.tags_answer(*tags)
-        inbound.check_presence_cron()
+    def check_presence(self) -> None:
+        inbound.check_presence_cron(None, ctx=self.ctx)
 
-    def press_rescan(self, *, network: tuple[str, ...] = (), tags: tuple[str, ...] = ()) -> None:
-        """The page's rescan button, with these people on the network and these tags heard while it scans."""
-        self.on_network(*network)
-        self._tags_heard_in_scan = tags
-        self._press("run")
+    def press_rescan(self, *heard: str) -> None:
+        self._tags_heard_in_scan = heard
+        self._press("presence/run")
 
     def press_checkin(self, person: str) -> None:
-        self._press(f"{person}/checkin")
+        self._press(f"presence/{person}/checkin")
 
     def press_expire(self, person: str) -> None:
-        self._press(f"{person}/expire")
+        self._press(f"presence/{person}/expire")
 
-    # What the tests look at
+    def press_routine(self, routine_id: str) -> None:
+        self._press(f"run/{routine_id}")
 
-    def commands(self) -> list[tuple[str, Any]]:
-        """Each command to a light or AC since the last call."""
-        commands = [each for each in self.history if not isinstance(each, m.Line)]
-        self.history.clear()
-        return [(device.name, each.value) for each in commands if (device := each.subject.one()).kind in ("Light", "AC")]
+    def did(self, *kinds: type[Act]) -> list[Act]:
+        return [each for each in self.history if isinstance(each, kinds or Act)]
 
-    def present(self) -> set[str]:
-        return api.present_names()
-
-    def log_rows(self) -> list[tuple[str, str, list[str]]]:
-        """Each row of the activity log as (source, head line, child lines), newest row first."""
-        rows = group_log(self.ctx.log.lines())
-        return [(row.head.source.value, render(row.head.text), [render(line.text) for line in row.children]) for row in rows]
-
-    def activity(self) -> list[str]:
-        """Every line of the activity log, newest row first."""
-        return [line for _, head, children in self.log_rows() for line in (head, *children)]
+    def rows(self, *kinds: type[Act]) -> list[list[Act]]:
+        rows: dict[Any, list[Act]] = {}
+        for number, each in enumerate(self.did(*kinds)):
+            rows.setdefault(each.thread or number, []).append(each)
+        return list(rows.values())
 
     def _press(self, path: str) -> None:
-        assert self.web.get(f"/api/presence/{path}").status_code == 200
+        assert self.web.get(f"/api/{path}").status_code == 200
+
+    def _note(self, kind: type[Act], *what: Any) -> None:
+        self.history.append(kind(f"{api.local_now():%H:%M}", *what, thread=ActiveThread.get()))
 
     def _evaluate(self, evaluate: Callable[..., tuple[Any, ...]], items: Any, *, read: Any, changes: Any = ()) -> tuple[Any, ...]:
-        """The engine's own, but a rule its cooldown holds back is an error, where orc would skip it and say nothing."""
         changes = tuple(changes)
         outcomes = evaluate(items, read=read, changes=changes)
         for watch in [outcome.watch for outcome in outcomes if isinstance(outcome, em.Cooldown) and outcome.count > 1]:
@@ -224,7 +210,7 @@ class Simulator:
                 continue  # a rule without "turns" looks at every report, and its cooldown is there to hold it back
             [step] = copy.deepcopy(watch.rule.steps)  # its "if" may remember what it is asked, so ask a copy
             if not step.holds(self.ctx.engine.world(read, changes)):
-                continue  # its "if" is not met, so orc would have done nothing anyway
+                continue
             device = step.command.subject.all()[0]
             what = f"a rule tried to set {device.kind}.{device.name} to {step.command.value}"
             again = f"again within its {watch.cooldown.total_seconds():.0f} second cooldown; orc would skip it"
@@ -232,7 +218,7 @@ class Simulator:
         return outcomes
 
     def _send(self, handler: Callable[..., None], ctx: m.AppContext, device: m.DeviceEnum, command: m.DeviceCommand) -> None:
-        self.history.append(command)
+        self._note(Set, device.name, command.value)
         if device.kind in ("Light", "AC"):
             self._device_call(device.name)
         else:
@@ -251,8 +237,8 @@ class Simulator:
         return guarded
 
     def _probe(self, probe: Any, names: Any) -> None:
-        if names:  # orc's probe returns at once for nobody
-            self.probed.append(sorted(names))
+        if names:
+            self._note(Probe, ", ".join(sorted(names)))
         self.hear_tags(*sorted(set(names) & self._tags_answering))
         probe(names)
 
@@ -260,15 +246,16 @@ class Simulator:
         self.hear_tags(*self._tags_heard_in_scan)
         return set(self._on_network), []
 
+    def _push(self, subscription: m.PushSubscription, title: str, body: str, notification: m.Notification) -> None:
+        self._note(Push, title, body)
+
 
 def status(device: m.DeviceEnum, attribute: str, new: Any) -> m.Status:
-    """The sensor or button says this. Its stub knows what it said before."""
     return m.Status(m.Device(str(device.value), device.name, device.kind), attribute, None, new, m.Source.EXTERNAL)
 
 
 @contextmanager
 def scenario_simulator(config_dir: Path) -> Iterator[Simulator]:
-    """The house at noon, on this config. The config that was loaded is put back afterwards."""
     saved = dict(vars(config))
     with pytest.MonkeyPatch.context() as patch, time_machine.travel(NOON, tick=False) as clock:
         patch.setenv("ORC_CONFIG_DIR", str(config_dir))
@@ -280,13 +267,15 @@ def scenario_simulator(config_dir: Path) -> Iterator[Simulator]:
             for name in ("fetch_state", "speak", "pause", "play", "resume", "stop", "set_volume"):
                 chromecast = config.providers.chromecast
                 patch.setattr(chromecast, name, house._guard(f"chromecast.{name}", vars(chromecast)[name]))
+            patch.setattr(config.providers.push, "send", house._push)
+            api.subscribe_push(m.PushSubscription("phone", "", ""))
             patch.setattr(net, "scan_presence", house._scan)
             patch.setattr(net, "_PROBE_SECONDS", 0)  # a tag that answers has already been heard
             patch.setattr(net.presence, "probe", partial(house._probe, net.presence.probe))
             patch.setattr(ThreadPoolExecutor, "map", _map_in_order)
             house.start()
             for tag in config.tags:
-                key = m.BleKey(eik=hashlib.sha256(tag.person.encode()).digest()[:16], anchor=1_700_000_000)  # any fixed second works
+                key = m.BleKey(eik=hashlib.sha256(tag.person.encode()).digest()[:16], anchor=1_700_000_000)
                 net.presence.set_key(tag.person, key)
             yield house
             assert not house.network_calls, f"device calls made while handling a report: {house.network_calls}"
@@ -307,21 +296,19 @@ def _map_in_order(pool: Any, fn: Any, items: Any, **_: Any) -> Iterator[Any]:
             ActiveThread.set(thread)
 
 
-class _RecordingLog(Log):
-    def __init__(self, history: list[Any]) -> None:
+class _RecordingLog(ActivityLog):
+    def __init__(self, note: Callable[..., None]) -> None:
         super().__init__(api.local_now, api.notify)
-        self._history = history
+        self._note = note
 
     @override
     def write(self, *args: Any, **kwargs: Any) -> m.Line:
         line = super().write(*args, **kwargs)
-        self._history.append(line)
+        self._note(Log, line.source.value, render(line.text))
         return line
 
 
 class _ManualScheduler(Scheduler):
-    """Has no threads: jobs wait for ``run_until``."""
-
     _coordinator: ManualCoordinator[Any]
 
     @override

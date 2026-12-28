@@ -6,7 +6,6 @@ model: haiku
 effort: low
 ---
 
-
 # Manage the orc dev server
 
 Do the action in the request, then report. The request says `start` or `stop`; `start` may add `seed-snapshot`. No action given: stop and report. Never edit repo files, and never judge whether a page looks right: the caller does that.

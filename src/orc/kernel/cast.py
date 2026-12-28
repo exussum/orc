@@ -2,17 +2,13 @@ import builtins
 import re
 from collections.abc import Mapping
 from datetime import time
-from types import MappingProxyType
 from typing import Any
 
 from orc_engine import cast as engine_cast
 
 from orc import model as m
 
-_NO_OBJECTS: Mapping[str, Any] = MappingProxyType({})
 _ERR_TIME = "Invalid time {!r}: expected HH:MM, 'sunrise', or 'sunset'"
-# "device" plugins are invoked per-device from the /device grid (via /api/run?device=…);
-# they render no button and are not auto-invoked, unlike the other sections.
 _VALID_SECTIONS = frozenset({"scene", "system", "device"})
 _YOUTUBE_ID = re.compile(r"[0-9A-Za-z_-]{11}")
 _ERR_PARAMS = "Invalid parameter {}={!r}"
@@ -26,16 +22,6 @@ _ERR_AC_COMMAND = (
     "Invalid AC command {!r}: expected ac:mode[:fan[:temp]] with mode one of 'cool', 'fan_only', 'econ', 'dry', e.g. ac:cool:low:75"
 )
 _ERR_YOUTUBE_ID = "Invalid YouTube ID {!r}: expected 11 characters of letters, digits, '_' or '-'"
-
-
-# scalar() calls a caster as (value, objects) and each() as (value,), so casters
-# used by both take a trailing `objects` with a default.
-def devices(value: str, objects: Mapping[str, Any] = _NO_OBJECTS) -> m.Devices:
-    return resolve_device(value, objects["device"].enums)
-
-
-def device(value: str, objects: Mapping[str, Any] = _NO_OBJECTS) -> m.DeviceEnum:
-    return resolve_device(value, objects["device"].enums).one()
 
 
 def state(value: str) -> Any:

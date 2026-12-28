@@ -27,8 +27,6 @@ class ConfigNotLoadedError(AttributeError):
 
 class Config:
     def __init__(self) -> None:
-        # visible as orc.config before the parse in load(): modules imported by
-        # `plugin`/`provider` config lines read it at import time
         globals()["config"] = self
 
     def __getattr__(self, name: str) -> Any:

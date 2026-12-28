@@ -1,5 +1,3 @@
-"""The activity log: the newest lines, flat, each tagged with the thread it belongs to."""
-
 import contextlib
 import threading
 from collections import deque
@@ -22,8 +20,6 @@ class _ActiveState(threading.local):
 
 
 class ActiveTrigger:
-    """Per thread. Nothing clears it between jobs; a set trigger persists until clear()."""
-
     DEFAULT: m.Trigger = _ActiveState.trigger
     _state = _ActiveState()
 
@@ -59,8 +55,6 @@ class _ActiveThreadState(threading.local):
 
 
 class ActiveThread:
-    """The log thread lines join, per thread. Set by an edge or a run; nothing clears it between jobs."""
-
     _state = _ActiveThreadState()
 
     @classmethod
@@ -99,8 +93,6 @@ class ActiveThread:
 
 
 class LogContext(NamedTuple):
-    """The trigger and log thread a queued job runs under, stored as the job's meta."""
-
     trigger: m.Trigger
     thread: UUID | None
 
@@ -109,7 +101,7 @@ class LogContext(NamedTuple):
         return cls(ActiveTrigger.get(), ActiveThread.get())
 
     def activate(self) -> None:
-        if self.trigger == ActiveTrigger.DEFAULT:  # an unpickled DEFAULT is a copy; on_heard compares by identity
+        if self.trigger == ActiveTrigger.DEFAULT:
             ActiveTrigger.clear()
         else:
             ActiveTrigger.set(self.trigger)

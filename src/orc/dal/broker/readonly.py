@@ -1,5 +1,3 @@
-"""The real broker connection with publishing disabled: subscribe, receive and discover, drop every command."""
-
 import logging
 import sys
 from functools import partial

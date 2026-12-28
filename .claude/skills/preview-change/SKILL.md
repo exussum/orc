@@ -1,5 +1,5 @@
 ---
-name: run-local-server
+name: preview-change
 description: Shows orc changes working on the local dev server (localhost:8000, stub providers). Use whenever the user asks to spin up, run, start, restart, stop or check the local server, or wants to see a page or template change working in the app. Finishes every edit first, then starts the server once through dev-server, then checks the pages itself.
 ---
 

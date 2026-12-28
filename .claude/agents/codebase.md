@@ -13,7 +13,7 @@ The notes are in `.claude/skills/codebase/`; every path below is relative to it.
 **INCOMPLETE**: only what has been looked at. Don't edit unless the user asks; say in your reply if a note is missing or wrong. Names only, no line numbers: re-check the code before relying on a note.
 
 Read only the file the task needs (paths relative to this dir):
-- `map.md`: which file holds a feature; tracing a route, page, button, queue or job; sqlite tables; BLE presence; templates and JS. Refresh first if its Generated date is over 30 days old.
+- `map.md`: which file holds a feature; tracing a route, page, button, queue or job; sqlite tables; BLE presence; templates and JS. Over 30 days past its Generated date: say so, and check each entry you use.
 - `model/routine-adhoc-theme.md`: `Routine`, `AdhocAction`, `Theme`: config lines, trigger flags, ad hoc run path and reset prefix, daily schedule and replay.
 - `model/snapshots.md`: `override_scene`/`restore_scene`, capture vs raw state readers, snapshot keys and labels.
 - `model/dispatch.md`: how `api.dispatch` squishes per device and sends.

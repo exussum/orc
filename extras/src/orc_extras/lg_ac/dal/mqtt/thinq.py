@@ -56,15 +56,15 @@ class Thinq:
     device_types: tuple[str, ...] = ("AC",)
 
     def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:
-        self._names = names  # configured clip id -> display name
+        self._names = names
         self._tap = tap
         self._publish: Callable[[om.Message], None] | None = None
         # decode (paho's network thread) and Flask workers (fetch_state/default_device)
         # both touch these; LockedDict serializes them, and each update stores a fresh
         # dict so a reader iterating a returned snapshot never races an in-place
         # mutation. Keys are in first-seen order, so default_device() is the last key.
-        self._raw: LockedDict[str, dict[int, int]] = LockedDict()  # merged latest TLV values per device
-        self._models: LockedDict[str, str] = LockedDict()  # device id -> model kind from its preDeploy payload
+        self._raw: LockedDict[str, dict[int, int]] = LockedDict()
+        self._models: LockedDict[str, str] = LockedDict()
         self._asked: LockedDict[str, om.AcState] = LockedDict()  # the state the last command asked for, until a report shows it
 
     def attach(self, publish: Callable[[om.Message], None]) -> None:

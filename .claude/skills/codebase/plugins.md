@@ -1,6 +1,6 @@
 # Plugins (`extras/src/orc_extras/<plugin>/`)
 
-Re-check the source before relying on a note. Add a section when another plugin's behavior is worked out.
+Re-check the source before relying on a note.
 
 ## Layout
 - Files: `__init__.py` (config grammar, `setup`), usually `model.py`, `plugins.py` (event/job logic), `web.py` (Flask blueprint), `static/`, `README.md`.
@@ -9,19 +9,19 @@ Re-check the source before relying on a note. Add a section when another plugin'
 
 ## Conventions (target, not yet applied everywhere)
 Follow them when touching a plugin; don't move code just to match unless asked.
-- `__init__.py`: `CONFIG`, `GRAMMAR`, `declare`, `setup`, re-exports core needs. No handlers or logic.
+- `__init__.py`: `CONFIG`, `GRAMMAR`, `declare`, `setup`, and an import of each function a `plugin` line names (`pair_tv`), which core looks up on the package. No handlers or logic.
 - `declare` and `setup` parse config themselves with `load_plugin_config(CONFIG, <config or ctx.config>, GRAMMAR, SERIALIZERS)` (lg_tv and yolink have no config). A job needing config at run time reads what `setup` stored in `ctx.plugin_state` (gmail_sorter) or re-parses (calendar's `schedule_events`), so calendar alone defines `CONFIG`, `GRAMMAR`, `SERIALIZERS` in `plugins.py` and imports them into `__init__.py`. Parsed types `plugins.py` also uses go in `model.py`.
 - `model.py` only for a type (NamedTuple, dataclass, enum, log source) used by more than one module. Present: gmail_sorter, lg_ac, react, travel.
 - `plugins.py`: core-called handlers. Listeners `_on_<thing>`, scheduled jobs `_run_<thing>`, entry points public verbs (`pair`, `sleep`, `wake`). Helpers `_private` unless another module uses them.
 - `web.py`: blueprint `bp`, `@bp.get`/`@bp.post`; imported as `<plugin>_bp`.
-- `api.py`: internal API for the plugin's own modules (calendar, gmail_sorter, lg_ac). The outward surface is `plugins.py`: core reaches `CONFIG`, `GRAMMAR`, `SERIALIZERS` and handlers through it.
+- `api.py`: internal API for the plugin's own modules (calendar, gmail_sorter, lg_ac). Core uses only what `declare()` returns and the functions that `plugin` lines name.
 - `dal/` only with a real backend and a stub; interface in `interfaces.py`. The module's `Services` class has a field per service, its real module as the default (`drive: DriveService = tomtom`), handed over as `services=Services` in the `Declaration` that `declare` returns and read with `ctx.config.services_for(Services).drive`; a `provider orc_extras.travel drive orc_extras.travel.dal.drive.stub` line picks another. orc's own `Services` is in `src/orc/dal/interfaces.py`, declared by `collect_declarations`; its lines start `provider orc`.
 - Module docstrings go in `README.md`. Process-wide side effects (tracing, threads) start in `setup`, not `declare`.
-- Declare handlers by full dotted path, not re-exports from `__init__.py`.
+- A `Declaration` names handlers through their module (`plugins._dispatch`), not re-exports from `__init__.py`.
 - `Log` (the plugin's `LogSourceEnum`) is defined once, in `model.py` when it exists.
 
 ## React (`react/`)
-- `model.py`: condition classes. `__init__.py`: grammar, the `if` vocabulary (`VOCABULARY`), compiling a line to a `Watch`. `plugins.py`: `_on_event` (feeds each report to `ctx.engine.evaluate`), sleep/wake, `_recheck`. README: the vocabulary for config authors; change both together. A new name needs a config version bump (`commit` skill).
+- `model.py`: condition classes. `__init__.py`: grammar, the `if` vocabulary (`VOCABULARY`), compiling a line to a `Watch`. `plugins.py`: `_on_event` only queues `_run_event`, which feeds the report to `ctx.engine.evaluate`; sleep/wake; `_recheck`. README: the vocabulary for config authors; change both together. A new name needs a config version bump (`commit` skill).
 - A line compiles to one `em.Watch` per source device (`engine.md`). `turns <to>` makes the trigger a `Transition` (attribute just changed to that state, old value present); without it the trigger is `Changed(Device)`, so the rule runs on every report and its `if` decides. `Transition` and `AcIs` compare with `m.fuzzy_eq` (`model/devices-config.md`). The command is the only step; the `if` text is its guard.
 - `if` text and `phrase` lines are `eval`ed against the sealed `VOCABULARY` into `em.Condition`s. Bare names mean the rule's own device attribute. `CrossedUp`/`CrossedDown` are edge conditions with hysteresis; they keep state, so `eq=False`.
 - Log line (`plugins.py::_line`): ``Running `<rule name>` `` with the `react` badge. `_log` sets the badge to `Log.REACT` and writes the first fired rule's line, other rules fired by the same report add theirs, then all commands go in one squished `dispatch`. A delayed rule's job payload is the `em.Defer`; `_run_react` logs when it runs.
@@ -38,11 +38,11 @@ Follow them when touching a plugin; don't move code just to match unless asked.
 
 ## Listener order and log threads
 Mechanics: `model/triggers.md`. Plugin specifics:
-- Each `setup` registers its status listener with `ctx.api.add_listener`. Setup runs in `plugin` line order (`kernel/declarations.py::collect_declarations`), so listeners fire in that order. `api.log_external` is added after all plugins (`runner._start_services`), so fires last.
-- Per status, the broker clears `ActiveThread`, sets one `Broker` trigger and calls each listener. Plugins never clear the slot (broker per status, web app per request, a queued job's `on_running` sets its captured thread and nothing clears it after). `ActiveTrigger.update(...)` or `ActiveThread.set(...)` in a listener changes them for later listeners. Re-source with `update(log_source=...)` (react `Log.REACT`, YoLink `PLUGIN`); keeps the id.
+- Each `setup` registers its status listener with `ctx.api.add_listener`. Setup runs in `plugin` line order (`kernel/declarations.py::collect_declarations`), so listeners fire in that order. `api.log_external` is added after all plugins (`runner.start_devices`), so fires last.
+- `ActiveTrigger.update(...)` or `ActiveThread.set(...)` in a listener changes them for later listeners of the same status.
 - Entrance keeps `Visit(thread, present_before)` in `plugin_state`. `_on_event` reuses the stored thread or starts one (`uuid4()`), `update(log_source=ENTRANCE)`, `ActiveThread.set(thread)`, writes `TRIGGER_MSG` only for a new visit, queues `_run_motion`. Later motion writes into the same visit.
 - The visit ends in `_run_trigger_sensor_off`: clears `plugin_state` to `None`; its job carries the visit's thread (`_run_motion` scheduled it). Next motion starts a new visit.
-- YoLink's `dal/yosmart.py` sets its own `Broker(name, origin="yolink")` per connect, disconnect and report; `plugins.py` renames it per sensor with `ActiveTrigger.update(name=...)`.
+- YoLink's `plugins.py` renames its `Broker` per sensor with `ActiveTrigger.update(name=...)`.
 
 ## LG AC (`lg_ac/`)
 - Local control over reverse-engineered ThinQ2, no LG cloud: the AC enrols over HTTPS and holds an MQTT session to orc's broker (plugin README). `dal/mqtt/thinq.py` is the `Thinq` adapter; `stub.py` beside it has a `Thinq` whose ACs obey at once. Registered in setup with `ctx.api.register_adapter`; it rides the shared broker connection and builds no trigger (the listener sees the per-message `Broker`).
@@ -51,7 +51,7 @@ Mechanics: `model/triggers.md`. Plugin specifics:
 - Secrets: `LG_THINQ_CA_CERT`, `LG_THINQ_CA_KEY` (made by `gen_certs.py`).
 
 ## gmail_sorter
-- Files: `__init__.py` (`CONFIG`, `GRAMMAR`, `SERIALIZERS`, `declare`, `setup`), `model.py` (`Rule`, `Classify`, `Log`, `Settings`, `Account`, `State`), `plugins.py` (`schedule_cron`, hourly `_run_cycle`), `api.py` (`cycle`, sorting), `imap.py` (`Mailbox`, `session`), `sqlite.py`. `setup` parses config once, checks every `rule`/`classify` line names a configured account, stores `State` in `ctx.plugin_state`.
+- Files: `__init__.py` (`CONFIG`, `GRAMMAR`, `SERIALIZERS`, `declare`, `setup`), `model.py` (`Rule`, `Classify`, `Log`, `Settings`, `Account`, `State`), `plugins.py` (`schedule_cron`, `_run_cycle` on `setting cron`), `api.py` (`cycle`, sorting), `imap.py` (`Mailbox`, `session`), `sqlite.py`. `setup` parses config once, checks every `rule`/`classify` line names a configured account, stores `State` in `ctx.plugin_state`.
 - `api.cycle`: one IMAP session per account (`imap.session`), All Mail selected read-write; `Mailbox` calls work on UIDs in batches (`apply`: one STORE per batch).
 - Age is INTERNALDATE (received). `cutoff = ctx.api.local_now() - archive_after_days`. Inbox mail at or before it with any user label is archived, whoever labelled it; unlabelled old mail is never touched.
 - Younger unlabelled mail is labelled (first matching rule, else a classifier guess for unread mail if a `classify` line allows) and tracked in `orc_gmail_sorter` (`jobs_db`): one `(address, msgid, label)` row while young and in the inbox. The row stops relabelling after you remove the label, and keeps it out of training while still on the message.

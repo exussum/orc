@@ -3,7 +3,7 @@ from typing import Any
 
 from orc.collections import LockedDeque
 
-_MAX = 1000  # ring buffer of the most recent wire frames
+_MAX = 1000
 
 
 class Capture:

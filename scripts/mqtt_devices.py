@@ -15,7 +15,6 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
-# device id (int) -> device document from hubitat/<hub-id>/devices/<id>
 devices: dict[int, dict[str, Any]] = {}
 
 
@@ -65,8 +64,6 @@ def _on_message(client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> No
 
 
 def _on_connect(client: mqtt.Client, userdata: Any, flags: Any, rc: Any, *args: Any) -> None:
-    # Subscribe here, not before the loop: paho drops (does not queue)
-    # subscriptions made before the CONNACK arrives.
     client.subscribe("hubitat/#", qos=0)
 
 

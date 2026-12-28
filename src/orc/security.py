@@ -64,7 +64,6 @@ def pem_to_der(data: bytes) -> bytes:
 
 
 def fmdn_parse(service_data: bytes) -> bytes | None:
-    """EID bytes from an FMDN service-data frame, or None for anything else."""
     if len(service_data) < 21 or service_data[0] not in _FMDN_FRAME_TYPES:
         return None
     elif len(service_data) >= 33:

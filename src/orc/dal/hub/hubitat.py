@@ -26,8 +26,6 @@ from orc.dal import sqlite
 _log = logging.getLogger(__name__)
 
 _SOURCE = "hubitat"
-# The commandable attributes, in the hub's spelling: the ones a pending command can
-# explain and an unexplained move of which is reported as external.
 _WATCHED = ("switch", "level", "hue", "saturation", "colorTemperature")
 
 _STATS_WINDOW = timedelta(days=2)
@@ -73,7 +71,7 @@ def decode(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
     match kind:
         case None:
             return _document(topic, doc)
-        case "button" if doc:  # the empty clearing publish follows each event
+        case "button" if doc:
             return _button(topic, doc)
         case "commands":
             _echo(topic)
@@ -120,7 +118,6 @@ def discover(messages: Sequence[m.Message]) -> dict[str, tuple[str, frozenset[m.
     if not found:
         raise RuntimeError("mqtt: device discovery found no device documents; broker unreachable or MQTT credentials missing")
 
-    # the cache, boot discovery and every reconnect lean on the hub publishing retained documents
     if unretained := sorted(found.keys() - retained):
         raise RuntimeError(f"mqtt: device documents are not retained for {', '.join(unretained)}; turn retain on in the MQTT Export app")
     return found
@@ -165,13 +162,7 @@ def parse_document(doc: dict[str, Any]) -> m.DeviceState | None:
         return None
 
 
-# State is never an event: first sightings (the retained flood at boot) and replays
-# (a document identical to the cached one — reconnect floods, hub republish after
-# reboot) update the cache but yield nothing. No other dedup: the hub regenerates
-# the document only when something happens, so a changed document yields every
-# attribute, unchanged ones included (old == new); consumers filter for what they
-# care about. A commandable attribute that moved has source EXTERNAL when no pending
-# command explains it and ORC when one does; everything else the device itself reports.
+# First sightings and replays only fill the cache. A changed document yields every attribute, even unchanged ones.
 def _document(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
     state = parse_document(doc)
     if state is None:
@@ -196,8 +187,6 @@ def _document(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
     )
 
 
-# A press is the one status with nothing before it: (device, event type, None,
-# button number), from a dedicated event message that is never retained or replayed.
 def _button(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
     try:
         device_id, button, event_type = topic.split("/")[3], int(doc["button"]), doc["event_type"]

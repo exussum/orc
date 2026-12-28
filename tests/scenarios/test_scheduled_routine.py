@@ -1,13 +1,20 @@
-from tests.harness import render
+from datetime import datetime
+
+from orc import api, config
+from tests.harness.simulator import Log
 
 
-def test_scheduled_routine_logs_running_row(house):
-    house.run_scheduled("ROUTINE_RESET")
-    assert house.log_rows() == [("routine", "Running `Reset`", [])]
-    assert render(house.ctx.log.last_action) == "Running `Reset`"
+def test_routine_runs_at_its_time(house):
+    house.at(datetime(2024, 1, 2, 0, 30, tzinfo=config.settings.tz))
+    api.rebuild_iot_schedule()
+    house.wait(minutes=40)
+
+    assert house.rows(Log) == [[Log("01:00", "routine", "Running `Reset`")]]
 
 
-def test_scheduled_skip_logs_child_line(house):
-    house.run_scheduled("ROUTINE_NIGHT")
-    assert house.log_rows() == [("routine", "Running `Night`", ["skipped: Ann absent"])]
-    assert render(house.ctx.log.last_action) == "Running `Night`"
+def test_skipped_routine_says_why(house):
+    house.at(datetime(2024, 1, 2, 1, 30, tzinfo=config.settings.tz))
+    api.rebuild_iot_schedule()
+    house.wait(minutes=40)
+
+    assert house.rows(Log) == [[Log("02:00", "routine", "Running `Night`"), Log("02:00", "routine", "skipped: Ann absent")]]

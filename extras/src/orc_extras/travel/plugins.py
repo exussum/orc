@@ -49,9 +49,6 @@ def schedule(ctx: AppContext, job: TravelJob) -> None:
 
 
 def next_run(rt: Runtime, job: TravelJob, now: datetime, arrival: Arrival | None) -> Schedule:
-    """The leave time (None until the leave day) and when to next fire: midnight of
-    the leave day until it arrives, then 2 hours before the leave, then every 10
-    minutes, then None once within 10 minutes of the leave."""
     if arrival is None:
         return Schedule(None, datetime.combine(job.arrive.astimezone(now.tzinfo).date(), time.min, tzinfo=now.tzinfo))
     lead = rt.drive.drive_minutes(rt.tomtom_key, rt.origin, arrival.where, rt.settings.http_timeout)
@@ -70,10 +67,7 @@ def next_run(rt: Runtime, job: TravelJob, now: datetime, arrival: Arrival | None
 
 
 def evaluate(ctx: AppContext, job: TravelJob, tz: Any, now: datetime) -> tuple[Arrival | None, Schedule]:
-    """Run a live aviation or TomTom lookup and compute the resulting Schedule in one pass,
-    so a bad flight number or an unroutable destination is caught immediately instead of
-    failing invisibly in the background. Flight data isn't available until the day of
-    arrival, so a future-dated flight gets no arrival check yet (Schedule(None, midnight))."""
+    """Looks the trip up now so a bad flight or destination fails here. Flight data only exists on the day of arrival."""
     rt = runtime(ctx)
     if job.iata and now.date() != job.arrive.astimezone(tz).date():
         arrival = None

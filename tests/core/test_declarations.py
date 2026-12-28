@@ -23,7 +23,6 @@ def test_plugin_holding_orc_fails(attrs, error):
 
 @pytest.fixture
 def fake_plugin():
-    """A throwaway plugin module exposing a declare(config) hook."""
     mod = ModuleType("fake_plugin_pkg")
     mod.calls = []
 

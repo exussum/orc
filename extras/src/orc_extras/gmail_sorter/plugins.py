@@ -18,7 +18,7 @@ def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
     ctx.scheduler.cron(_run_cycle, crontab, id=CRON_ID, name=CRON_NAME, queue=m.Queue.FETCH)
 
 
-def _run_cycle(*, ctx: m.AppContext) -> None:
+def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
     state: State = ctx.plugin_state[orc_extras.gmail_sorter]
     cutoff = ctx.api.local_now() - timedelta(days=state.settings.archive_after_days)
     for account in state.accounts:

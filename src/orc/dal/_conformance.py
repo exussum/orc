@@ -1,10 +1,3 @@
-"""Static assertion that every provider backend satisfies its interface.
-
-mypy checks these assignments; the block never runs, so nothing is imported at
-runtime. A backend drifting from its Protocol (a renamed or missing method, a
-changed signature) fails type-checking here rather than at load time.
-"""
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

@@ -14,10 +14,6 @@ from orc.log import ActiveTrigger
 
 @pytest.fixture
 def mock_registry(monkeypatch):
-    """Install a minimal registry that wires device types to dispatch handlers, for
-    tests that exercise dispatch without running real registration. Each keyword is
-    ``name=(enum_cls, dispatch | None)``."""
-
     def install(ctx, **dispatch_by_type):
         devices = m.DeviceNamespace(**{name: cls for name, (cls, _) in dispatch_by_type.items()})
         registry = m.Registry(

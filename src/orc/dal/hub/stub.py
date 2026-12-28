@@ -1,5 +1,3 @@
-"""Hubitat's own messages, which the stub broker's hub speaks, without the past log."""
-
 from orc import model as m
 from orc.dal import warn_stub
 from orc.dal.hub.hubitat import attach, decode, device_types, discover, encode, namespaces, snapshot, start

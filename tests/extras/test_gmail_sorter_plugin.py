@@ -39,7 +39,7 @@ def test_cron_sorts_with_own_rules(ctx, state, monkeypatch) -> None:
     cycles = []
     monkeypatch.setattr(plugins.api, "cycle", lambda *args: cycles.append(args) or set())
 
-    plugins._run_cycle(ctx=ctx)
+    plugins._run_cycle(None, ctx=ctx)
 
     [(address, password, rules, classify, cutoff, scanned, timeout)] = cycles
     assert (address, password) == ("me@gmail.test", "placeholder")
@@ -52,7 +52,7 @@ def test_cron_sorts_with_own_rules(ctx, state, monkeypatch) -> None:
 def test_cron_pushes_unread_count(ctx, state, monkeypatch) -> None:
     monkeypatch.setattr(plugins.api, "cycle", lambda *args: {"a", "b", "c"})
 
-    plugins._run_cycle(ctx=ctx)
+    plugins._run_cycle(None, ctx=ctx)
 
     assert [(render(c.args[0]), *c.args[1:]) for c in ctx.api.notify.call_args_list] == [
         ("alice: 3 unread", m.Notification(("gmail-unread", "alice"), "https://mail.google.com/mail/?authuser=me@gmail.test"))
@@ -72,7 +72,7 @@ def test_cron_notifies_on_new_unread(ctx, state, monkeypatch, cycles, notified) 
     monkeypatch.setattr(plugins.api, "cycle", lambda *args: next(unread))
 
     for _ in cycles:
-        plugins._run_cycle(ctx=ctx)
+        plugins._run_cycle(None, ctx=ctx)
 
     assert [render(c.args[0]) for c in ctx.api.notify.call_args_list] == notified
 
@@ -83,7 +83,7 @@ def test_failed_cycle_is_logged(ctx, state, monkeypatch) -> None:
 
     monkeypatch.setattr(plugins.api, "cycle", fail)
 
-    plugins._run_cycle(ctx=ctx)
+    plugins._run_cycle(None, ctx=ctx)
 
     assert texts(ctx) == ["Failed: boom"]
 

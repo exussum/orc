@@ -37,7 +37,7 @@ def no_sleep():
 
 @pytest.fixture
 def house_config(live_dir, monkeypatch):
-    saved = dict(vars(config))  # config is a process-wide singleton; put it back afterwards
+    saved = dict(vars(config))
     try:
         monkeypatch.setenv("ORC_CONFIG_DIR", str(live_dir))
         config.load(m.Secrets(), {})

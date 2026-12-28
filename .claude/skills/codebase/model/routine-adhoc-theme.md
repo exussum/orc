@@ -16,13 +16,13 @@
 - Run path (`api.run_action`): button trigger + `snapshot` + no active snapshot -> `override_scene` with the commands alone, after `_pause_not_stop` rewrites Chromecast `stop` to `pause`; otherwise `dispatch(reset_config.commands + commands, force=True)` (prefix only when `reset`), all sent after `delay`.
 - `reset` means only that prefix: `ROUTINE_RESET`'s commands, not `AD_HOC_RESET`.
 - A second press while a snapshot is active takes the other branch (prefix + commands, no pause rewrite). So a `--snapshot` ad hoc runs two ways, and hand-written reset copies (lights off, `Chromecast stop`) in its commands make the button path work.
-- Scene and system pages only check an ad hoc has commands (`ButtonCell.no_func`).
+- The pages don't mark an ad hoc that has no commands; `no_func` marks only a plugin line with no function.
 
 ## Theme
 - `Theme(name, entries)`; `ThemeEntry(when: time | str, routine: Routine, routine_id)`. The time (clock, `sunrise`, `sunset`) is on the entry.
 - Config: `theme <name> <routine> <time>`. Looked up in routines only; an ad hoc id raises `Unknown routine`.
 - Day's theme: `api._scheduled_theme(day)` = active override's theme, else a weekday-named theme (`monday`, ...), else `_base_theme` (weekend or market holiday -> day off, else work day). `calculate_theme` returns its name (shown on the system page and to calendar). If the holiday provider raises `OSError`, `RuntimeError`, `ValueError` or `KeyError`, `_base_theme` logs and treats the day as a work day.
-- Day's jobs: `iot-cron` (`inbound.rebuild_iot_cron`) runs `api.rebuild_iot_schedule`, queuing each entry on the persistent `iot` queue as `run_schedule_routine` with `meta=LogContext(Trigger(routine_id), None)` with payload `m.IotJob(routine, routine_id)`. A theme override and the `rebuild_jobs` plugin re-derive on demand; a theme change rebuilds the forward schedule only.
+- Day's jobs: `iot-cron` (`inbound.rebuild_iot_cron`) runs `api.rebuild_iot_schedule`, queuing each entry on the persistent `iot` queue as `run_schedule_routine` with payload `m.IotJob(rule, routine_id)` (its trigger: `model/triggers.md`). A theme override and the `rebuild_jobs` plugin re-derive on demand; a theme change rebuilds the forward schedule only.
 - No catch-up: boot after an outage is idle for the elapsed day (owner decision). `replay_day(now)` re-applies today's elapsed entries for whoever is present, skipping `--skip-replay` routines; `back_on_schedule` calls it.
 - `config.schedule_routines` holds only theme-placed routines, so `run_action` can't find e.g. Welcome or Emergency.
 

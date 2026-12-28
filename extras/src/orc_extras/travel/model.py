@@ -46,9 +46,9 @@ class Arrival(NamedTuple):
 
 class Schedule(NamedTuple):
     leave_at: datetime | None
-    next_fire: datetime | None  # None once it is time to leave
+    next_fire: datetime | None
     late: bool = False
-    eta: datetime | None = None  # actual arrival if leaving right now; only set when late
+    eta: datetime | None = None
 
 
 class Submission(NamedTuple):

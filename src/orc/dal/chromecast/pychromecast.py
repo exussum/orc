@@ -114,7 +114,6 @@ def _sound_state(device: m.DeviceEnum, cast: Any) -> m.SoundState:
 def _cast(device: m.DeviceEnum, **kwargs: Any) -> Iterator[Any]:
     kwargs.setdefault("timeout", orc.config.settings.http_timeout)
     ip = socket.gethostbyname(device.value)
-    # pychromecast accepts None for uuid/model/name at runtime; its stub declares stricter tuple types
     cast = pychromecast.get_chromecast_from_host((ip, 8009, None, None, None), **kwargs)  # type: ignore[arg-type]
     try:
         cast.wait(timeout=kwargs.get("timeout"))

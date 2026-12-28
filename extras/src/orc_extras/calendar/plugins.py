@@ -108,7 +108,7 @@ def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
     ctx.scheduler.cron(schedule_events, crontab, id=CRON_ID, name="Calendar Cron", queue=m.Queue.FETCH)
 
 
-def schedule_events(*, ctx: m.AppContext) -> None:
+def schedule_events(payload: None, *, ctx: m.AppContext) -> None:
     calendar = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
     _schedule(ctx.config.services_for(orc_extras.calendar.Services).feed, calendar.setting, calendar.feed, ctx=ctx)
 

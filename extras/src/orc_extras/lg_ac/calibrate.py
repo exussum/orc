@@ -32,7 +32,7 @@ _MESSAGE_PREFIX = "clip/message/devices/"
 _PROVISIONING_PREFIX = "clip/provisioning/devices/"
 
 _lock = threading.Lock()
-_raw: dict[int, int] = {}  # latest merged TLV values from the device
+_raw: dict[int, int] = {}
 _detected_model: str | None = None
 
 

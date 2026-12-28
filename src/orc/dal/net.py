@@ -34,17 +34,7 @@ _log = logging.getLogger(__name__)
 
 
 class Presence:
-    """Last-heard time per person, fed by BLE hearings, LAN scan results, and
-    manual check-ins; a pause narrows presence to evidence heard after it.
-
-    start() configures the FMDN listener and listen() is its body, run as an
-    orc-queue thread service: a tag can't be solicited like the LAN probes'
-    targets - it only broadcasts (every ~6s, with multi-cycle dropouts measured
-    up to 42s), so windowed scans miss it; the listener hears every frame
-    instead. Every frame is one dict lookup against the EID index, rebuilt as
-    the 1024s rotation windows advance. The service restarts a crashed scanner
-    and gives up after three fast failures, which brings the process down.
-    """
+    """Last-heard time per person. Tags can't be polled and go quiet for up to 42s, so listen() runs all the time instead of scanning."""
 
     def __init__(self) -> None:
         self.tagged: frozenset[str] = frozenset()
@@ -170,12 +160,6 @@ class _Target(NamedTuple):
 
 
 def scan_presence(people: Iterable[m.Person]) -> tuple[set[str], list[tuple[str, Exception]]]:
-    """Return the person names that answered on the LAN, plus any scan failures.
-
-    For each person, resolves the host to an IP and probes it. A device
-    counts as present if its IP appears as an ARP reply or an mDNS packet during
-    the sniff window.
-    """
     targets, errors = _resolve_targets(people)
     return _probe_lan(targets), errors
 
@@ -211,18 +195,9 @@ def _resolve_targets(
 
 
 def _probe_lan(targets: list[_Target]) -> set[str]:
-    """Probe the given IPs and return the names of those that answer on the LAN.
-
-    A device counts as present if its IP appears as an ARP reply or an mDNS
-    packet during the sniff window.
-    """
     if not targets:
         return set()
-    # Unicast the who-has at each device's MAC (a unicast frame makes the AP wake a
-    # Wi-Fi power-save phone that ignores broadcast ARP), plus a multicast mDNS query:
-    # a power-save iPhone that ignores ARP will often still answer Bonjour. Sniff both
-    # passively, so any ARP or mDNS the device emits also counts. Re-send once a second
-    # across the window: a single probe or reply is easily dropped, so repeat.
+    # A sleeping phone ignores broadcast ARP but wakes for unicast; an iPhone may only answer mDNS. Replies get lost, so repeat.
     probes: list = [Ether(dst=t.mac) / ARP(pdst=t.ip, hwdst=t.mac) for t in targets]
     probes.append(
         Ether(dst="01:00:5e:00:00:fb")

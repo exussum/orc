@@ -14,12 +14,11 @@ from tests.harness import SCENARIOS, Light
 
 @pytest.fixture
 def light():
-    return Light.STUDY  # dims and changes colour
+    return Light.STUDY
 
 
 @pytest.fixture
 def heard(light):
-    """The hub, with one light on, connected to orc's real Hubitat adapter: each change orc hears, by attribute."""
     statuses = defaultdict(list)
     hub.put(light.value, {**hub._LIGHT, "switch": m.ON})
     hub.register(hubitat)

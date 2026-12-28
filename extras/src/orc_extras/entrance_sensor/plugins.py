@@ -88,7 +88,6 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
         ctx.api.run_action(payload.rules.present)
         ctx.log.write(m.Text.literal(payload.message.log_door_open if door_open else payload.message.log_present))
     elif payload.setting.listener in present:
-        # Visitor left, the listener stayed: restore the pre-visit state
         ctx.api.restore_scene(SNAPSHOT_NAME, ())
         ctx.api.run_action(payload.rules.absent)
         ctx.log.write(m.Text.literal(payload.message.log_absent))
@@ -101,9 +100,6 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
 
 
 def _door_open(ctx: m.AppContext, sensor: SimpleNamespace) -> bool:
-    # An open entrance door means someone is around even if presence hasn't seen them.
-    # A door never seen over MQTT reads as closed, falling back to the presence-only
-    # decision like the old unreachable-hub path.
     device = ctx.api.device_state(sensor.setting.patio_door.value)
     return device is not None and device.attributes.get("contact") == "open"
 

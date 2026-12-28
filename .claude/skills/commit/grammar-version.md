@@ -9,6 +9,6 @@
 Triggers (commit report and merge):
 - `.ccfg` grammar changes: `GRAMMAR` in `src/orc/kernel/loader.py`, a plugin's config grammar, or an existing line's meaning.
 - Config can say something new, which an older orc rejects: a name in an expression (react `if` like `CrossedUp`, a `VOCABULARY` entry in `extras/src/orc_extras/react/__init__.py`), a device target form, a `--flag`/option on a plugin line, an accepted value.
-- The loader rejects a config that used to load (repeated `define`, non-light in `room`): only a new `raise ConfigError(...)` in `kernel/loader.py`. `ConfigError` is `command_cfg`'s, imported, so a new class isn't a trigger; `git log -p -- src/orc/kernel/loader.py` shows added raises.
+- The loader rejects a config that used to load (repeated `define`, non-light in `room`): a new `raise` in `kernel/loader.py`, `ValueError` or `ConfigError`; `git log -p -- src/orc/kernel/loader.py` shows added raises.
 
 Bump commit: `CONFIG_VERSION` + 1 in `src/orc/kernel/loader.py`, and the `version` line in every complete config: `src/config.ccfg`, `tests/harness/fixtures/house/config.ccfg`, `tests/harness/fixtures/scenarios/config.ccfg`, each `tests/harness/fixtures/loader/*.ccfg` with one (`grep -l '^version' tests/harness/fixtures/loader/*.ccfg`). `validate` requires `version`. Commit with `SKIP=protect-sample-config`.

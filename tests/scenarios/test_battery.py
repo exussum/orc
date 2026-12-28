@@ -1,65 +1,63 @@
-from unittest.mock import patch
+from datetime import timedelta
 
-from orc import api, config
-from tests.harness.simulator import ACTIVE, INACTIVE, Attribute, status
+from orc import config
+from tests.harness import NOON
+from tests.harness.simulator import ACTIVE, INACTIVE, Attribute, Log, Push, status
 
 
-def test_a_door_battery_crossing_into_critical_is_pushed_once(house):
+def test_door_critical_is_pushed_once(house):
     house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 50))
-    with patch.object(api, "_schedule_push") as push:
-        house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 5))  # crosses into critical: pushed
-        house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 4))  # still critical: no second push
-        house.run_all_jobs()
-
-    assert [call.args[:2] for call in push.call_args_list] == [("system", "Low battery on FRONT (CRITICAL)")]
-    assert house.log_rows() == [
-        ("system", "Low battery on `FRONT` (CRITICAL)", []),
-    ]
-
-
-def test_a_battery_report_during_a_walk_in_nests_and_flags_the_entry(house):
-    house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 50))
-    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, INACTIVE))
-    house.run_all_jobs()
-    house.commands()
-
-    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))  # the walk-in opens its row and is not cleaned up yet
+    house.wait(minutes=1)
+    house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 5))
+    house.wait(minutes=1)
+    house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 4))
     house.run_ready_jobs()
-    with patch.object(api, "_schedule_push") as push:
-        house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 5))  # the battery line stays out of the walk-in's row
-        house.run_ready_jobs()  # the cleanup stays queued
 
-    assert [call.args[:2] for call in push.call_args_list] == [("system", "Low battery on FRONT (CRITICAL)")]
-    assert house.log_rows() == [
-        ("system", "Low battery on `FRONT` (CRITICAL)", []),
-        (
-            "entrance",
-            "Entrance sensor triggered",
-            [
-                "Applying `Day` rules",
-                "Running `Lamp on at arrival`",
-                "Running `Living room on at arrival`",
-                "Running `AC cool on arrival`",
-            ],
-        ),
-        (
-            "entrance",
-            "Entrance sensor triggered",
-            [
-                "Running `Entrance Off`",
-                "Snapshot for `entrance_sensor` until 13:02: 💡 0 · 🔊 0",
-                "Trigger sensor off: applying OFF",
-                "Entrance motion with nobody tracked before or after",
-            ],
-        ),
+    assert house.did(Log, Push) == [
+        Log("12:01", "system", "Low battery on `FRONT` (CRITICAL)"),
+        Push("12:01", "system", "Low battery on FRONT (CRITICAL)"),
     ]
 
 
-def test_remote_battery_critical_is_pushed(house):
-    house.do(status(config.devices.Button.REMOTE, Attribute.BATTERY, 20))
-    with patch.object(api, "_schedule_push") as push:
-        house.do(status(config.devices.Button.REMOTE, Attribute.BATTERY, 10))
-        house.run_all_jobs()
+def test_critical_during_visit_gets_own_row(house):
+    house.at(NOON - timedelta(minutes=1))
+    house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 50))
+    house.wait(minutes=1)
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, INACTIVE))
+    house.wait(minutes=13)
+    house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
+    house.wait(minutes=1)
+    house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 5))
+    house.run_ready_jobs()
 
-    assert [call.args[:2] for call in push.call_args_list] == [("system", "Low battery on REMOTE (CRITICAL)")]
-    assert house.log_rows() == [("system", "Low battery on `REMOTE` (CRITICAL)", [])]
+    assert house.rows(Log, Push) == [
+        [
+            Log("12:00", "entrance", "Entrance sensor triggered"),
+            Log("12:00", "entrance", "Running `Entrance Off`"),
+            Log("12:12", "entrance", "Snapshot for `entrance_sensor` until 13:02: 💡 0 · 🔊 0"),
+            Log("12:12", "entrance", "Trigger sensor off: applying OFF"),
+            Log("12:12", "entrance", "Entrance motion with nobody tracked before or after"),
+            Push("12:12", "entrance", "Entrance motion with nobody tracked before or after"),
+        ],
+        [
+            Log("12:13", "entrance", "Entrance sensor triggered"),
+            Log("12:13", "entrance", "Applying `Day` rules"),
+            Log("12:13", "react", "Running `Lamp on at arrival`"),
+            Log("12:13", "react", "Running `Living room on at arrival`"),
+            Log("12:13", "react", "Running `AC cool on arrival`"),
+        ],
+        [Log("12:14", "system", "Low battery on `FRONT` (CRITICAL)")],
+        [Push("12:14", "system", "Low battery on FRONT (CRITICAL)")],
+    ]
+
+
+def test_remote_critical_is_pushed(house):
+    house.do(status(config.devices.Button.REMOTE, Attribute.BATTERY, 20))
+    house.wait(minutes=1)
+    house.do(status(config.devices.Button.REMOTE, Attribute.BATTERY, 10))
+    house.run_ready_jobs()
+
+    assert house.did(Log, Push) == [
+        Log("12:01", "system", "Low battery on `REMOTE` (CRITICAL)"),
+        Push("12:01", "system", "Low battery on REMOTE (CRITICAL)"),
+    ]

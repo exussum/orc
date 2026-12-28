@@ -86,8 +86,6 @@ def build_namespace(source: DeviceEnum, types: Mapping[str, type[DeviceEnum]]) -
 
 
 class _Device:
-    """`Light.desk` — attribute access off it names one of that device's MQTT attributes."""
-
     def __init__(self, device: DeviceEnum) -> None:
         self.device = device
 
@@ -96,8 +94,6 @@ class _Device:
 
 
 class _Type:
-    """`Light` — a device type, indexed by member name to reach a `_Device`."""
-
     def __init__(self, name: str, enum: type[DeviceEnum]) -> None:
         self.name, self.enum = name, enum
 
@@ -108,8 +104,6 @@ class _Type:
 
 
 class _Namespace(dict[str, Any]):
-    """Bare names fall through to the source device, so `switch` means this rule's own switch."""
-
     def __init__(self, source: DeviceEnum, bound: Mapping[str, Any]) -> None:
         super().__init__(bound)
         self._source = source
@@ -142,7 +136,7 @@ def _pause(minutes: int | None) -> timedelta:
 def _cooldown(seconds: int | None) -> timedelta:
     if seconds is None:
         return model.COOLDOWN
-    elif seconds <= 0:  # without one, two rules that undo each other never stop
+    elif seconds <= 0:
         raise ValueError(f"Invalid --cooldown {seconds!r}: expected a positive number of seconds")
     return timedelta(seconds=seconds)
 
@@ -154,15 +148,14 @@ def _phrase(objects: dict[str, Any], args: Any) -> None:
 
 
 def _rule(objects: dict[str, Any], args: Any) -> None:
-    target, action = _parse_target(args.target, cast.state(args.action), objects)
     types = objects["device"].enums
+    target, action = _parse_target(args.target, cast.state(args.action), types)
     delay = timedelta(seconds=args.delay) if args.delay else timedelta()
     pause = _pause(args.pause)
     condition = " ".join(args.condition) if args.condition else None
-    for source in cast.devices(args.devices, objects).all():
+    for source in cast.resolve_device(args.devices, types).all():
         guards = [_build(source, condition, types, objects["phrase"])] if condition else []
         if args.to is None:
-            # No `turns`: the rule watches its device for any report.
             trigger: em.Condition = em.Changed(Device(source))
             cancel: em.Condition = em.NEVER
         else:
@@ -180,15 +173,15 @@ def _rule(objects: dict[str, Any], args: Any) -> None:
         objects["react"].append(model.Reaction(watch, pause, args.name, source))
 
 
-def _parse_target(target: str | None, action: Any, objects: dict[str, Any]) -> tuple[Devices | None, Any]:
+def _parse_target(target: str | None, action: Any, types: Mapping[str, type[DeviceEnum]]) -> tuple[Devices | None, Any]:
     if target is None:
         if not isinstance(action, AcState):
             return None, action
-        elif (ac_cls := objects["device"].enums.get("AC")) is None:  # a defined-but-empty AC enum is falsy yet still a valid target
+        elif (ac_cls := types.get("AC")) is None:  # a defined-but-empty AC enum is falsy yet still a valid target
             raise ValueError(f"AC command {action} requires an AC device type")
         return Devices(ac_cls), action
-    devices = cast.devices(target, objects)
-    return devices, ac_state(devices.all(), action, objects["device"].enums, source=target)
+    devices = cast.resolve_device(target, types)
+    return devices, ac_state(devices.all(), action, types, source=target)
 
 
 def _attribute(to: str) -> str:
@@ -205,7 +198,6 @@ def _ac_state(value: str) -> AcState:
 
 
 def _build(source: DeviceEnum, text: str, types: Mapping[str, type[DeviceEnum]], phrases: Mapping[str, str]) -> em.Condition:
-    """Build the condition `text` describes for a rule whose device is `source`."""
     namespace = build_namespace(source, types)
     namespace["Phrase"] = built = SimpleNamespace()
     for name, phrase in phrases.items():

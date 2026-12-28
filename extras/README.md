@@ -85,8 +85,8 @@ directly:
 | `ctx.plugin_state` | per-plugin state dict   | Shared live state, keyed by the plugin's module and stored once by `setup()`. Wiring travels as arguments instead.                                                            |
 
 For work scheduled to run later (this plugin queues a follow-up job with
-`ctx.scheduler.once`), give the job function a `ctx` keyword parameter —
-the scheduler passes the context to it at run time.
+`ctx.scheduler.once`), write the job function as `(payload, *, ctx)`: the
+scheduler passes both by name at run time.
 
 ## 2. Register it in config.ccfg
 
@@ -146,8 +146,7 @@ from functools import partial
 from typing import Any, NamedTuple
 
 from command_cfg import group, scalar
-from orc.kernel import cast
-from orc.kernel.loader import load_plugin_config
+from orc.kernel.loader import cast_device, load_plugin_config
 
 CONFIG = "orc_extras/entrance_sensor"
 GRAMMAR = """
@@ -174,7 +173,7 @@ def setup(ctx):
         ctx.config,
         GRAMMAR,
         serializers={
-            "setting": scalar(Settings, types={"entrance": cast.device, "snapshot": engine_cast.int}),
+            "setting": scalar(Settings, types={"entrance": cast_device, "snapshot": engine_cast.int}),
             "message": scalar(Messages),
             "rules": group(partial(_rule, ctx)),
             "timed": group(partial(_timed, ctx)),

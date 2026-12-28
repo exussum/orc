@@ -6,7 +6,6 @@ model: haiku
 effort: low
 ---
 
-
 # Live house devices (via orc's api)
 
 Use orc's functions, not drivers (no raw paho or pychromecast): they know ids, capabilities and squish rules. Exception: the live suite tests the adapter itself (`.claude/skills/live-house-devices/live-tests.md`). Check counts after boot; re-read after each write.
@@ -19,7 +18,7 @@ Use orc's functions, not drivers (no raw paho or pychromecast): they know ids, c
 - A failed `api.dispatch` pushes and announces aloud on the attention device, trying the announcement twice (`_report_failure`). A write that may fail: send it only if the request says the user was warned; otherwise report instead.
 
 ## Boot recipe
-Import `api` before the first load, or `declare_core` never registers the Light, Chromecast and USB handlers and they silently vanish from captures and dispatch. Broker steps copy `runner._start_services` ("mqtt start").
+Import `api` before the first load, or `declare_core` never registers the Light, Chromecast and USB handlers and they silently vanish from captures and dispatch. Broker steps copy `runner.start_devices` ("mqtt start").
 
 ```python
 import os, time
