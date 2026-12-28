@@ -94,12 +94,32 @@ Add a `plugin` line to `$ORC_CONFIG_DIR/config.ccfg`: a display name, the
 plugin's package, an optional function name (imported from the package
 itself, so it must be re-exported there — for example
 `from orc_extras.lg_tv.plugins import pair_tv` makes the bare name `pair_tv`
-resolve), `--section` (required when a function is named), `--icon`, and
-`--backend`:
+resolve), `--section` (required when a function is named), and `--icon`:
 
 ```
 plugin 'Pair LG TV' orc_extras.lg_tv pair_tv --section device --icon tv
 ```
+
+A plugin that talks to an outside service lists it in a `Services` class in
+its package, with the real module as the default, and passes the class to
+`declarations.declare`:
+
+```python
+class Services(NamedTuple):
+    tv: WebOsBackend = webos
+
+
+def declare(declarations: Any) -> None:
+    declarations.declare(services=Services, setup=[setup])
+```
+
+A `provider` line in `config.ccfg` picks another module:
+
+```
+provider orc_extras.lg_tv tv orc_extras.lg_tv.dal.stub
+```
+
+The plugin reads whichever it is from `ctx.config.services_for(Services).tv`.
 
 ## 3. Install it
 

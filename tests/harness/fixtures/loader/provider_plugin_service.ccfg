@@ -1,0 +1,2 @@
+plugin Example example
+provider example foo example.dal.foo.stub

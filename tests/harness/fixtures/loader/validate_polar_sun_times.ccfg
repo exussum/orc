@@ -13,13 +13,13 @@ setting attention_device  USB.AUDIO
 setting emergency_device  USB.AUDIO
 setting emergency_routine ROUTINE_RESET
 
-provider secrets    orc.dal.secrets.stub
-provider weather    orc.dal.weather.stub
-provider holiday    orc.dal.holiday.stub
-provider chromecast orc.dal.chromecast.stub
-provider blaster    orc.dal.blaster.stub
-provider hub        orc.dal.hub.stub
-provider audio      orc.dal.audio.stub
+provider orc secrets    orc.dal.secrets.stub
+provider orc weather    orc.dal.weather.stub
+provider orc holiday    orc.dal.holiday.stub
+provider orc chromecast orc.dal.chromecast.stub
+provider orc blaster    orc.dal.blaster.stub
+provider orc hub        orc.dal.hub.stub
+provider orc audio      orc.dal.audio.stub
 
 device only USB AUDIO 'USB Audio'
 

@@ -80,7 +80,7 @@ To run orc against real devices, you need the following:
 - A host with the same packages as the quick start: uv, Git LFS, PortAudio,
   and libpcap.
 - An MQTT broker, with the Hubitat MQTT Export app pointed at it. A house
-  with no Hubitat names `provider hub orc.dal.hub.none` instead and has no
+  with no Hubitat names `provider orc hub orc.dal.hub.none` instead and has no
   `Light`, `Button`, or `Sensor` devices.
 - A secrets provider: a Bitwarden Secrets Manager account, which is the
   default, or a KeePass file. See [Secrets](#secrets-bitwarden).
@@ -243,7 +243,7 @@ counts as missing.
 
 ### Secrets in a KeePass database (`orc.dal.secrets.keepass`)
 
-`provider secrets orc.dal.secrets.keepass` reads the same names from
+`provider orc secrets orc.dal.secrets.keepass` reads the same names from
 `secrets.kdbx` beside `config.ccfg` instead of Bitwarden: one entry per
 secret, the name as the entry title and the value as its password. Any
 KeePass app edits the file. Startup reads the master password from the
@@ -363,11 +363,19 @@ pre-commit install
 ### Stubs and real backends
 
 Every service has a real backend, which orc uses unless a `provider` line
-names another, for example `provider weather orc.dal.weather.stub`. The sample
-config names the stubs (`orc.dal.<service>.stub`), so every device and
+names another. The line says who uses the service (`orc` or a plugin's
+module), which service it is, and the module to use:
+
+```
+provider orc              weather orc.dal.weather.stub
+provider orc_extras.lg_tv tv      orc_extras.lg_tv.dal.stub
+```
+
+orc and each plugin declare the services they have. The sample
+config names orc's stubs (`orc.dal.<service>.stub`), so every device and
 secret integration is faked in memory.
 
-`provider hub` names the hub whose MQTT messages orc speaks. For a hub other
+`provider orc hub` names the hub whose MQTT messages orc speaks. For a hub other
 than Hubitat, write a module like `orc.dal.hub.hubitat` and name it there.
 
 The stub broker, `orc.dal.broker.stub`, is a Hubitat hub in memory: it has
@@ -376,9 +384,9 @@ reports back, and opens no connection.
 
 Two backends are for development against a real house:
 
-- `provider hub orc.dal.hub.none` claims no devices, so every `Light`,
+- `provider orc hub orc.dal.hub.none` claims no devices, so every `Light`,
   `Button`, and `Sensor` is virtual and dispatch skips them.
-- `provider broker orc.dal.broker.readonly` connects and subscribes to the
+- `provider orc broker orc.dal.broker.readonly` connects and subscribes to the
   real broker named by `mqtt_host` but drops every publish, so you can
   watch the house's devices without being able to command them.
 

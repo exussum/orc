@@ -31,17 +31,21 @@ feed <name> <secret> [<theme>]
 
 | Setting           | Meaning                                                                        |
 | ----------------- | ------------------------------------------------------------------------------ |
-| `backend`         | `orc_extras.calendar.dal.ical` fetches real feeds; `...dal.stub` returns none. |
 | `cron`            | When to refresh the feeds (five fields, in `tz`).                              |
 | `window_hours`    | How far ahead each refresh looks.                                              |
 | `max_events`      | Cap on events taken from one feed per refresh.                                 |
 | `warning_minutes` | Lead time for the warning tone before each event.                              |
 | `http_timeout`    | Seconds to wait for a feed.                                                    |
 
+In `config.ccfg`, this line fetches no feeds and returns no events:
+
+```
+provider orc_extras.calendar feed orc_extras.calendar.dal.stub
+```
+
 ## Example
 
 ```
-setting backend         orc_extras.calendar.dal.ical
 setting cron            '10,25,40,55 8-21 * * *'
 setting window_hours    20
 setting max_events      50

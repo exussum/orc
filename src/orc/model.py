@@ -556,7 +556,6 @@ class Plugin:
     module: ModuleType
     section: str | None = None  # a section is what renders a button; None = no button
     icon: str = "rocket-launch"
-    backend: ModuleType | None = None
 
 
 @dataclass

@@ -12,7 +12,7 @@ battery, weak signal, going offline) is an `ATTENTION` alert.
 2. Declare each sensor in `config.ccfg` with its YoLink device id as the
    target.
 3. Add the plugin line:
-   `plugin 'Test Leak Sensor' orc_extras.yolink test_sensor --section device --backend orc_extras.yolink.dal.yosmart`.
+   `plugin 'Test Leak Sensor' orc_extras.yolink test_sensor --section device`.
 4. Restart orc. The state page gains a **YoLink Sensor** section with each
    sensor's state, battery, signal, report interval and last change.
 
@@ -45,5 +45,5 @@ The label is the name used in every log line and notification. With no
   line replaces the wet one.
 - Pressing a sensor's row in **YoLink Sensor** runs the full wet path for
   that sensor and clears it five seconds later: a drill for the alert
-  devices. `--backend orc_extras.yolink.dal.stub` leaves the cloud out for
-  a dev server.
+  devices. `provider orc_extras.yolink cloud orc_extras.yolink.dal.stub`
+  leaves the cloud out for a dev server.

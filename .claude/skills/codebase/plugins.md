@@ -15,7 +15,7 @@ Follow them when touching a plugin; don't move code just to match unless asked.
 - `plugins.py`: core-called handlers. Listeners `_on_<thing>`, scheduled jobs `_run_<thing>`, entry points public verbs (`pair`, `sleep`, `wake`). Helpers `_private` unless another module uses them.
 - `web.py`: blueprint `bp`, `@bp.get`/`@bp.post`; imported as `<plugin>_bp`.
 - `api.py`: internal API for the plugin's own modules (calendar, gmail_sorter, lg_ac). The outward surface is `plugins.py`: core reaches `CONFIG`, `GRAMMAR`, `SERIALIZERS` and handlers through it.
-- `dal/` only with a real backend and a stub; interface in `interfaces.py`.
+- `dal/` only with a real backend and a stub; interface in `interfaces.py`. The module's `Services` class has a field per service, its real module as the default (`drive: DriveService = tomtom`), handed over with `services=Services` in `declare` and read with `ctx.config.services_for(Services).drive`; a `provider orc_extras.travel drive orc_extras.travel.dal.drive.stub` line picks another. orc's own `Services` is in `src/orc/dal/interfaces.py`, declared by `collect_declarations`; its lines start `provider orc`.
 - Module docstrings go in `README.md`. Process-wide side effects (tracing, threads) start in `setup`, not `declare`.
 - Declare handlers by full dotted path, not re-exports from `__init__.py`.
 - `Log` (the plugin's `LogSourceEnum`) is defined once, in `model.py` when it exists.

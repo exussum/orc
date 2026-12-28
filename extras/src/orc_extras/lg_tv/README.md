@@ -11,7 +11,7 @@ from the UI.
    the `LGTV` device orc commands, the `WebOS` device holding the TV's
    hostname, and the `BroadLink` device holding the blaster's IP.
 2. Add the pairing button:
-   `plugin 'Pair LG TV' orc_extras.lg_tv pair_tv --section device --backend orc_extras.lg_tv.dal.webos`.
+   `plugin 'Pair LG TV' orc_extras.lg_tv pair_tv --section device`.
 3. Restart orc, open the state page's **TV** section and press the TV's
    row, then accept the prompt on the TV screen within its timeout. The
    client key lands in the `orc_lg_tv` table and survives restarts.
@@ -39,7 +39,8 @@ code comes from the `broadlink_codes` JSON named in `config.ccfg`, at
   can't switch it off again.
 - The **TV** state section shows each TV as on or off by probing the port,
   and each row is the pairing button for that TV.
-- `--backend orc_extras.lg_tv.dal.stub` fakes the TV for a dev server.
+- `provider orc_extras.lg_tv tv orc_extras.lg_tv.dal.stub` fakes the TV for
+  a dev server.
 
 ## Module summary
 

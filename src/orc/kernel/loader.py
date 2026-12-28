@@ -46,10 +46,10 @@ button <id> <group> [--stripe-from=<stripe_from> --stripe-to=<stripe_to>]
 
 person <name> <host> <mac>
 
-plugin <name> <module> [--section=<section>] [--icon=<icon>] [--backend=<module>]
-plugin <name> <module> <function> --section=<section> [--icon=<icon>] [--backend=<module>]
+plugin <name> <module> [--section=<section>] [--icon=<icon>]
+plugin <name> <module> <function> --section=<section> [--icon=<icon>]
 
-provider <key> <module>
+provider <owner> <service> <module>
 
 room <name> <devices> <state>
 
@@ -83,8 +83,8 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         "group": each(_group, default=tuple),
         "button": each(_button, default=tuple, types={"stripe_from": engine_cast.clock, "stripe_to": engine_cast.clock}),
         "theme": each(_theme, default=dict, types={"time": cast.when}),
-        "plugin": each(_plugin, default=list, types={"module": engine_cast.module, "backend": engine_cast.module}),
-        "provider": scalar(interfaces.Services, types={field: engine_cast.module for field in interfaces.Services._fields}),
+        "plugin": each(_plugin, default=list, types={"module": engine_cast.module}),
+        "provider": each(_provider, default=dict, types={"module": engine_cast.module}),
         "setting": scalar(
             m.Settings.build,
             types={
@@ -115,7 +115,7 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         person=tuple(m.Person(name, tuple(hosts)) for name, hosts in objects["person"].items()),
         plugin_modules=[p.module for p in objects["plugin"]],
         plugins=tuple(p for p in objects["plugin"] if p.section is not None),
-        provider=objects["provider"] or interfaces.Services(),
+        provider=objects["provider"],
         remote=objects["remote"],
         room=objects["room"],
         routine=objects["routine"],
@@ -124,6 +124,17 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         theme=objects["theme"],
         version=objects["version"].get("number"),
     )
+
+
+def pick_services(declared: dict[str, type[Any]], chosen: dict[str, dict[str, ModuleType]]) -> dict[type[Any], Any]:
+    """The services orc and each plugin declare: the ones the provider lines name, and the defaults for the rest."""
+    for owner, picks in chosen.items():
+        if owner not in declared:
+            raise ConfigError(f"No plugin line loads {owner!r}, or it has no services: expected one of {tuple(declared)}")
+        for service in picks:
+            if service not in declared[owner]._fields:
+                raise ConfigError(f"Unknown {owner} service {service!r} in provider line: expected one of {declared[owner]._fields}")
+    return {services: services(**chosen.get(owner, {})) for owner, services in declared.items()}
 
 
 def validate(config: SimpleNamespace) -> None:
@@ -158,7 +169,7 @@ def validate(config: SimpleNamespace) -> None:
     for member in config.enums.get("Presence", ()):
         if member.value not in names:
             raise ConfigError(f"Unknown person {member.value!r} for Presence device {member.name!r}: expected one of {names}")
-    if config.provider.push is webpush and not config.setting.base_url.startswith("https://"):
+    if config.services[interfaces.Services].push is webpush and not config.setting.base_url.startswith("https://"):
         raise ConfigError(f"Web Push signs with base_url as its contact claim, which needs https://, got {config.setting.base_url!r}")
 
 
@@ -205,12 +216,6 @@ def load_plugin_config(
     registry = getattr(config, "registry", None)
     devices = SimpleNamespace(enums=dict(registry.devices.items()) if registry else {})
     return SimpleNamespace(**command_cfg.load(text, grammar, serializers, variables=os.environ, define="let", ctx={"device": devices}))
-
-
-def resolve_backend(value: ModuleType | None) -> ModuleType:
-    if value is None:
-        raise ConfigError("plugin has no --backend configured")
-    return value
 
 
 def _command(objects: dict[str, Any], args: SimpleNamespace, tag: em.Condition | None = None) -> em.Command[em.Condition, m.Devices]:
@@ -362,7 +367,7 @@ def _button(objects: dict[str, Any], args: SimpleNamespace) -> None:
 
 
 def _plugin(objects: dict[str, Any], args: SimpleNamespace) -> None:
-    params = {key: value for key, value in (("section", args.section), ("icon", args.icon), ("backend", args.backend)) if value is not None}
+    params = {key: value for key, value in (("section", args.section), ("icon", args.icon)) if value is not None}
     if "section" in params:
         params["section"] = cast.section(params["section"])
     if args.function:
@@ -370,6 +375,10 @@ def _plugin(objects: dict[str, Any], args: SimpleNamespace) -> None:
         objects["plugin"].append(m.CallablePlugin(name=args.name, module=args.module, func=func, **params))
     else:
         objects["plugin"].append(m.Plugin(name=args.name, module=args.module, **params))
+
+
+def _provider(objects: dict[str, Any], args: SimpleNamespace) -> None:
+    objects["provider"].setdefault(args.owner, {})[args.service] = args.module
 
 
 def _routine(objects: dict[str, Any], args: SimpleNamespace) -> None:
