@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU General Public License along with
 # orc. If not, see <https://www.gnu.org/licenses/>.
 
-"""ThinQ2 "clip" codec, provisioning, and cert signing."""
-
 import datetime
 import enum
 import json
@@ -35,8 +33,8 @@ from orc import security
 from orc.model import CA, OFF, ON, AcState, Certificate
 from orc_extras.lg_ac import model as m
 
-_RESULT_OK = "0000"  # provisioning resultCode
-_VALID_FROM = datetime.datetime(2026, 6, 1, tzinfo=datetime.UTC)  # issued-cert validity window
+_RESULT_OK = "0000"
+_VALID_FROM = datetime.datetime(2026, 6, 1, tzinfo=datetime.UTC)
 _VALID_TO = datetime.datetime(2036, 6, 1, tzinfo=datetime.UTC)
 
 #
@@ -52,11 +50,11 @@ _ON = (True, "ON", "on", 1)
 class Query(enum.IntEnum):
     """TLV 0x1f5 query type sent to the device."""
 
-    CAPABILITIES = 1  # the capabilities schema
-    VALUES = 2  # current field values
+    CAPABILITIES = 1
+    VALUES = 2
 
 
-_ca: CA | None = None  # loaded CA, set by configure()
+_ca: CA | None = None
 
 
 @lru_cache
@@ -275,7 +273,7 @@ def _tlv(data: bytes, i: int) -> tuple[int, int]:
         start = i + 2 + n
     else:
         start = i + 2
-    return start, start + length  # value start, element end
+    return start, start + length
 
 
 def _children(data: bytes, start: int, end: int) -> list[tuple[int, int]]:

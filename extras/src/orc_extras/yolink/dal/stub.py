@@ -5,18 +5,16 @@ from orc import model as m
 from orc.log import ActiveTrigger
 from orc_extras.yolink.dal.interfaces import ConnectionCallback, ReportCallback
 
-SENSORS = {"Leak": {"state": ("normal", "alert"), "battery": (0, 1, 2, 3, 4)}}  # what ``report`` takes
 _FULL = {"state": "normal", "battery": 4}
 
-_sensors: dict[str, dict[str, Any]] = {}  # device id -> what it says; one not here is dry, on a full battery
+_sensors: dict[str, dict[str, Any]] = {}
 _on_report: ReportCallback = lambda device_id, data: None  # noqa: E731
 
 
 def report(status: m.Status) -> None:
-    """The sensor now says this. Before orc connects, it is what orc finds."""
     device_id, said = status.device.id, {status.attribute: status.new}
     _sensors[device_id] = {**_sensors.get(device_id, _FULL), **said}
-    trigger = ActiveTrigger.get()  # YoLink reports on its own thread, so the sender's trigger is not touched
+    trigger = ActiveTrigger.get()
     ActiveTrigger.set(m.Broker(device_id, origin="yolink", log_source=m.LogSource.PLUGIN))
     try:
         _on_report(device_id, said)

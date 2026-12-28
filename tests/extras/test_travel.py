@@ -238,7 +238,7 @@ def test_run_job_syncs_arrive_to_verified_time(ctx, monkeypatch, flight_travel_j
 
 
 def _with_runtime(ctx, rt):
-    ctx.scheduler.queue(plugins.QUEUE, lane=orc.model.Lane.BACKGROUND, persist=True)  # setup() does this at boot
+    ctx.scheduler.queue(plugins.QUEUE, lane=orc.model.Lane.BACKGROUND, persist=True)
     ctx.plugin_state = {travel: rt}
     return ctx
 

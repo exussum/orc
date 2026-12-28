@@ -7,9 +7,8 @@ from orc_engine import cast as engine_cast
 from orc_engine import model as em
 
 import orc_extras.entrance_sensor
-from orc.kernel import cast
 from orc.kernel.declarations import Declaration
-from orc.kernel.loader import load_plugin_config
+from orc.kernel.loader import cast_device, load_plugin_config
 from orc.model import AppContext, Commands, DeviceEnum, Routine
 from orc_extras.entrance_sensor import plugins
 
@@ -70,8 +69,8 @@ def setup(ctx: AppContext) -> None:
                 Settings,
                 types={
                     "cleanup_delay_minutes": engine_cast.int,
-                    "entrance": cast.device,
-                    "patio_door": cast.device,
+                    "entrance": cast_device,
+                    "patio_door": cast_device,
                     "snapshot": engine_cast.int,
                 },
             ),

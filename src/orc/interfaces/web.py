@@ -69,7 +69,6 @@ class ButtonCell:
 
     @property
     def no_func(self) -> bool:
-        """Nothing to run server-side: a plugin with no --function. Ad hocs carry commands."""
         return self.func is None and self.commands is None
 
 
@@ -182,8 +181,6 @@ def cfg() -> str:
     html = Markup("<pre>{}</pre>").format(_config_text(config.config_dir))
 
     states = [(title, fn()) for title, fn in config.registry.state_providers.items()]
-    # One button per device: each actionable state row whose action is a
-    # device-section plugin (row.action -> plugin name, row.name -> device).
     device_plugins = {p.name: p for p in config.plugins_in("device")}
     device_buttons = [row for title, rows in states for row in rows if row.action in device_plugins]
 
@@ -325,7 +322,6 @@ def _scene_layout(durations: dict[str, int]) -> tuple[list[SceneCell], list[Box]
     for id, shape in pack(_GRID_WIDTH, cells_by_group_id):
         page_boxes += boxes(shape)
         page_concave_corners += concave_corners(shape)
-        # row-major through the shape, so config order reads left to right, top to bottom
         for n, (x, y) in enumerate(sorted(shape, key=lambda c: (c[1], c[0]))):
             placed.append(SceneCell(cells_by_group_id[id][n], x, y, titles_by_group_id[id] if n == 0 else ""))
     return placed, page_boxes, page_concave_corners
@@ -349,12 +345,6 @@ class LogRow(NamedTuple):
 
 
 def group_log(lines: Sequence[m.Line]) -> list[LogRow]:
-    """Newest-first lines in, newest-first rows out. Pure: the page's view of the flat log.
-
-    Oldest first: a thread is one row where its oldest line is. A standalone Collapse line joins
-    the row before it when that is a standalone Collapse run from the same source within ROLLUP_WINDOW.
-    A run's row is headed by a summary line counting it, and its children are all the run's lines.
-    """
     groups: list[list[m.Line]] = []
     by_thread: dict[UUID, list[m.Line]] = {}
     for line in reversed(lines):

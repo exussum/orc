@@ -182,8 +182,8 @@ class TestIntercepts:
         api.restore_scene(api.ORC_SYSTEM_SNAPSHOT, ())
 
         assert update_light.call_args_list == [
-            call(Light.KITCHEN, m.OFF),  # the deliberate off
-            call(Light.KITCHEN, m.ON),  # resume undoes it
+            call(Light.KITCHEN, m.OFF),
+            call(Light.KITCHEN, m.ON),
             call(Light.DEN, m.OFF),
         ]
 
@@ -303,7 +303,6 @@ def test_button_ad_hoc_snap_no_stack(ctx, config_ad_hoc, command_dispatch, light
     with config_ad_hoc({"r": action}, reset_config=reset):
         ActiveTrigger.set(m.Button("1", log_source=m.LogSource.EXTERNAL))
         api.run_action("r")
-    # Existing snapshot is preserved (not popped, not overwritten) and no new one is taken.
     assert ctx.engine.snapshots()[api.ORC_SYSTEM_SNAPSHOT].routine is existing
     light_capture.assert_not_called()
     command_dispatch.assert_called_once_with((*reset.commands, *action.commands), force=True)

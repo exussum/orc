@@ -16,8 +16,6 @@ from orc.model import AppContext, DeviceEnum, DeviceNamespace, Registry
 
 @dataclass(frozen=True, kw_only=True)
 class Declaration:
-    """What orc or one plugin adds: returned by its `declare()`."""
-
     controllable: Iterable[str] = ()
     icons: Mapping[str, str] = field(default_factory=dict)
     dispatch: Mapping[str, Callable[..., None]] = field(default_factory=dict)

@@ -27,7 +27,6 @@ from tests.harness import DEVICES, manual_coordinator  # noqa: E402
 orc.config.load()
 
 
-# Seconds a test may take where pyproject.toml's timeout is too short: about twice the slowest in CI's test report.
 _SECONDS = {
     "tests/core/test_dal.py::TestKeepass": 2,
     "tests/extras/test_gmail_sorter_api.py": 8,  # the first to train loads sklearn

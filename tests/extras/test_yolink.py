@@ -48,7 +48,6 @@ def test_report_applies_with_or_without_battery(ctx, data, battery):
 
 @pytest.fixture
 def leak_reports():
-    """What orc hears from the leak sensors, as (device id, data)."""
     reports = []
     stub.connect("token", on_connection=lambda up: None, on_report=lambda id, data: reports.append((id, data)), timeout=1)
     return reports

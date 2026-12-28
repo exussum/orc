@@ -100,7 +100,7 @@ def test_delayed_ad_hoc_nests_under_queued_entry(flask_client, ctx, config_ad_ho
         flask_client.get("/api/run/r")
         [job] = ctx.scheduler.jobs(m.Queue.ADHOC)
         frozen.shift(timedelta(minutes=7))
-        run_job(job)
+        run_job(job, ctx)
     [queued] = group_log(api.context().log.lines())
     assert [render(child.text) for child in queued.children] == ["Running `r`"]
     command_dispatch.assert_called_once_with(action.commands, force=True)

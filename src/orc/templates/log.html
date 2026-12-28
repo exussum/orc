@@ -24,9 +24,9 @@
         .orc-log-hide-skipped [data-skipped] { display: none; }
     </style>
     <div class="mb-2 text-sm">
-        <button type="button" id="orc-log-skipped-toggle" class="text-gray-400 cursor-pointer">Hide skipped</button>
+        <button type="button" id="orc-log-skipped-toggle" class="text-gray-400 cursor-pointer">Show skipped</button>
     </div>
-    <div id="orc-log">
+    <div id="orc-log" class="orc-log-hide-skipped">
     {% for day, rows in entries_grouped %}
         {% call day_card(day, table_class="text-sm") %}
             <tr>

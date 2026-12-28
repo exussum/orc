@@ -14,7 +14,7 @@ Only when the user asks. The arguments name the files or change to commit and ma
 
 1. **Restating comments.** `git diff -U0 | grep '^+' | grep '#\|"""'`, plus new untracked files. Delete comments that say what the code says (`${CLAUDE_SKILL_DIR}/comments.md`).
 2. **Verify.** Run the `verify` skill until it passes; note files hooks rewrote. Stage nothing before it passes.
-3. **Grammar check.** If `git diff --stat` touches `GRAMMAR`, a plugin's `VOCABULARY` or config grammar, argparse options, plugin `README.md` tables, or adds a `raise ConfigError(...)` in `kernel/loader.py` rejecting a config that loaded before (a new class named `ConfigError` isn't it): read `${CLAUDE_SKILL_DIR}/grammar-version.md`.
+3. **Grammar check.** If `git diff --stat` touches `GRAMMAR`, a plugin's `VOCABULARY` or config grammar, argparse options, plugin `README.md` tables, or adds a `raise` in `kernel/loader.py` rejecting a config that loaded before: read `${CLAUDE_SKILL_DIR}/grammar-version.md`.
 4. **Split and stage.** One logical change per commit, files by name. Never `git add -A`/`git add .`, `CLAUDE.md` or anything under `.claude/plans/`.
 5. **Leak check** on staged added lines and the subject. No output = clean; fix every hit. Placeholders are fine: `example.com`, `127.0.0.1`, `0.0.0.0`, `tmp_path`.
 

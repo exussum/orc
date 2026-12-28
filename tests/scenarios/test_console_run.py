@@ -1,9 +1,7 @@
-from tests.harness import NOON
+from tests.harness.simulator import Log, Set
 
 
-def test_console_ad_hoc_reset_no_conflict(house):
-    house.at(NOON)
-    response = house.web.get("/api/run/AD_HOC_BEDROOM_ON")
-    assert response.status_code == 200
-    assert ("LAMP", "on") in house.commands()
-    assert not [line for line in house.activity() if "conflicting" in line]
+def test_ad_hoc_reset_has_no_conflict(house):
+    house.press_routine("AD_HOC_BEDROOM_ON")
+
+    assert house.did(Log, Set) == [Log("12:00", "manual", "Running `Bedroom On`"), Set("12:00", "LAMP", "on"), Set("12:00", "DEN", "off")]

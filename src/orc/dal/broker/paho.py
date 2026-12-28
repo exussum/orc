@@ -1,5 +1,3 @@
-"""The broker connection: one paho client shared by every adapter."""
-
 import functools
 import json
 import logging
@@ -22,7 +20,7 @@ _log = logging.getLogger(__name__)
 
 _MQTT_PORT = 1883
 
-_client: mqtt.Client | None = None  # the standing client, retained for publishing commands
+_client: mqtt.Client | None = None
 
 
 def register(adapter: Adapter) -> None:
@@ -103,7 +101,6 @@ def _new_client(secrets: m.Secrets, on_connect: Callable[..., None], on_message:
 def _on_connect(adapters: Sequence[Adapter], client: mqtt.Client, userdata: Any, flags: Any, rc: Any, *args: Any) -> None:
     if rc != 0:
         raise ConnectionRefusedError(f"mqtt: connect refused: {rc}")
-    # Subscribe after CONNACK: paho drops (does not queue) subscriptions made earlier.
     for adapter in adapters:
         for namespace in adapter.namespaces:
             client.subscribe(f"{namespace}/#", qos=0)

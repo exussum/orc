@@ -1,6 +1,3 @@
-# Separate from api.py to avoid a circular import: api.py imports these decorators
-# through orc.dal.sqlite, so anything that imports api must not live here.
-
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator

@@ -6,7 +6,6 @@ model: haiku
 effort: low
 ---
 
-
 # House status (read-only)
 
 Find the hosts, check each one, report. Only `dscacheutil`, `nc` and `curl` GETs; never SSH, never POST, never write a file. Hostnames and IPs never go into this repo: they stay in your report. Run from the repo root.

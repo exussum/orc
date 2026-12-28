@@ -96,9 +96,9 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
                 "presence_hours": engine_cast.int,
                 "checkin_hours": engine_cast.int,
                 "sunset_lead_hours": engine_cast.int,
-                "warning_device": cast.device,
-                "attention_device": cast.device,
-                "emergency_device": cast.device,
+                "warning_device": cast_device,
+                "attention_device": cast_device,
+                "emergency_device": cast_device,
             },
         ),
         "tag": array(m.BleTag),
@@ -128,7 +128,6 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
 
 
 def pick_services(declarations: Mapping[str, Declaration], overrides: dict[str, dict[str, ModuleType]]) -> dict[type[Any], Any]:
-    """Start with every default, then swap in the modules the provider lines name."""
     picked: dict[str, Any] = {owner: declaration.services() for owner, declaration in declarations.items() if declaration.services}
     for owner, modules in overrides.items():
         if owner not in picked:
@@ -207,6 +206,10 @@ def ac_state(members: tuple[m.DeviceEnum, ...], state: Any, enums: Mapping[str, 
     return state
 
 
+def cast_device(value: str, objects: Mapping[str, Any]) -> m.DeviceEnum:
+    return cast.resolve_device(value, objects["device"].enums).one()
+
+
 def load_plugin_config(
     name: str,
     config: Any,
@@ -214,8 +217,8 @@ def load_plugin_config(
     serializers: Mapping[str, scalar | group | array | raw | each],
 ) -> SimpleNamespace:
     text = config.plugin_configs[name]
-    # Seed the parse with the sealed device registry so cast.devices/cast.device
-    # resolve in plugin configs the same way they do in the main config; a parse
+    # Seed the parse with the sealed device registry so device names resolve
+    # in plugin configs the same way they do in the main config; a parse
     # from declare() runs before the registry exists and gets no devices.
     registry = getattr(config, "registry", None)
     devices = SimpleNamespace(enums=dict(registry.devices.items()) if registry else {})
@@ -223,8 +226,9 @@ def load_plugin_config(
 
 
 def _command(objects: dict[str, Any], args: SimpleNamespace, tag: em.Condition | None = None) -> em.Command[em.Condition, m.Devices]:
-    devices = cast.devices(args.devices, objects)
-    state = ac_state(devices.all(), cast.state(args.state), objects["device"].enums, source=args.devices)
+    enums = objects["device"].enums
+    devices = cast.resolve_device(args.devices, enums)
+    state = ac_state(devices.all(), cast.state(args.state), enums, source=args.devices)
     return em.Command[em.Condition, m.Devices](devices, state, tag=tag)
 
 
@@ -316,7 +320,7 @@ def _include(objects: dict[str, Any], spec: str) -> tuple[em.Command[em.Conditio
     if (commands := named.get(name)) is None:
         raise ValueError(f"Unknown command {name!r}: expected one of {tuple(named)}")
     if minus:
-        removed = set(cast.devices(minus, objects).all())
+        removed = set(cast.resolve_device(minus, objects["device"].enums).all())
         kept = [(command, tuple(d for d in command.subject.all() if d not in removed)) for command in commands]
         commands = tuple(replace(command, subject=m.Devices(members)) for command, members in kept if members)
     if not commands:
@@ -357,7 +361,7 @@ def _ad_hoc(objects: dict[str, Any], args: SimpleNamespace) -> None:
 def _remote(objects: dict[str, Any], args: SimpleNamespace) -> None:
     if args.event not in m.ButtonEvent:
         raise ValueError(f"Invalid button event {args.event!r}: expected one of {sorted(m.ButtonEvent)}")
-    objects["remote"] = (*objects["remote"], m.Remote(cast.device(args.device, objects), args.button, args.event, args.action))
+    objects["remote"] = (*objects["remote"], m.Remote(cast_device(args.device, objects), args.button, args.event, args.action))
 
 
 def _group(objects: dict[str, Any], args: SimpleNamespace) -> None:

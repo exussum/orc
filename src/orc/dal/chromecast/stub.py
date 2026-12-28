@@ -52,7 +52,6 @@ def set_volume(device: m.DeviceEnum, lvl: int) -> None:
 
 
 def set_state(device: m.DeviceEnum, value: int | m.Playback) -> None:
-    """Someone sets its volume, or starts, pauses or stops it, by hand."""
     match value:
         case m.Playback.STOPPED:
             stop(device)

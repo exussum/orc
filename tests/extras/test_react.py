@@ -1,5 +1,4 @@
 from datetime import UTC, timedelta
-from types import SimpleNamespace
 
 import pytest
 from command_cfg import ConfigError
@@ -163,7 +162,7 @@ def test_switch_already_on_scheds_nothing(ctx, react_rules, device_report):
 
 
 def test_switch_off_cancels_pending_jobs(ctx, pending_jobs, device_report):
-    device_report("3", {"switch": m.OFF}, m.ON)  # reverse edge cancels the pending
+    device_report("3", {"switch": m.OFF}, m.ON)
     assert pending_jobs not in {job.id for job in queued(ctx)}
 
 
@@ -238,17 +237,15 @@ def test_set_clause_targets(react_rules, index, subject):
 
 
 def test_target_must_match_action_kind():
-    objects = {"device": SimpleNamespace(enums={"Light": Light, "AC": AC})}
+    types = {"Light": Light, "AC": AC}
     with pytest.raises(ValueError):
-        react._parse_target("Light.DEN", m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75), objects)
+        react._parse_target("Light.DEN", m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75), types)
     with pytest.raises(ValueError):
-        react._parse_target("AC", m.STOP, objects)
+        react._parse_target("AC", m.STOP, types)
 
 
 def test_motion_trigger_with_target_no_if(ctx, react_rules):
-    # regression: docopt's optional-group matching lets the bracketed `if <device> is
-    # <condition>` absorb a stray token even without the literal if/is present, which
-    # made a bare `set <target> <action>` (no if step) misparse as `set <action>`
+    # docopt lets the optional `if <device> is <condition>` swallow a stray token, which broke a bare `set <target> <action>`
     rules = react_rules
     assert rules[7].condition == model.Transition(model.MqttDeviceSubject(Sensor.HALL, "motion"), "active")
     assert rules[7].rule.steps[0].condition == em.And()
@@ -404,7 +401,7 @@ def test_range_fires_only_on_entry(ctx, ruleset, dispatches, device_report):
     ac = m.AcState(m.ON, m.AcMode.COOL, "low", temperature=72)
     ruleset(_make_range(Sensor.HALL, model.MqttDeviceSubject(Sensor.HALL, "temperature"), 68, 75, m.Devices(AC), ac), {"5": Sensor.HALL})
     device_report(Sensor.HALL.value, {"temperature": 70})
-    assert dispatches() == [(AC.BEDROOM, ac)]  # AC comes on
+    assert dispatches() == [(AC.BEDROOM, ac)]
 
     ctx.api.dispatch.reset_mock()
     ctx.frozen.move_to(_past_cooldown(1))
@@ -412,11 +409,11 @@ def test_range_fires_only_on_entry(ctx, ruleset, dispatches, device_report):
     ctx.api.dispatch.assert_not_called()
 
     ctx.frozen.move_to(_past_cooldown(2))
-    device_report(Sensor.HALL.value, {"temperature": 80})  # genuinely leaves the range
+    device_report(Sensor.HALL.value, {"temperature": 80})
     ctx.api.dispatch.assert_not_called()
 
     ctx.frozen.move_to(_past_cooldown(3))
-    device_report(Sensor.HALL.value, {"temperature": 71})  # and re-enters
+    device_report(Sensor.HALL.value, {"temperature": 71})
     assert dispatches() == [(AC.BEDROOM, ac)]
 
 
@@ -442,7 +439,7 @@ def test_range_fires_after_cooldown(ctx, ruleset, dispatches, device_report):
     ctx.api.dispatch.reset_mock()
     ctx.frozen.move_to(NOW + timedelta(seconds=4))
     device_report(Sensor.HALL.value, {"temperature": 70}, 80)
-    ctx.api.dispatch.assert_not_called()  # still inside the cooldown: nothing fires, nothing is scheduled
+    ctx.api.dispatch.assert_not_called()
     assert ctx.scheduler.jobs(m.Queue.ADHOC) == []
 
     ctx.frozen.move_to(NOW + timedelta(seconds=6))
@@ -695,7 +692,7 @@ def test_crossed_up_in_cooldown_waits_next_rise(ctx, ruleset, dispatches, device
     ctx.frozen.move_to(NOW + timedelta(seconds=2))
     device_report(Sensor.HALL.value, {"temperature": 51}, 56)
     device_report(Sensor.HALL.value, {"temperature": 56}, 51)
-    ctx.api.dispatch.assert_not_called()  # crossed again, but still inside the cooldown
+    ctx.api.dispatch.assert_not_called()
 
     ctx.frozen.move_to(NOW + timedelta(seconds=6))
     device_report(Sensor.HALL.value, {"temperature": 57}, 56)

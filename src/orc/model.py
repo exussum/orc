@@ -343,7 +343,7 @@ class Skipped:
 
 @dataclass(frozen=True)
 class Collapse:
-    """The line may roll up with its neighbours in the page view (display only)."""
+    pass
 
 
 type LineAttr = Notified | Link | Skipped | Collapse
@@ -379,7 +379,6 @@ class Line(NamedTuple):
 
     @property
     def skipped(self) -> str | None:
-        """The skip reason, or None when the line is not skipped. An empty reason still counts as skipped."""
         return next((attr.reason for attr in self.metadata if isinstance(attr, Skipped)), None)
 
     @property
@@ -459,12 +458,10 @@ class AcMode(StrEnum):
 
 @dataclass(frozen=True)
 class AcState:
-    """What an AC is doing, or what a command asks of it: a field left None is unsaid."""
-
     power: str | None = None
     mode: str | None = None
     fan_mode: str | None = None
-    current_temperature: float | None = field(default=None, compare=False, kw_only=True)  # the room's; moves on its own
+    current_temperature: float | None = field(default=None, compare=False, kw_only=True)  # moves on its own
     temperature: float | None = None
 
     @override
@@ -483,8 +480,6 @@ class ColorMode(StrEnum):
 
 @dataclass(frozen=True)
 class LightState:
-    """What a light is doing, or what a command asks of it: a field left None is unsaid."""
-
     switch: str | None = None
     level: int | None = None
     hue: int | None = None
@@ -593,6 +588,10 @@ class Secrets:
     other: dict[str, str] = field(default_factory=dict)
 
 
+class JobFunc(Protocol):
+    def __call__(self, payload: Any, *, ctx: AppContext) -> Any: ...
+
+
 class Scheduler(Protocol):
     def service(self, fn: Callable[[threading.Event], None], *, name: str) -> None: ...
     def queue(self, name: QueueName, *, lane: Lane, persist: bool = False) -> None: ...
@@ -600,7 +599,7 @@ class Scheduler(Protocol):
     def resume(self) -> None: ...
     def once(
         self,
-        func: Any,
+        func: JobFunc,
         when: datetime,
         payload: Any = None,
         *,
@@ -608,8 +607,8 @@ class Scheduler(Protocol):
         name: str | None = None,
         queue: QueueName = Queue.ADHOC,
     ) -> AnyJob[Any]: ...
-    def now(self, func: Any, payload: Any = None, *, name: str | None = None, queue: QueueName = Queue.ADHOC) -> AnyJob[Any]: ...
-    def cron(self, func: Any, crontab: str, *, id: str, name: str, queue: QueueName = Queue.ADHOC) -> AnyJob[Any]: ...
+    def now(self, func: JobFunc, payload: Any = None, *, name: str | None = None, queue: QueueName = Queue.ADHOC) -> AnyJob[Any]: ...
+    def cron(self, func: JobFunc, crontab: str, *, id: str, name: str, queue: QueueName = Queue.ADHOC) -> AnyJob[Any]: ...
     def sync(self, wanted: Iterable[Job[Any]], queue: QueueName) -> None: ...
     def cancel(self, id: str, queue: QueueName) -> bool: ...
     def pause_job(self, id: str, disable: bool, queue: QueueName) -> bool: ...
@@ -794,18 +793,7 @@ class DeviceNamespace:
 
 @dataclass
 class Registry:
-    """What plugins registered, built per config load and exposed as
-    ``orc.config.registry``.
-
-    ``scripts`` maps served filename to the plugin's JS file on disk; all enabled
-    plugins' files are served in the ``/hooks.js`` bundle and register themselves
-    with the browser hooks. ``button_labels`` are keyed by button/action id, not device
-    type, so they sit alongside ``devices``. ``device_icons``/``controllable_devices``/
-    ``dispatch_handlers`` are likewise keyed by device type name, alongside ``devices``
-    rather than folding into a per-device wrapper record.
-    ``state_providers`` are registered by setup hooks (``api.add_state_provider``)
-    and called fresh by consumers on each request, so the returned rows reflect live
-    device state."""
+    """What plugins registered. Device fields are keyed by device type name, `button_labels` by button id."""
 
     devices: DeviceNamespace
     device_icons: dict[str, str]

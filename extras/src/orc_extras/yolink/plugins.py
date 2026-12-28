@@ -22,8 +22,6 @@ type TransitionCallback = Callable[[str, TransitionKind, Any, Any], None]
 STATE_DRY = "normal"
 STATE_WET = "alert"
 
-# Flap suppression: the real backend auto-reconnects transient drops, so only treat
-# the connection as down once we've seen several disconnects in a short window.
 _FLAP_WINDOW_SEC = 60
 _FLAP_THRESHOLD = 3
 
@@ -78,7 +76,7 @@ def simulate_transition(ctx: m.AppContext, name: str, on_transition: TransitionC
         return False
     _fire(on_transition, "leak", name, prev, STATE_WET)
 
-    def _revert() -> None:
+    def _revert(payload: None, *, ctx: m.AppContext) -> None:
         if states.update(device_id, _transition_to(ctx, STATE_DRY, require=STATE_WET)) is not None:
             _fire(on_transition, "leak", name, STATE_WET, STATE_DRY)
 
@@ -120,7 +118,6 @@ def _run(ctx: m.AppContext, backend: CloudBackend, on_transition: TransitionCall
             _log.exception("yolink: connect failed; retrying in 60s")
             stop.wait(60)
             continue
-        # Re-auth a few minutes before the token expires
         stop.wait(max(60, expires_in - 300))
         session.close()
 
@@ -141,7 +138,6 @@ def _on_report(ctx: m.AppContext, on_transition: TransitionCallback, device_id: 
     if "battery" in data:
         data["battery"] = m.BatteryLevel.from_fraction(data["battery"], 4)
 
-    # collect transitions inside the atomic update, fire after releasing the lock
     captured: dict[str, Any] = {"name": None, "transitions": []}
 
     def apply(current: SensorState | None) -> SensorState | None:
@@ -197,7 +193,6 @@ def _transition_to(ctx: m.AppContext, new_state: str, require: str | None = None
 
 
 def _set_connected(ctx: m.AppContext, on_transition: TransitionCallback, connected: bool) -> None:
-    # collect (name, prior state) inside the atomic update, fire after releasing the lock
     fired: list[tuple[str, str]] = []
 
     def apply(current: SensorState | None) -> SensorState | None:

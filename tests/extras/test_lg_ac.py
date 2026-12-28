@@ -456,7 +456,6 @@ def test_ac_status_disconnected_dev_blank():
 
 @pytest.fixture
 def ac_statuses():
-    """What orc hears from the one AC on the stub hub, which starts off."""
     statuses = []
     orc_api.add_listener(statuses.append)
     hub.register(stub.Thinq({AC.BEDROOM.value: "Bedroom"}))

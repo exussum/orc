@@ -186,7 +186,6 @@ def _make_cast(level=0.5, media_app_running=False, app_id=None, player_state="ID
 
 @contextmanager
 def _fake_cast(level=0.5, media_app_running=False, casts=None):
-    """Patch connections to return `casts` in order; one cast is reused for every connection."""
     import socket
 
     if casts is None:
@@ -359,10 +358,6 @@ def _noop(payload=None):
     pass
 
 
-def _needs_person(person):
-    pass
-
-
 def _job(id, run_at, *, disable=False):
     return Job(run_at, None, _noop, id=id, name=id, disable=disable)
 
@@ -394,16 +389,6 @@ def test_sync_removes_unwanted_keeps_past_due(scheduler):
     scheduler.sync([_job("past", now - timedelta(minutes=1)), _job("gone", now + timedelta(hours=1))], m.Queue.IOT)
     scheduler.sync([], m.Queue.IOT)
     assert [job.id for job in scheduler.jobs(m.Queue.IOT)] == ["past"]
-
-
-def test_cron_rejects_a_function_orc_queue_cannot_run(scheduler):
-    with pytest.raises(TypeError, match="person"):
-        scheduler.cron(_needs_person, "* * * * *", id="c", name="c")
-
-
-def test_sync_rejects_a_function_orc_queue_cannot_run(scheduler):
-    with pytest.raises(TypeError, match="person"):
-        scheduler.sync([Job(utcnow() + timedelta(hours=1), None, _needs_person, "Ann", id="a", name="a")], m.Queue.IOT)
 
 
 def test_sync_updates_payload_keeps_pause(scheduler):
@@ -607,7 +592,8 @@ class TestKeepass:
         kp = create_database(path / "secrets.kdbx", password="open sesame")
         kp.add_entry(kp.root_group, "MARKET_HOLIDAYS_URL", "", "https://m")
         kp.add_entry(kp.root_group, "FEED_URL", "", "https://x")
-        # argon2 at the file's default cost is 0.19s per open; these tests only need the format
+        # KeePass makes every open slow (0.19s) so passwords are hard to guess. This file is a throwaway, so turn that off:
+        # I = rounds, M = bytes of memory, P = threads.
         params = kp.kdbx.header.value.dynamic_header.kdf_parameters.data.dict
         params["I"].value, params["M"].value, params["P"].value = 1, 1 << 14, 1
         kp.save()

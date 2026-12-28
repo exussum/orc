@@ -2,7 +2,6 @@ import asyncio
 import atexit
 import dataclasses
 import functools
-import inspect
 import logging
 import os
 import signal
@@ -35,22 +34,6 @@ from orc.log import ActiveTrigger, LogContext, on_running
 
 if TYPE_CHECKING:
     from orc.dal.interfaces import OnQueueEvent
-
-
-def check_job(func: Callable[..., Any], payload: Any) -> None:
-    """Raises TypeError when orc_queue would fail to run func with this payload, so a mistake shows at the call that queues
-    it. orc_queue's run passes only the arguments named ``payload`` and ``ctx``, by keyword, and only those func takes:
-    so func may not need any other argument, and a payload is passed only to a func that takes one by that name."""
-    name = getattr(func, "__qualname__", repr(func))
-    params = inspect.signature(func).parameters
-    for param in params.values():
-        if param.name in ("payload", "ctx") or param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
-            continue
-        if param.default is param.empty:
-            raise TypeError(f"job {name} needs argument {param.name!r}, which orc_queue never passes; take payload or ctx instead")
-    takes_payload = params.get("payload") is not None and params["payload"].kind in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY)
-    if payload is not None and not takes_payload:
-        raise TypeError(f"job {name} is given a payload, but takes no payload parameter; orc_queue would drop it")
 
 
 class Scheduler:
@@ -106,7 +89,6 @@ class Scheduler:
     # fmt: off
     def once(self, func: Any, when: datetime, payload: Any = None, *,
              id: str | None = None, name: str | None = None, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
-        check_job(func, payload)
         job = Job(aware(when), None, func, payload, id=id or str(uuid.uuid7()), name=name, meta=LogContext.active())
         with self._lock:
             self._queues[queue].add(job)
@@ -118,7 +100,6 @@ class Scheduler:
 
     def cron(self, func: Any, crontab: str, *, id: str, name: str, queue: m.QueueName = m.Queue.ADHOC) -> AnyJob[Any]:
         # Each tick is its own run: the trigger carries, the thread does not.
-        check_job(func, None)
         job: AnyJob[Any] = oq.schedule(crontab, self._tz, func, id_template=id, name=name, meta=LogContext(ActiveTrigger.get(), None))
         with self._lock:
             self._queues[queue].add(job)
@@ -126,8 +107,6 @@ class Scheduler:
 
     def sync(self, wanted: Iterable[Job[Any]], queue: m.QueueName) -> None:
         jobs = {job.id: job for job in wanted}
-        for job in jobs.values():
-            check_job(job.fn, job.payload)
         now = utcnow()
         with self._lock:
             queue_ = self._queues[queue]

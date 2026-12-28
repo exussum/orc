@@ -12,15 +12,15 @@ Decisions, not facts the code shows: don't move code toward a different principl
 
 ## Code standards
 
-- Layering: `interfaces/` → `api` → `dal`; nothing reaches past its neighbour; sole exception `runner`'s boot wiring. `import-linter` enforces interfaces → dal, core → plugins, plugin → plugin (contracts in `pyproject.toml`).
-- Plugins reach runtime state only through `ctx`, passed explicitly. Callbacks core calls without arguments (listeners, state providers, threads) are bound with `partial(fn, ctx)` in `setup`; shared live state goes in `ctx.plugin_state[<plugin module>]`, stored at setup only. Plugins import orc's leaf modules (`model`, `log` for `ActiveTrigger`, `kernel.cast`, `kernel.loader`, `plugins`, `collections`, `security`) and `orc_engine`, never `orc`, `orc.config` or `orc.api` at top level (`declarations._check_contract` catches module-level holds; review the rest). Plugin needs are solved plugin-side; core isn't extended for one plugin. Isolation between plugins: `plugins.md`.
+- Layering: `interfaces/` → `api` → `dal`; nothing reaches past its neighbour; sole exception `runner`'s boot wiring (broker register/start, `net.presence`, constructing `Scheduler`). `import-linter` enforces interfaces → dal, core → plugins, plugin → plugin (contracts in `pyproject.toml`).
+- Plugins reach runtime state only through `ctx`, passed explicitly. Callbacks core calls without arguments (listeners, state providers, threads) are bound with `partial(fn, ctx)` in `setup`; shared live state goes in `ctx.plugin_state[<plugin module>]`, first stored in `setup`. Plugins import orc's leaf modules (`model`, `log` for `ActiveTrigger`, `kernel.cast`, `kernel.declarations`, `kernel.loader`, `plugins`, `collections`, `security`) and `orc_engine`, never `orc`, `orc.config` or `orc.api` at top level (`declarations._check_contract` catches module-level holds; review the rest). Plugin needs are solved plugin-side; core isn't extended for one plugin. Isolation between plugins: `plugins.md`.
 - DAL backends read `orc.config` at use (`orc.config.secrets.<field>`, `orc.config.settings.<field>`), never at import or as a boot-time argument.
 - Module layout: docstring, imports, constants and one-line type aliases, public classes, public functions, private classes, private functions; callers above callees; no `# --- section ---` markers.
 - `match` over `if`/`isinstance` when branching on a value's type, decomposing it (class patterns, tuple or sequence unpacking), or testing one subject against enum members; `if/elif/else` for other exclusive conditions.
 - Nothing for symmetry: no flag, branch or config key no code path consumes.
 - Operator-tunable values live in `config.ccfg`. Internal literals stay inline until reused or unclear, then become module-local `UPPER_CASE`.
 - Core user-visible strings go through `log.Message`; plugins keep their own.
-- Every trigger is built at its call site, never a shared constant: the log joins a trigger's lines into its open thread by trigger identity (`model/triggers.md`).
+- Every trigger is built at its call site, never a shared constant: triggers are equal by id, so a shared one would make separate causes equal (`model/triggers.md`).
 - command-cfg factories return NamedTuples or models, never dicts.
 - Timezones: every datetime aware in `config.settings.tz`; "now" is `api.local_now()`; every scheduler trigger gets the tz; external times converted at the boundary (iCal `.astimezone(tz)`, open-meteo's `timezone` parameter). A naive datetime is a bug.
 - Newest Python syntax (`requires-python`); CPython upgrades are opportunistic.

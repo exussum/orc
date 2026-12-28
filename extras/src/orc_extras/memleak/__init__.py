@@ -130,7 +130,7 @@ def _next_snapshot(now: datetime, minute: int) -> datetime:
     return at
 
 
-def _snapshot(*, ctx: AppContext) -> None:
+def _snapshot(payload: None, *, ctx: AppContext) -> None:
     ctx.plugin_state[orc_extras.memleak].history.append(sample(ctx.api.local_now()))
 
 

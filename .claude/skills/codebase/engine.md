@@ -1,6 +1,6 @@
 # orc_engine types (`em.*`)
 
-Separate repo (`orc-engine` on GitHub, pinned in `pyproject.toml`), no README: read `.venv/lib/python3.*/site-packages/orc_engine/model.py` (types) and `engine.py` (`Runtime.evaluate`, the world a condition reads). Re-check before relying on a note; correct wrong ones. orc's types built on these: `model/`.
+Separate repo (`orc-engine` on GitHub, pinned in `pyproject.toml`), no README: read `.venv/lib/python3.*/site-packages/orc_engine/model.py` (types) and `engine.py` (`Runtime.evaluate`, the world a condition reads). Re-check before relying on a note. orc's types built on these: `model/`.
 
 ## Base types
 `Command`, `Subject`, `World`, `Rule`, `Action`, `Step`, `Watch`, `SnapShot`, `Change`; conditions `Condition`, `Always`, `Never`, `And`, `Or`, `Not`, `Eq`, `In`, `Has`, `Changed`, `During`; outcomes `Report`, `Defer`, `Cancel`, `Drop`, `Cooldown`.

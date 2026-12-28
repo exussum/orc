@@ -19,7 +19,7 @@ def patched(ctx, boot):
     on = (em.Command(m.Devices(lights.<NAME>), m.ON), em.Command(m.Devices(lights.<NAME>), 60))
     sound = (em.Command(cast, 40), em.Command(cast, m.RESUME))
     ActiveTrigger.set(m.Button("demo", log_source=m.LogSource.MANUAL))
-    ctx.log.write("Snapshot demo")
+    ctx.log.write(m.Text.literal("Snapshot demo"))
     with patch.object(api, "capture_lights", return_value=on), patch.object(api, "capture_sounds", return_value=sound):
         api.override_scene(api.ORC_SYSTEM_SNAPSHOT, (), api.local_now() + timedelta(hours=1), "demo")
 
@@ -27,4 +27,4 @@ runner._start_services = patched
 runner.flask()
 ```
 
-Start: `ORC_CONFIG_DIR=src uv run python <launcher>`. System page: Internals → Status (both accordions start collapsed); log: `/log/`.
+Start: `ORC_CONFIG_DIR=src uv run python <launcher>`.

@@ -43,8 +43,6 @@ class ImapConnection(Protocol):
 
 
 class InboxMessage(NamedTuple):
-    """`uid` addresses the message within one session; `id` (X-GM-MSGID) is stable across sessions."""
-
     uid: str
     id: str
     received: datetime
@@ -137,8 +135,6 @@ def _user_label_names(lines: Sequence[ImapItem]) -> list[str]:
 
 
 class Mailbox:
-    """Every Gmail message lives in All Mail with its labels, so one read-write selection serves every call."""
-
     def __init__(self, conn: ImapConnection) -> None:
         self._conn = conn
 

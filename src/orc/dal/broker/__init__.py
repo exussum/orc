@@ -1,9 +1,3 @@
-"""Adapter routing shared by every broker backend: the adapter list, the listener bus,
-inbound documents routed by their first topic segment to the adapter that declared
-that namespace, and commands routed by device type to the adapter's ``encode``.
-The ``hub`` provider is registered at boot; plugins register theirs during setup.
-"""
-
 import json
 import logging
 from collections.abc import Callable, Sequence
@@ -19,7 +13,7 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 adapters: list[Adapter] = []
-status_listeners: list[Callable[[m.Status], None]] = []  # run on the broker's thread; keep them fast and don't block
+status_listeners: list[Callable[[m.Status], None]] = []
 
 
 def register(adapter: Adapter, publish: Callable[[m.Message], None]) -> None:
@@ -62,9 +56,6 @@ def receive(topic: str, payload: bytes) -> None:
             _fire(status_listeners, topic, status)
 
 
-# The adapter always sees a dict: the parsed object, or {} for an empty payload (the
-# hub's command echoes and button-clearing publishes), a bare value (a setLevel
-# echo), or anything that isn't JSON. The AC appends a null terminator to its JSON.
 def parse(payload: bytes) -> dict[str, Any]:
     try:
         doc = json.loads(payload.rstrip(b"\x00")) if payload else {}

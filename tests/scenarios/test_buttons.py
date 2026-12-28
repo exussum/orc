@@ -1,13 +1,10 @@
 from orc import config
 from orc import model as m
-from tests.harness import NOON
-from tests.harness.simulator import status
+from tests.harness.simulator import Set, status
 
 
-def test_button_press_runs_off_network_thread(house):
-    house.at(NOON)
+def test_press_runs_its_routine(house):
     house.do(status(config.devices.Button.REMOTE, m.ButtonEvent.PUSHED, 1))
-    assert house.commands() == []
+    house.run_ready_jobs()
 
-    house.run_all_jobs()
-    assert house.commands() == [("LAMP", "on"), ("DEN", "on")]
+    assert house.did(Set) == [Set("12:00", "LAMP", "on"), Set("12:00", "DEN", "on")]

@@ -125,7 +125,7 @@ def test_event_without_summary_untitled(rebuild):
 
 @pytest.fixture
 def rebuild(ctx, monkeypatch):
-    ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)  # setup() does this at boot
+    ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)
     ctx.api.local_now.side_effect = lambda: START
     ctx.api.calculate_theme.return_value = "work day"
     ctx.api.fetch_jobs.return_value = []
@@ -253,7 +253,7 @@ def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
     frozen_clock.move_to(start)
     ctx.api.local_now.side_effect = lambda: datetime.now(UTC)  # follow the frozen clock, not the fixture's START
     ctx.api.calculate_theme.return_value = None
-    ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)  # setup() does this at boot
+    ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)
     queue = ctx.scheduler.queues()[plugins.QUEUE]
     ctx.api.fetch_jobs.side_effect = lambda name: ctx.scheduler.jobs(plugins.QUEUE)
     ctx.config.secrets.other = {"ICS": "https://feed.example/a.ics"}

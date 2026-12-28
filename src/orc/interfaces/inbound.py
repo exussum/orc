@@ -14,7 +14,6 @@ def on_message(topic: str, payload: bytes) -> None:
 
 
 def on_heard(person: str, when: datetime) -> None:
-    # Called inside a run (a rescan's LAN sniff), the run's trigger and thread stay in force.
     if ActiveTrigger.get() is ActiveTrigger.DEFAULT and ActiveThread.get() is None:
         ActiveTrigger.set(m.Trigger("ble", log_source=m.LogSource.SYSTEM))
     api.mark_present([person], when)
@@ -42,8 +41,6 @@ def _repeat_key(job: Any) -> str | None:
 
 
 def on_failed(*, queue: Any, job: Any, error: Exception, ctx: m.AppContext) -> None:
-    # Runs on the worker that ran the job, after its RUNNING listener set the job's trigger and log thread: the line joins
-    # that run. The trigger is the system's for the line only, and is put back after.
     key = _repeat_key(job)
     if key is not None:
         with _failing_lock:
@@ -65,20 +62,20 @@ def on_succeeded(*, job: Any, **_: Any) -> None:
             _failing.discard(key)
 
 
-def rebuild_iot_cron() -> None:
+def rebuild_iot_cron(payload: None, *, ctx: m.AppContext) -> None:
     ActiveTrigger.set(m.Trigger("iot", log_source=m.LogSource.SYSTEM))
     api.rebuild_iot_schedule()
 
 
-def check_presence_cron() -> None:
+def check_presence_cron(payload: None, *, ctx: m.AppContext) -> None:
     ActiveTrigger.set(m.Trigger("presence", log_source=m.LogSource.SYSTEM))
     api.check_presence()
 
 
-def refresh_tag_keys_cron() -> None:
+def refresh_tag_keys_cron(payload: None, *, ctx: m.AppContext) -> None:
     ActiveTrigger.set(m.Trigger("findhub", log_source=m.LogSource.SYSTEM))
     api.refresh_tag_keys()
 
 
-def refresh_stats_cron() -> None:
+def refresh_stats_cron(payload: None, *, ctx: m.AppContext) -> None:
     api.refresh_retry_stats()

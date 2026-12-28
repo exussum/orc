@@ -8,7 +8,7 @@ from orc_engine import model as em
 from orc import model as m
 
 DEFAULT_PAUSE = timedelta(minutes=10)
-COOLDOWN = timedelta(seconds=10)  # a (rule, device) won't re-fire within this window — breaks flapping loops
+COOLDOWN = timedelta(seconds=10)
 
 TRIGGERS = {"on": "switch", "off": "switch", "open": "contact", "closed": "contact", "active": "motion", "inactive": "motion"}
 
