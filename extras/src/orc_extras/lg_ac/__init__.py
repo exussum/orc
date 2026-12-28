@@ -8,18 +8,20 @@ nginx presents the LG cert on :443 and rewrites the device's root paths to it.
 """
 
 from functools import partial
+from types import ModuleType
 from typing import Any, NamedTuple
 
 from command_cfg import scalar
 from orc_engine import cast
 
 import orc_extras.lg_ac
+from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Secrets
 from orc_extras.lg_ac import api, plugins, web
 from orc_extras.lg_ac.dal.capture import Capture
+from orc_extras.lg_ac.dal.mqtt import thinq
 from orc_extras.lg_ac.dal.mqtt.interfaces import Transport
-from orc_extras.lg_ac.dal.mqtt.thinq import Thinq
 from orc_extras.lg_ac.model import Settings
 
 CONFIG = "orc_extras/lg_ac"
@@ -30,6 +32,10 @@ setting <key> <value>
 
 _SECRET_CA_CERT = "LG_THINQ_CA_CERT"
 _SECRET_CA_KEY = "LG_THINQ_CA_KEY"
+
+
+class Services(NamedTuple):
+    ac: ModuleType = thinq
 
 
 class State(NamedTuple):
@@ -60,7 +66,7 @@ def setup(ctx: AppContext) -> None:
     if s.fqdn.endswith(".example"):
         raise RuntimeError("lg_ac: set 'fqdn' in lg_ac.ccfg to this server's real FQDN (still the .example placeholder)")
     capture = Capture()
-    adapter = Thinq(
+    adapter = ctx.config.services_for(Services).ac.Thinq(
         {str(device.value): device.label or device.name for device in ctx.config.devices.AC}, capture.record if s.capture else None
     )
     ctx.plugin_state[orc_extras.lg_ac] = State(s, adapter, capture)
@@ -70,8 +76,9 @@ def setup(ctx: AppContext) -> None:
     ctx.api.add_state_provider("AC", partial(plugins._ac_status, adapter, ctx))
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(
+def declare(config: Any) -> Declaration:
+    return Declaration(
+        services=Services,
         setup=[setup],
         blueprints={"enroll": web.lg_ac_bp},
         secrets={

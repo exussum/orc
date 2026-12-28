@@ -57,7 +57,7 @@ def secrets() -> None:
     parser = argparse.ArgumentParser(
         prog="orc-secrets",
         description="Fetch the secrets a config names and check each one the way startup does: "
-        "every secret a selected provider, plugin or tag line declares must be set and well-formed. "
+        "every secret orc and its plugins declare must be set and well-formed. "
         "BWS_ACCESS_TOKEN is the Bitwarden machine token itself, not a URL.",
     )
     parser.add_argument("config", type=Path, help="config.ccfg, or the directory holding it")
@@ -67,7 +67,7 @@ def secrets() -> None:
         os.environ["BWS_ACCESS_TOKEN"] = "data:," + quote(token, safe="")
     config.load(m.Secrets(), {})
     fetched = config.providers.secrets.fetch_secrets()
-    needs = config.secret_needs
+    needs = config.registry.secrets
     problems = check_secrets(fetched, needs)
     for name in sorted(needs):
         print(f"{name:<40} {f'bad: {problems[name]}' if name in problems else 'ok'}")

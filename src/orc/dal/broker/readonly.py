@@ -2,7 +2,6 @@
 
 import logging
 import sys
-from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -15,7 +14,6 @@ if TYPE_CHECKING:
 
 _log = logging.getLogger(__name__)
 
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = paho.REQUIRED_SECRETS
 
 print("warning: broker provider is read-only — subscribed to the real broker, every publish is dropped", file=sys.stderr)
 

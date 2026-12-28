@@ -14,7 +14,6 @@ from orc_extras.travel.dal.drive import tomtom
 from orc_extras.travel.dal.flight import stub as flight_stub
 
 import orc
-from orc.kernel.declarations import Declarations
 from tests.harness import plugin_config, queued, texts
 
 ARRIVE = datetime(2026, 1, 1, 12, tzinfo=UTC)
@@ -36,20 +35,18 @@ def travel_db():
 
 
 def test_travel_declares_cfg_keys():
-    builder = Declarations(plugin_configs=plugin_config(travel, "travel"))
-    travel.declare(builder)
-    assert builder.secrets == {"TOMTOM_KEY": cast.nonblank, "AERODATABOX_KEY": cast.nonblank}
+    config = SimpleNamespace(plugin_configs=plugin_config(travel, "travel"))
+    assert travel.declare(config).secrets == {"TOMTOM_KEY": str, "AERODATABOX_KEY": str}
 
 
 def test_travel_cfg_loads(ctx):
     ctx.plugin_state = {}
     ctx.config.secrets.other = {"TOMTOM_KEY": "placeholder", "AERODATABOX_KEY": "placeholder"}
     ctx.config.plugin_configs = plugin_config(travel, "travel")
+    ctx.config.services = {travel.Services: travel.Services(drive_stub, flight_stub)}
     travel.setup(ctx)
     rt = ctx.plugin_state[travel]
     assert rt.settings == m.Settings(
-        drive_backend="orc_extras.travel.dal.drive.stub",
-        flight_backend="orc_extras.travel.dal.flight.stub",
         tomtom_secret="TOMTOM_KEY",
         aerodatabox_secret="AERODATABOX_KEY",
         http_timeout=120,
@@ -250,7 +247,7 @@ def _runtime(extras, buffer=0):
     return m.Runtime(
         drive=drive_stub,
         flight=flight_stub,
-        settings=m.Settings("d", "f", "T", "A", 120, buffer),
+        settings=m.Settings("T", "A", 120, buffer),
         extras=extras,
         places=[],
         origin="40.7,-74.0",

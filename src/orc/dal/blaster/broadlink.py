@@ -1,13 +1,10 @@
 import base64
 import json
-from collections.abc import Callable
 from typing import Any
 
 import broadlink as bl
 
 from orc import model as m
-
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 
 
 def tv_toggle(device: m.DeviceEnum, codes_file: str) -> None:

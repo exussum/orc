@@ -80,7 +80,7 @@ To run orc against real devices, you need the following:
 - A host with the same packages as the quick start: uv, Git LFS, PortAudio,
   and libpcap.
 - An MQTT broker, with the Hubitat MQTT Export app pointed at it. A house
-  with no Hubitat names `provider hub orc.dal.hub.none` instead and has no
+  with no Hubitat names `provider orc hub orc.dal.hub.none` instead and has no
   `Light`, `Button`, or `Sensor` devices.
 - A secrets provider: a Bitwarden Secrets Manager account, which is the
   default, or a KeePass file. See [Secrets](#secrets-bitwarden).
@@ -221,30 +221,29 @@ Two config surfaces:
 ## Secrets (Bitwarden)
 
 With the default `secrets` provider (`orc.dal.secrets.bws`), secrets are
-pulled from Bitwarden Secrets Manager by name. Each consumer declares the
-secrets it reads and the shape each must have: a real provider backend
-through a `REQUIRED_SECRETS` constant, a plugin through the `secrets=`
-argument of its `declare()` hook. Startup checks every declared secret
-before any plugin's `setup()` runs and fails with the full list of
-problems, so what is required follows the providers and plugins the config
-selects; a stub provider declares nothing. A blank value counts as missing
-wherever a secret is read.
+pulled from Bitwarden Secrets Manager by name. orc and each plugin declare
+the secrets they need, and the shape each must have, as the `secrets=` of a
+`Declaration`. Startup checks every declared secret before any
+plugin's `setup()` runs and fails with the full list of problems. A
+plugin's secrets are needed only if the config loads it; orc's own always
+are, even for a service whose `provider` line names a stub. A blank value
+counts as missing.
 
-| Key                    | Declared by               | Shape                                 |
+| Key                    | Used by                   | Shape                                 |
 | ---------------------- | ------------------------- | ------------------------------------- |
 | `MARKET_HOLIDAYS_URL`  | `orc.dal.holiday.polygon` | http(s) URL returning market holidays |
 | `VAPID_PRIVATE_KEY`    | `orc.dal.push.webpush`    | base64url 32-byte EC key              |
-| `MQTT_USER`            | nobody (optional)         | Hubitat MQTT broker username          |
-| `MQTT_PASSWORD`        | nobody (optional)         | Hubitat MQTT broker password          |
+| `MQTT_USER`            | the broker (optional)     | Hubitat MQTT broker username          |
+| `MQTT_PASSWORD`        | the broker (optional)     | Hubitat MQTT broker password          |
 | `FIND_HUB_USERNAME`    | `orc.dal.findhub.nova`    | the Find Hub account's Google address |
 | `FIND_HUB_AAS_TOKEN`   | `orc.dal.findhub.nova`    | its long-lived Android auth token     |
 | `FIND_HUB_ANDROID_ID`  | `orc.dal.findhub.nova`    | Android id the token was minted for   |
 | `FIND_HUB_OWNER_KEY`   | `orc.dal.findhub.nova`    | 32-byte hex owner key                 |
-| plugin secrets         | the plugin's `declare`    | see the plugin's README               |
+| plugin secrets         | the plugin                | see the plugin's README               |
 
 ### Secrets in a KeePass database (`orc.dal.secrets.keepass`)
 
-`provider secrets orc.dal.secrets.keepass` reads the same names from
+`provider orc secrets orc.dal.secrets.keepass` reads the same names from
 `secrets.kdbx` beside `config.ccfg` instead of Bitwarden: one entry per
 secret, the name as the entry title and the value as its password. Any
 KeePass app edits the file. Startup reads the master password from the
@@ -363,17 +362,20 @@ pre-commit install
 
 ### Stubs and real backends
 
-Every capability is a `provider` line naming a backend module. The sample
-config names the stubs (`orc.dal.<capability>.stub`), so every device and
-secret integration is faked in memory. A real installation names the real
-backends instead, for example `provider weather orc.dal.weather.open_meteo`;
-`secrets`, `hub`, `broker`, `chromecast`, `audio`, `push`, and
-`findhub` default to their real backend when the `provider` line is
-omitted, so a production config only needs to name `weather`, `holiday`,
-and `blaster`. An explicit `provider` line, stub or real, always overrides
-the default.
+Every service has a real backend, which orc uses unless a `provider` line
+names another. The line says who uses the service (`orc` or a plugin's
+module), which service it is, and the module to use:
 
-`provider hub` names the hub whose MQTT messages orc speaks. For a hub other
+```
+provider orc              weather orc.dal.weather.stub
+provider orc_extras.lg_tv tv      orc_extras.lg_tv.dal.stub
+```
+
+orc and each plugin declare the services they have. The sample
+config names orc's stubs (`orc.dal.<service>.stub`), so every device and
+secret integration is faked in memory.
+
+`provider orc hub` names the hub whose MQTT messages orc speaks. For a hub other
 than Hubitat, write a module like `orc.dal.hub.hubitat` and name it there.
 
 The stub broker, `orc.dal.broker.stub`, is a Hubitat hub in memory: it has
@@ -382,9 +384,9 @@ reports back, and opens no connection.
 
 Two backends are for development against a real house:
 
-- `provider hub orc.dal.hub.none` claims no devices, so every `Light`,
+- `provider orc hub orc.dal.hub.none` claims no devices, so every `Light`,
   `Button`, and `Sensor` is virtual and dispatch skips them.
-- `provider broker orc.dal.broker.readonly` connects and subscribes to the
+- `provider orc broker orc.dal.broker.readonly` connects and subscribes to the
   real broker named by `mqtt_host` but drops every publish, so you can
   watch the house's devices without being able to command them.
 

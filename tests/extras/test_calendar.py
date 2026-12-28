@@ -14,7 +14,6 @@ from orc_extras.calendar.plugins import ALARM, CONFIG, GRAMMAR, SERIALIZERS, WAR
 
 import orc.interfaces.web
 from orc import model as m
-from orc.kernel.declarations import Declarations
 from orc.kernel.loader import load_plugin_config
 from tests.harness import plugin_config, queued, render, run_job, texts
 
@@ -279,16 +278,14 @@ def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
 
 
 def test_calendar_declares_feeds_as_urls():
-    builder = Declarations(plugin_configs=plugin_config(calendar, "calendar"))
-    calendar.declare(builder)
-    assert builder.secrets == {"ICS_URL": cast.url, "ICS_URL_PERSONAL": cast.url}
+    config = SimpleNamespace(plugin_configs=plugin_config(calendar, "calendar"))
+    assert calendar.declare(config).secrets == {"ICS_URL": cast.url, "ICS_URL_PERSONAL": cast.url}
 
 
 def test_calendar_cfg_loads(ctx):
     ctx.config.plugin_configs = plugin_config(calendar, "calendar")
     loaded = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
     assert loaded.setting == calendar.plugins.Settings(
-        backend="orc_extras.calendar.dal.stub",
         cron="10,25,40,55 8-21 * * *",
         window_hours=20,
         max_events=50,

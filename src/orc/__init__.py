@@ -1,16 +1,17 @@
 import os
 import sys
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any
 
 from command_cfg import ConfigError
 
 from orc import model as m
 from orc.collections import of_type
+from orc.dal.interfaces import Services
 from orc.dal.secrets import stub as secrets_stub
-from orc.kernel.declarations import collect_declarations
-from orc.kernel.loader import check_secrets, parse_config, secret_needs, validate
+from orc.kernel.declarations import Declaration, build_registry, collect_declarations
+from orc.kernel.loader import check_secrets, parse_config, pick_services, validate
 
 Light: type[m.DeviceEnum] = m.DeviceEnum("Light", {}, module="orc")  # type: ignore[call-arg,arg-type,assignment]
 Chromecast: type[m.DeviceEnum] = m.DeviceEnum("Chromecast", {}, module="orc")  # type: ignore[call-arg,arg-type,assignment]
@@ -49,8 +50,10 @@ class Config:
         self.plugin_configs = {p.relative_to(plugins_dir).with_suffix("").as_posix(): p.read_text() for p in plugins_dir.glob("**/*.ccfg")}
 
         parsed = parse_config((Path(self.config_dir) / "config.ccfg").read_text(), zigbee_config)
+        declarations = collect_declarations(parsed.plugin_modules, self.plugin_configs)
+        parsed.services = pick_services(declarations, parsed.providers)
         validate(parsed)
-        self._install(parsed)
+        self._install(parsed, declarations)
 
         self.default_config = self.routines["ROUTINE_DEFAULT"]
         self.reset_config = self.routines["ROUTINE_RESET"]
@@ -67,33 +70,29 @@ class Config:
     def plugins_in(self, section: str) -> tuple[m.Plugin, ...]:
         return tuple(p for p in self.plugins if p.section == section)
 
-    def plugin_for(self, module: ModuleType) -> m.CallablePlugin:
-        plugin = next((p for p in self.plugins if p.module is module), None)
-        if plugin is None:
-            raise ConfigError(f"No plugin line configured for module {module.__name__!r}")
-        return plugin
+    def services_for[S](self, services: type[S]) -> S:
+        return self.services[services]
 
     def _check_secrets(self, secrets: m.Secrets) -> None:
         if self.providers.secrets is secrets_stub:
             return
-        if problems := check_secrets(secrets, self.secret_needs):
+        if problems := check_secrets(secrets, self.registry.secrets):
             raise ConfigError("Secrets: " + "; ".join(f"{name} {problem}" for name, problem in problems.items()))
 
-    def _install(self, parsed: SimpleNamespace) -> None:
+    def _install(self, parsed: SimpleNamespace, declarations: dict[str, Declaration]) -> None:
         self.settings = parsed.setting
         self.plugins = parsed.plugins
-        declarations = collect_declarations(parsed.plugin_modules, self.plugin_configs)
 
         if "orc.api" in sys.modules:  # a load can run before api is imported (the blank pass, extras conftest) — and needs no dispatch
-            sys.modules["orc.api"].declare_core(declarations)
+            declarations["orc.api"] = sys.modules["orc.api"].declare_core()
 
         globals().update(parsed.enums)
-        self.registry = declarations.build(parsed.enums)
+        self.registry = build_registry(declarations, parsed.enums)
         self.virtual_devices = parsed.virtual_devices
 
         self.people = parsed.person
-        self.providers = parsed.provider
-        self.secret_needs = secret_needs(self.registry, parsed.provider)
+        self.services = parsed.services
+        self.providers = self.services[Services]
         self.tags = parsed.tag
         self.routines = parsed.routine
         self.themes = parsed.theme

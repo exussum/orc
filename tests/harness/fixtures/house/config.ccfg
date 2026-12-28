@@ -1,32 +1,32 @@
 version 10
 
-setting base_url        http://orc.test
-setting lan_domain      lan.test
-setting jobs_db         :memory:
-setting media_dir       /tmp/orc-media
-setting lat             40.7
-setting long            -74.0
-setting broadlink_codes broadlink.json
-setting mqtt_host       localhost
+setting base_url          http://orc.test
+setting lan_domain        lan.test
+setting jobs_db           :memory:
+setting media_dir         /tmp/orc-media
+setting lat               40.7
+setting long              -74.0
+setting broadlink_codes   broadlink.json
+setting mqtt_host         localhost
 setting warning_device    Chromecast.KITCHEN
 setting attention_device  USB.DESK
 setting emergency_device  Chromecast.KITCHEN
 setting emergency_routine ROUTINE_RESET
 
-provider secrets   orc.dal.secrets.stub
-provider weather   orc.dal.weather.stub
-provider holiday   orc.dal.holiday.stub
-provider broker    orc.dal.broker.stub
-provider chromecast orc.dal.chromecast.stub
-provider blaster   orc.dal.blaster.stub
-provider hub       orc.dal.hub.stub
-provider audio     orc.dal.audio.stub
-provider push      orc.dal.push.stub
-provider findhub   orc.dal.findhub.stub
+provider orc secrets    orc.dal.secrets.stub
+provider orc weather    orc.dal.weather.stub
+provider orc holiday    orc.dal.holiday.stub
+provider orc broker     orc.dal.broker.stub
+provider orc chromecast orc.dal.chromecast.stub
+provider orc blaster    orc.dal.blaster.stub
+provider orc hub        orc.dal.hub.stub
+provider orc audio      orc.dal.audio.stub
+provider orc push       orc.dal.push.stub
+provider orc findhub    orc.dal.findhub.stub
 
-device only Light KITCHEN kitchen-1
+device only Light      KITCHEN kitchen-1
 device only Chromecast KITCHEN kitchen-cast
-device only USB DESK desk-usb
+device only USB        DESK    desk-usb
 
 routine define ROUTINE_DEFAULT Default
 routine define ROUTINE_RESET   Reset
@@ -34,4 +34,4 @@ routine append ROUTINE_RESET Light on
 
 theme "work day" ROUTINE_DEFAULT 07:00
 theme "day off"  ROUTINE_DEFAULT 09:00
-plugin 'Enable Notifications'  orc.plugins  --section system --icon bell
+plugin 'Enable Notifications' orc.plugins --section system --icon bell

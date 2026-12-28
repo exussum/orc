@@ -1,31 +1,32 @@
 version 10
 
-setting base_url         http://orc.internal.example
-setting lan_domain       orc.internal.example
-setting jobs_db          /tmp/scenario-jobs.sqlite
-setting media_dir        /tmp/scenario-media
-setting lat              40.7143
-setting long             -74.0060
-setting broadlink_codes  /etc/orc/broadlink_codes.json
-setting mqtt_host        hubitat.example
-setting warning_device   Chromecast.KITCHEN
-setting attention_device USB.DESK
-setting emergency_device USB.DESK
+setting base_url          http://orc.internal.example
+setting lan_domain        orc.internal.example
+setting jobs_db           /tmp/scenario-jobs.sqlite
+setting media_dir         /tmp/scenario-media
+setting lat               40.7143
+setting long              -74.0060
+setting broadlink_codes   /etc/orc/broadlink_codes.json
+setting mqtt_host         hubitat.example
+setting warning_device    Chromecast.KITCHEN
+setting attention_device  USB.DESK
+setting emergency_device  USB.DESK
 setting emergency_routine ROUTINE_EMERGENCY
 
-provider secrets    orc.dal.secrets.stub
-provider weather    orc.dal.weather.stub
-provider holiday    orc.dal.holiday.stub
-provider chromecast orc.dal.chromecast.stub
-provider blaster    orc.dal.blaster.stub
-provider hub        orc.dal.hub.stub
-provider broker     orc.dal.broker.stub
-provider audio      orc.dal.audio.stub
-provider push       orc.dal.push.stub
-provider findhub    orc.dal.findhub.stub
+provider orc              secrets    orc.dal.secrets.stub
+provider orc              weather    orc.dal.weather.stub
+provider orc              holiday    orc.dal.holiday.stub
+provider orc              chromecast orc.dal.chromecast.stub
+provider orc              blaster    orc.dal.blaster.stub
+provider orc              hub        orc.dal.hub.stub
+provider orc              broker     orc.dal.broker.stub
+provider orc              audio      orc.dal.audio.stub
+provider orc              push       orc.dal.push.stub
+provider orc              findhub    orc.dal.findhub.stub
+provider orc_extras.lg_ac ac         orc_extras.lg_ac.dal.mqtt.stub
 
 device define Light
-device add Light LAMP 'bedroom lamp'  --room Bedroom
+device add Light LAMP 'bedroom lamp'     --room Bedroom
 device add Light DEN  'living room desk'
 device seal Light
 
@@ -34,14 +35,14 @@ device add USB DESK Speaker
 device seal USB
 
 device only Chromecast KITCHEN kitchen-cast --room Living
-device only Button     REMOTE REMOTE     --room Living
-device only AC BEDROOM clip-1
+device only Button     REMOTE  REMOTE       --room Living
+device only AC         BEDROOM clip-1
 device only LGTV
 device only WebOS
 device only Leak
 
 device define Sensor
-device add Sensor HALL 'entrance motion'
+device add Sensor HALL  'entrance motion'
 device add Sensor PATIO 'patio door'
 device add Sensor FRONT FRONT
 device seal Sensor
@@ -62,24 +63,25 @@ person Ann ann.example aa:bb:cc:dd:ee:01
 tag    Ann 'Ann Tag'
 person Bo  bo.example  aa:bb:cc:dd:ee:03
 person Cy  cy.example  aa:bb:cc:dd:ee:02
-tag    Bo 'Bo Tag'
+tag    Bo  'Bo Tag'
 
-ad_hoc define AD_HOC_SILENCE           Silence           --section scene --no-reset Chromecast stop
-ad_hoc define AD_HOC_ENTRANCE_OFF      'Entrance Off'    --section scene --no-reset Light off
-ad_hoc define AD_HOC_ENTRANCE_DAY      'Entrance Day'    --section scene --no-reset Light on
-ad_hoc define AD_HOC_ENTRANCE_EVENING  'Entrance Evening' --section scene --no-reset Light on
-ad_hoc define AD_HOC_ENTRANCE_NIGHT    'Entrance Night'  --section scene --no-reset Chromecast stop
+ad_hoc define AD_HOC_SILENCE             Silence               --section scene --no-reset Chromecast stop
+ad_hoc define AD_HOC_ENTRANCE_OFF        'Entrance Off'        --section scene --no-reset Light      off
+ad_hoc define AD_HOC_ENTRANCE_DAY        'Entrance Day'        --section scene --no-reset Light      on
+ad_hoc define AD_HOC_ENTRANCE_EVENING    'Entrance Evening'    --section scene --no-reset Light      on
+ad_hoc define AD_HOC_ENTRANCE_NIGHT      'Entrance Night'      --section scene --no-reset Chromecast stop
 ad_hoc define AD_HOC_ENTRANCE_OVER_NIGHT 'Entrance Over Night' --section scene --no-reset Chromecast stop
-ad_hoc define AD_HOC_ENTRANCE_MORNING  'Entrance Morning' --section scene --no-reset Light on
-ad_hoc define AD_HOC_RESUME            Resume            --section scene --no-reset Light on
-ad_hoc define AD_HOC_RESET             Reset             --section scene --no-reset Light off
-ad_hoc define AD_HOC_BEDROOM_ON        'Bedroom On'      --section scene
-ad_hoc append .                       Light.LAMP on
+ad_hoc define AD_HOC_ENTRANCE_MORNING    'Entrance Morning'    --section scene --no-reset Light      on
+ad_hoc define AD_HOC_RESUME              Resume                --section scene --no-reset Light      on
+ad_hoc define AD_HOC_RESET               Reset                 --section scene --no-reset Light      off
+ad_hoc define AD_HOC_BEDROOM_ON          'Bedroom On'          --section scene
+ad_hoc append .                          Light.LAMP on
 
 remote Button.REMOTE 1 pushed AD_HOC_RESUME
 
 plugin 'Entrance Sensor' orc_extras.entrance_sensor
 plugin React             orc_extras.react --section system
+plugin 'LG AC'           orc_extras.lg_ac
 plugin Battery           orc.plugins.battery
 plugin Buttons           orc.plugins.buttons
 # validate() requires both themes; the day off theme is never reached by these scenarios.

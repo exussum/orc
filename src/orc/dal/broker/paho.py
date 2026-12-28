@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 _log = logging.getLogger(__name__)
 
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 
 _MQTT_PORT = 1883
 

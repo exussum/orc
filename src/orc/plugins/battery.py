@@ -2,11 +2,12 @@ from functools import partial
 from typing import Any
 
 from orc import model as m
+from orc.kernel.declarations import Declaration
 from orc.log import ActiveTrigger, Message
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(setup=[setup])
+def declare(config: Any) -> Declaration:
+    return Declaration(setup=[setup])
 
 
 def setup(ctx: m.AppContext) -> None:

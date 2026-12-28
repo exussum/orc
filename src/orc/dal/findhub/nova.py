@@ -15,25 +15,16 @@
 # You should have received a copy of the GNU General Public License along with
 # orc. If not, see <https://www.gnu.org/licenses/>.
 
-from collections.abc import Callable
 from typing import Any
 from uuid import uuid4
 
 import gpsoauth
 import requests
 from google.protobuf import descriptor_pb2, message_factory
-from orc_engine import cast
 
 import orc
 from orc import model as m
 from orc import security
-
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {
-    "find_hub_username": cast.nonblank,
-    "find_hub_aas_token": cast.nonblank,
-    "find_hub_android_id": cast.nonblank,
-    "find_hub_owner_key": cast.hex32,
-}
 
 _NOVA_URL = "https://android.googleapis.com/nova/nbe_list_devices"
 _ADM_SCOPE = "oauth2:https://www.googleapis.com/auth/android_device_manager"

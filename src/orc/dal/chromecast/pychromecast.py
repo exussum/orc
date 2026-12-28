@@ -16,8 +16,6 @@ import orc
 from orc import model as m
 from orc.dal.chromecast import check_length, tts_url
 
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
-
 logging.getLogger("pychromecast.controllers").addFilter(lambda record: "no session is active" not in record.getMessage())
 
 _YDL_OPTS: dict[str, Any] = {

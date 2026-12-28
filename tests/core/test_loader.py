@@ -3,20 +3,29 @@ from datetime import UTC, time, timedelta
 from functools import cache
 from types import SimpleNamespace
 
+import example
 import pytest
+from example.dal.bar import globex
+from example.dal.foo import acme
+from example.dal.foo import stub as foo_stub
 from orc_engine import cast, engine
 from orc_engine import model as em
 
 from orc import model as m
 from orc.dal.audio import pyaudio
+from orc.dal.blaster import broadlink
 from orc.dal.chromecast import pychromecast
+from orc.dal.holiday import polygon
 from orc.dal.hub import hubitat
+from orc.dal.interfaces import Services
 from orc.dal.push import webpush
 from orc.dal.secrets import bws
 from orc.dal.secrets import stub as secrets_stub
+from orc.dal.weather import open_meteo
 from orc.kernel import loader
+from orc.kernel.declarations import collect_declarations
 from orc.kernel.loader import CONFIG_VERSION, ConfigError, parse_config, validate
-from tests.harness import LOADER
+from tests.harness import LOADER, plugin_config
 
 _PARSE_ERRORS = [
     ("device_type_not_defined", "name 'Foo' is not defined — device types must be defined and sealed first"),
@@ -57,6 +66,13 @@ _PARSE_ERRORS = [
     ("include_unknown_command", "Unknown command 'NOPE'"),
     ("include_leaves_nothing", "Include 'X - Light' leaves no commands"),
     ("include_bad_syntax", "Invalid include 'X + Light.B'"),
+    ("provider_import_failure", "line 1: Cannot load module 'example.dal.foo.acne'"),
+]
+
+_SERVICE_ERRORS = [
+    ("provider_unknown_service", "Unknown orc service 'wether' in provider line: expected one of ('secrets', 'weather',"),
+    ("provider_unknown_plugin_service", "Unknown example service 'fo' in provider line: expected one of ('foo', 'bar')"),
+    ("provider_plugin_not_loaded", "No plugin line loads 'example', or it has no services: expected one of ('orc',)"),
 ]
 
 
@@ -84,6 +100,15 @@ def test_condition_holds_against_world():
 @cache
 def parse(case):
     return parse_config((LOADER / f"{case}.ccfg").read_text())
+
+
+def services(case):
+    declared = collect_declarations(parse(case).plugin_modules, plugin_config(example, "example"))
+    return loader.pick_services(declared, parse(case).providers)
+
+
+def parse_with_services(case):
+    return SimpleNamespace(**vars(parse(case)), services=services(case))
 
 
 def test_devs_build_enums_with_rooms():
@@ -156,7 +181,6 @@ _VALIDATE_ERRORS = [
     ),
     ("validate_empty_setting", "Missing required settings: mqtt_host"),
     ("validate_unknown_emergency_routine", r"Unknown routine 'ROUTINE_EMERGENCY': expected one of \('ROUTINE_RESET', 'ROUTINE_DEFAULT'\)"),
-    ("core", "Missing required providers: weather, holiday, blaster"),
     ("validate_missing_routines", "Missing required routines: ROUTINE_DEFAULT, ROUTINE_RESET"),
     ("validate_polar_sun_times", "Latitude 70.0 has days without a sunrise or sunset: Welcome"),
     ("validate_missing_themes", "Missing required themes: day off, work day"),
@@ -171,12 +195,12 @@ _VALIDATE_ERRORS = [
 @pytest.mark.parametrize("case, error", _VALIDATE_ERRORS, ids=[case for case, _ in _VALIDATE_ERRORS])
 def test_validate_rejects(case, error):
     with pytest.raises(ConfigError, match=error):
-        validate(parse(case))
+        validate(parse_with_services(case))
 
 
 def test_validate_accepts_complete_cfg():
-    parsed = SimpleNamespace(**vars(parse("core")))
-    parsed.provider = parse("provider").provider
+    parsed = parse_with_services("core")
+    parsed.services = services("provider")
     validate(parsed)
 
 
@@ -185,7 +209,7 @@ def test_tag_lines_parse():
 
 
 def test_validate_accepts_presence_device():
-    validate(parse("presence_device"))
+    validate(parse_with_services("presence_device"))
 
 
 @pytest.mark.parametrize(
@@ -207,12 +231,6 @@ def test_check_secrets_reads_typed_fields():
     }
 
 
-def test_secret_needs_merge_providers_plugins():
-    registry = SimpleNamespace(secrets={"PLUGIN_KEY": cast.nonblank})
-    providers = (SimpleNamespace(REQUIRED_SECRETS={"market_holidays_url": cast.url}), SimpleNamespace(REQUIRED_SECRETS={}), None)
-    assert loader.secret_needs(registry, providers) == {"market_holidays_url": cast.url, "PLUGIN_KEY": cast.nonblank}
-
-
 @pytest.mark.parametrize(
     ("shape", "value", "ok"),
     [
@@ -229,8 +247,6 @@ def test_secret_needs_merge_providers_plugins():
         (cast.pem_cert, "junk", False),
         (cast.pem_key, secrets_stub.fetch_secrets().other["X_KEY"], True),
         (cast.pem_key, "junk", False),
-        (cast.nonblank, "anything", True),
-        (cast.nonblank, "", False),
     ],
 )
 def test_secret_casts(shape, value, ok):
@@ -364,7 +380,7 @@ def test_provider_imports_backends():
     from orc.dal.secrets import stub as secrets_stub
     from orc.dal.weather import stub as weather_stub
 
-    providers = parse("provider").provider
+    providers = services("provider")[Services]
     assert providers.secrets is secrets_stub
     assert providers.weather is weather_stub
     assert providers.holiday is holiday_stub
@@ -374,16 +390,31 @@ def test_provider_imports_backends():
     assert providers.audio is audio_stub
 
 
-def test_unnamed_providers_default_real_or_none():
-    provider = parse("core").provider
-    assert (provider.secrets, provider.chromecast, provider.hub, provider.audio, provider.push) == (
-        bws,
-        pychromecast,
-        hubitat,
-        pyaudio,
-        webpush,
-    )
-    assert (provider.weather, provider.holiday, provider.blaster) == (None, None, None)
+def test_unnamed_providers_default_real():
+    provider = services("core")[Services]
+    assert provider.secrets is bws
+    assert provider.weather is open_meteo
+    assert provider.holiday is polygon
+    assert provider.chromecast is pychromecast
+    assert provider.blaster is broadlink
+    assert provider.hub is hubitat
+    assert provider.audio is pyaudio
+    assert provider.push is webpush
+
+
+@pytest.mark.parametrize("case, error", _SERVICE_ERRORS, ids=[case for case, _ in _SERVICE_ERRORS])
+def test_provider_line_error(case, error):
+    with pytest.raises(ConfigError, match=re.escape(error)):
+        services(case)
+
+
+def test_plugin_services_default_to_real():
+    assert services("provider_plugin_defaults")[example.Services] == example.Services(foo=acme, bar=globex)
+
+
+@pytest.mark.parametrize("case", ["provider_plugin_service", "provider_before_its_plugin"])
+def test_provider_line_picks_a_plugin_service(case):
+    assert services(case)[example.Services] == example.Services(foo=foo_stub, bar=globex)
 
 
 def _condition(person=None, weather=None):

@@ -11,8 +11,6 @@ class Log(m.LogSourceEnum):
 
 
 class Settings(NamedTuple):
-    foo_backend: str
-    bar_backend: str
     cron: str
     window_hours: int
     foo_secret: str

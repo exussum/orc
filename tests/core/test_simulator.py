@@ -48,7 +48,7 @@ def _fail(payload):
     raise ValueError("broken")
 
 
-def test_history_has_log_lines_and_commands(house):
+def test_history_holds_lines_then_commands(house):
     house.do(config.ad_hoc_routines["AD_HOC_BEDROOM_ON"])
     house.run_ready_jobs()
     line, *commands = house.history
@@ -65,6 +65,11 @@ def test_speaker_is_changed_by_hand(house, value, volume, playback):
     house.do(em.Command(m.Devices(speaker), value))
     state = config.providers.chromecast.fetch_state(speaker)
     assert (state.volume, state.playback) == (volume, playback)
+
+
+def test_ac_is_changed_by_hand(house):
+    house.do(em.Command(m.Devices(config.devices.AC.BEDROOM), m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75)))
+    assert house.activity() == ["`BEDROOM` state: off → cool:low:75"]
 
 
 def test_jobs_due_together_run_in_order(house, noted):

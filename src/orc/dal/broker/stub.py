@@ -6,7 +6,6 @@ publishes, as it would from a real broker. ``set_state`` (a light) and ``report`
 
 import json
 import threading
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, override
@@ -20,7 +19,6 @@ from orc.log import ActiveTrigger
 if TYPE_CHECKING:
     from orc.dal.interfaces import Adapter, OnMessage
 
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 
 warn_stub("broker")
 

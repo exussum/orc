@@ -1,7 +1,5 @@
-from collections.abc import Callable
 from getpass import getpass
 from pathlib import Path
-from typing import Any
 
 from command_cfg import ConfigError
 from pykeepass import PyKeePass
@@ -9,8 +7,6 @@ from pykeepass.exceptions import CredentialsError
 
 import orc
 from orc import model as m
-
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 
 
 def fetch_secrets() -> m.Secrets:

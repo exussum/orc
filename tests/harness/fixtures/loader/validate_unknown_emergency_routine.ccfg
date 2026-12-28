@@ -1,25 +1,25 @@
 version 10
 
-setting base_url         http://orc.test
-setting lan_domain       orc.test
-setting jobs_db          /tmp/jobs.sqlite
-setting media_dir        /tmp/orc-media
-setting lat              40.7143
-setting long             -74.0060
-setting broadlink_codes  /etc/orc/codes.json
-setting mqtt_host        hub.test
-setting warning_device   USB.AUDIO
-setting attention_device USB.AUDIO
-setting emergency_device USB.AUDIO
+setting base_url          http://orc.test
+setting lan_domain        orc.test
+setting jobs_db           /tmp/jobs.sqlite
+setting media_dir         /tmp/orc-media
+setting lat               40.7143
+setting long              -74.0060
+setting broadlink_codes   /etc/orc/codes.json
+setting mqtt_host         hub.test
+setting warning_device    USB.AUDIO
+setting attention_device  USB.AUDIO
+setting emergency_device  USB.AUDIO
 setting emergency_routine ROUTINE_EMERGENCY
 
-provider secrets    orc.dal.secrets.stub
-provider weather    orc.dal.weather.stub
-provider holiday    orc.dal.holiday.stub
-provider chromecast orc.dal.chromecast.stub
-provider blaster    orc.dal.blaster.stub
-provider hub        orc.dal.hub.stub
-provider audio      orc.dal.audio.stub
+provider orc secrets    orc.dal.secrets.stub
+provider orc weather    orc.dal.weather.stub
+provider orc holiday    orc.dal.holiday.stub
+provider orc chromecast orc.dal.chromecast.stub
+provider orc blaster    orc.dal.blaster.stub
+provider orc hub        orc.dal.hub.stub
+provider orc audio      orc.dal.audio.stub
 
 device only USB AUDIO 'USB Audio'
 

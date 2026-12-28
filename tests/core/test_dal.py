@@ -663,7 +663,6 @@ def test_stub_weather_is_what_was_set():
     weather_stub.set_weather(m.WeatherCondition.CLOUDY, 40.0)
     assert weather_stub.fetch_weather(asked, 1.0, 2.0) == {m.WeatherCondition.CLOUDY}
     assert weather_stub.fetch_temperature(asked, 1.0, 2.0) == 40.0
-    weather_stub.set_weather(m.WeatherCondition.SUNNY, 70.0)
 
 
 def test_stale_card_cache_clears_on_open_failure():

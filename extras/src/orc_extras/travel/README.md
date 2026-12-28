@@ -31,20 +31,24 @@ extra <name> <minutes>
 
 | Setting              | Meaning                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------- |
-| `drive_backend`      | `...dal.drive.tomtom` for live routes; `...dal.drive.stub` for a fixed time.        |
-| `flight_backend`     | `...dal.flight.aerodatabox` for live flights; `...dal.flight.stub` for a fixed one. |
 | `tomtom_secret`      | Secret name holding the TomTom key.                                                 |
 | `aerodatabox_secret` | Secret name holding the AeroDataBox key.                                            |
 | `http_timeout`       | Seconds to wait for either API.                                                     |
 | `buffer_minutes`     | Minutes added to every lead time (default 10).                                      |
+
+Drive times come from TomTom and flights from AeroDataBox. In `config.ccfg`,
+these lines use a fixed time and a fixed flight instead:
+
+```
+provider orc_extras.travel drive  orc_extras.travel.dal.drive.stub
+provider orc_extras.travel flight orc_extras.travel.dal.flight.stub
+```
 
 The drive origin is `config.ccfg`'s `lat`/`long`.
 
 ## Example
 
 ```
-setting drive_backend        orc_extras.travel.dal.drive.tomtom
-setting flight_backend       orc_extras.travel.dal.flight.aerodatabox
 setting tomtom_secret        TOMTOM_KEY
 setting aerodatabox_secret   AERODATABOX_KEY
 setting http_timeout         120

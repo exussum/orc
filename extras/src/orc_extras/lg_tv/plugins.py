@@ -1,16 +1,14 @@
 from typing import TYPE_CHECKING, Any
 
-from orc_engine import cast
 from orc_engine import model as em
 
 import orc_extras.lg_tv
-from orc.kernel.loader import resolve_backend
 from orc.model import OFF, ON, AppContext, DeviceEnum, DeviceStatus
 from orc_extras.lg_tv.dal.interfaces import WebOsBackend
 
 
 def backend(ctx: AppContext) -> WebOsBackend:
-    return cast.instance(resolve_backend(ctx.config.plugin_for(orc_extras.lg_tv).backend), WebOsBackend)
+    return ctx.config.services_for(orc_extras.lg_tv.Services).tv
 
 
 def pair(ctx: AppContext, hostname: str) -> str | None:

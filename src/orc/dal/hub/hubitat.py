@@ -23,8 +23,6 @@ from orc import model as m
 from orc.collections import LockedDict
 from orc.dal import sqlite
 
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
-
 _log = logging.getLogger(__name__)
 
 _SOURCE = "hubitat"

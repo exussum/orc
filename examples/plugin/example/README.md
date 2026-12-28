@@ -6,7 +6,7 @@ fill them in, and delete what you don't need.
 
 ```
 example/
-  __init__.py            declare() (all kinds) + setup() (load config, resolve backends, init db, set runtime)
+  __init__.py            declare() (all kinds) + setup() (load config, store services, init db, set runtime)
   model.py               shared types: Settings, Widget/Zone, Runtime, ExampleJob
   plugins.py             core logic
   web.py                 Flask blueprint (/api/example/things/)
@@ -58,29 +58,23 @@ under `@connected` (from `orc.plugins`), which opens the configured `jobs_db`.
 Call `sqlite.init_db()` from `setup()`. Omit the file
 if the plugin persists nothing.
 
-**Configs** — default (`src/plugins/…`) selects the real backend; test
-(`tests/fixture/…`) selects `stub`.
+## Services
 
-## Choosing a backend pattern
-
-Both resolve the dotted path via `cast.module(...)` (`orc.kernel.cast`); they
-differ only in where the backend is declared.
-
-**A — `setting backend` in the plugin's own config** (`example`, `calendar`,
-`travel`): one setting per capability, resolved in `setup()`.
+The plugin's `Services` class lists each service it uses, with the real module
+as the default, and `declare()` returns it to orc:
 ```
-# example.ccfg
-setting foo_backend  example.dal.foo.acme
-# setup(): cast.module(s.foo_backend) -> stored on Runtime, typed FooService
+# __init__.py
+class Services(NamedTuple):
+    foo: FooService = acme
+    bar: BarService = globex
+# declare(): return Declaration(services=Services, ...)
+# setup(): ctx.config.services_for(Services).foo -> stored on Runtime
 ```
 
-**B — `--backend` on the `plugin` line** (`lg_tv`): for a plugin with no config
-file of its own; fetched via `orc.config.plugin_for(...).backend`.
+A `provider` line in the **main** config picks another module:
 ```
-plugin 'Pair LG TV' orc_extras.lg_tv pair_tv --section device --backend orc_extras.lg_tv.dal.webos
+provider example foo example.dal.foo.stub
 ```
-
-Prefer A unless the backend naturally belongs to a `plugin` line.
 
 ## Value coercion
 

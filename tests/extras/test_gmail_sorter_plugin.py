@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import orc_extras.gmail_sorter
 import pytest
@@ -6,7 +7,6 @@ from orc_extras.gmail_sorter import model, plugins
 from orc_extras.gmail_sorter.model import Classify, Rule
 
 from orc import model as m
-from orc.kernel.declarations import Declarations
 from tests.harness import plugin_config, render, texts
 
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
@@ -30,12 +30,9 @@ def test_load_reads_accounts_rules_settings(state: model.State) -> None:
 
 
 def test_declare_requests_password_secrets() -> None:
-    declarations = Declarations()
-    declarations.plugin_configs = plugin_config(orc_extras.gmail_sorter, "gmail_sorter")
+    config = SimpleNamespace(plugin_configs=plugin_config(orc_extras.gmail_sorter, "gmail_sorter"))
 
-    orc_extras.gmail_sorter.declare(declarations)
-
-    assert set(declarations.secrets) == {"GMAIL_APP_PASSWORD"}
+    assert set(orc_extras.gmail_sorter.declare(config).secrets) == {"GMAIL_APP_PASSWORD"}
 
 
 def test_cron_sorts_with_own_rules(ctx, state, monkeypatch) -> None:
