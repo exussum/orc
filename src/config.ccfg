@@ -1,16 +1,16 @@
 version 10
 
-setting base_url         http://orc.internal.example
-setting lan_domain       orc.internal.example
-setting jobs_db          /tmp/jobs.sqlite
-setting media_dir        /tmp/orc-media
-setting lat              42.4440
-setting long             -76.5019
-setting broadlink_codes  /etc/orc/broadlink_codes.json
-setting mqtt_host        hubitat.example
-setting warning_device   Chromecast.LIVING_ROOM
-setting attention_device USB.Speakers
-setting emergency_device Chromecast.BEDROOM
+setting base_url          http://orc.internal.example
+setting lan_domain        orc.internal.example
+setting jobs_db           /tmp/jobs.sqlite
+setting media_dir         /tmp/orc-media
+setting lat               42.4440
+setting long              -76.5019
+setting broadlink_codes   /etc/orc/broadlink_codes.json
+setting mqtt_host         hubitat.example
+setting warning_device    Chromecast.LIVING_ROOM
+setting attention_device  USB.Speakers
+setting emergency_device  Chromecast.BEDROOM
 setting emergency_routine ROUTINE_EMERGENCY
 
 provider secrets    orc.dal.secrets.stub
@@ -64,14 +64,14 @@ routine define ROUTINE_QUIET      Quiet
 routine append ROUTINE_QUIET      Chromecast stop --trigger-person SYSTEM
 
 routine define ROUTINE_DEFAULT    Welcome
-routine append ROUTINE_DEFAULT    Light      on   --trigger-person SYSTEM
+routine append ROUTINE_DEFAULT    Light      on             --trigger-person SYSTEM
 routine append .                  AC         ac:cool:low:75 --trigger-person SYSTEM
 
 routine define ROUTINE_DAYLIGHT   Daylight --skip-replay
 routine append ROUTINE_DAYLIGHT   Light      off  --trigger-weather SUNNY
 
-routine define ROUTINE_EMERGENCY 'Emergency'
-routine append ROUTINE_EMERGENCY Chromecast.BEDROOM 100
+routine define ROUTINE_EMERGENCY  'Emergency'
+routine append ROUTINE_EMERGENCY  Chromecast.BEDROOM 100
 
 theme 'work day' ROUTINE_RESET      1:00
 theme 'work day' ROUTINE_LIGHTS_ON  sunset
@@ -90,12 +90,12 @@ ad_hoc define AD_HOC_ALL_LIGHTS_OFF 'All Lights Off' --section scene --no-reset 
 remote     Button.LIVING_ROOM_REMOTE 1 pushed AD_HOC_ALL_LIGHTS_ON
 remote     .                         1 held   AD_HOC_SILENCE
 
-plugin Buttons            orc.plugins.buttons
-plugin Battery            orc.plugins.battery
-plugin 'Enable Notifications'  orc.plugins                                --section system --icon bell
-plugin 'Disable Notifications' orc.plugins                                --section system --icon bell-slash
-plugin 'Pair LG TV'       orc_extras.lg_tv           pair_tv     --section device --backend orc_extras.lg_tv.dal.webos
-plugin 'Test Leak Sensor' orc_extras.yolink          test_sensor --section device --backend orc_extras.yolink.dal.yosmart
+plugin Buttons                 orc.plugins.buttons
+plugin Battery                 orc.plugins.battery
+plugin 'Enable Notifications'  orc.plugins                   --section system --icon bell
+plugin 'Disable Notifications' orc.plugins                   --section system --icon bell-slash
+plugin 'Pair LG TV'            orc_extras.lg_tv  pair_tv     --section device --backend orc_extras.lg_tv.dal.webos
+plugin 'Test Leak Sensor'      orc_extras.yolink test_sensor --section device --backend orc_extras.yolink.dal.yosmart
 
 group lights 'Lights'
 group media  'Media'
