@@ -10,6 +10,7 @@ from flask import Blueprint
 from orc_engine import cast
 
 from orc import plugins as core_plugins
+from orc.dal.interfaces import Services
 from orc.model import DeviceEnum, DeviceNamespace, Registry
 
 
@@ -24,8 +25,9 @@ class Declarations:
     button_labels: dict[str, str] = field(default_factory=dict)
     blueprints: list[tuple[str, str, Blueprint]] = field(default_factory=list)
     secrets: dict[str, Callable[[str], Any]] = field(default_factory=dict)
+    services: dict[str, type[Any]] = field(default_factory=dict)  # a module's name -> the class listing its services
     plugin_configs: Mapping[str, str] = field(default_factory=dict)
-    _current_plugin: str = ""
+    _current_module: str = ""
 
     def declare_dispatch(self, name: str, fn: Callable[..., None]) -> None:
         self.dispatch_handlers[name] = fn
@@ -42,6 +44,7 @@ class Declarations:
         button_labels: dict[str, str] | None = None,
         blueprints: dict[str, Blueprint] | None = None,
         secrets: Mapping[str, Callable[[str], Any]] | None = None,
+        services: type[Any] | None = None,
     ) -> None:
         self.device_icons.update(icons or {})
         self.secrets.update(secrets or {})
@@ -49,7 +52,9 @@ class Declarations:
         self.state_providers.update(state_providers or {})
         self.scripts.update({Path(s).name: Path(s) for s in scripts})
         self.button_labels.update(button_labels or {})
-        self.blueprints += [(self._current_plugin, ns, bp) for ns, bp in (blueprints or {}).items()]
+        self.blueprints += [(self._current_module.split(".")[-1], ns, bp) for ns, bp in (blueprints or {}).items()]
+        if services:
+            self.services[self._current_module] = services
 
         for name in controllable:
             if name not in self.controllable_devices:
@@ -74,7 +79,9 @@ class Declarations:
 
 
 def _declare_orc(declarations: Declarations) -> None:
+    declarations._current_module = "orc"
     declarations.declare(
+        services=Services,
         secrets={
             "market_holidays_url": cast.url,
             "vapid_private_key": cast.key32,
@@ -95,7 +102,7 @@ def collect_declarations(modules: Iterable[ModuleType], plugin_configs: Mapping[
             continue
         seen.add(module.__name__)
         _check_contract(module)
-        declarations._current_plugin = module.__name__.split(".")[-1]
+        declarations._current_module = module.__name__
         module.declare(declarations)
     return declarations
 

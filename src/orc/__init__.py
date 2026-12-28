@@ -73,6 +73,9 @@ class Config:
             raise ConfigError(f"No plugin line configured for module {module.__name__!r}")
         return plugin
 
+    def services_for[S](self, services: type[S]) -> S:
+        return self.services[services]
+
     def _check_secrets(self, secrets: m.Secrets) -> None:
         if self.providers.secrets is secrets_stub:
             return

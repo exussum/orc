@@ -6,19 +6,23 @@ at setup(); module tops import orc leaf modules for types and helpers.
 """
 
 from functools import partial
-from typing import Any
+from typing import Any, NamedTuple
 
 from orc_engine import cast
 
 import orc_extras.yolink
 from orc import model as m
-from orc.kernel.loader import resolve_backend
 from orc.log import ActiveTrigger
 from orc.model import AppContext
 from orc_extras.yolink import plugins
+from orc_extras.yolink.dal import yosmart
 from orc_extras.yolink.dal.interfaces import CloudBackend
 
 _SIGNAL_WEAK_THRESHOLD = -90
+
+
+class Services(NamedTuple):
+    cloud: CloudBackend = yosmart
 
 
 class Msg:
@@ -36,7 +40,7 @@ class Msg:
 
 
 def setup(ctx: AppContext) -> None:
-    backend = cast.instance(resolve_backend(ctx.config.plugin_for(orc_extras.yolink).backend), CloudBackend)
+    backend = ctx.config.services_for(Services).cloud
     ctx.plugin_state[orc_extras.yolink] = plugins.states_for(ctx.config.devices.Leak)
     ctx.api.add_state_provider("YoLink Sensor", partial(leak_state, ctx))
     plugins.start(ctx, backend, partial(_on_transition, ctx))
@@ -73,6 +77,7 @@ def leak_state(ctx: AppContext) -> list[m.DeviceStatus]:
 
 def declare(declarations: Any) -> None:
     declarations.declare(
+        services=Services,
         setup=[setup],
         button_labels={"Test Leak Sensor": "Test {device}"},
         secrets={"YOLINK_ID": str, "YOLINK_SECRET": str},

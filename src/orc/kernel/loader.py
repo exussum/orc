@@ -84,7 +84,7 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         "button": each(_button, default=tuple, types={"stripe_from": engine_cast.clock, "stripe_to": engine_cast.clock}),
         "theme": each(_theme, default=dict, types={"time": cast.when}),
         "plugin": each(_plugin, default=list, types={"module": engine_cast.module, "backend": engine_cast.module}),
-        "provider": scalar(interfaces.Provider, types={field: engine_cast.module for field in interfaces.Provider._fields}),
+        "provider": scalar(interfaces.Services, types={field: engine_cast.module for field in interfaces.Services._fields}),
         "setting": scalar(
             m.Settings.build,
             types={
@@ -115,7 +115,7 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         person=tuple(m.Person(name, tuple(hosts)) for name, hosts in objects["person"].items()),
         plugin_modules=[p.module for p in objects["plugin"]],
         plugins=tuple(p for p in objects["plugin"] if p.section is not None),
-        provider=objects["provider"] or interfaces.Provider(),
+        provider=objects["provider"] or interfaces.Services(),
         remote=objects["remote"],
         room=objects["room"],
         routine=objects["routine"],

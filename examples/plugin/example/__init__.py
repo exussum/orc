@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from command_cfg import array, group, scalar
 from orc_engine import cast
@@ -7,6 +7,9 @@ from orc_engine import cast
 import example
 from example import plugins
 from example.dal import sqlite
+from example.dal.bar import globex
+from example.dal.foo import acme
+from example.dal.interfaces import BarService, FooService
 from example.model import Runtime, Settings, Widget, Zone
 from example.web import example_bp
 from orc.kernel.loader import load_plugin_config
@@ -27,6 +30,11 @@ _SERIALIZERS = {
 }
 
 
+class Services(NamedTuple):
+    foo: FooService = acme
+    bar: BarService = globex
+
+
 def declare(declarations: Any) -> None:
     s = load_plugin_config(CONFIG, declarations, GRAMMAR, _SERIALIZERS).setting
     declarations.declare(
@@ -34,6 +42,7 @@ def declare(declarations: Any) -> None:
         icons={"Example": "beaker"},
         dispatch={"Example": plugins._dispatch},
         state_providers={"Example Status": plugins.status},
+        services=Services,
         setup=[setup],
         scripts=[Path(__file__).parent / "static" / "example.js"],
         button_labels={"Example Action": "Run {device}"},
@@ -45,9 +54,10 @@ def declare(declarations: Any) -> None:
 def setup(ctx: AppContext) -> None:
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS)
     s = cfg.setting
+    services = ctx.config.services_for(Services)
     runtime = Runtime(
-        foo=cast.module(s.foo_backend),
-        bar=cast.module(s.bar_backend),
+        foo=services.foo,
+        bar=services.bar,
         settings=s,
         widgets=cfg.widget,
         zones=[z for zs in cfg.zone.values() for z in zs],

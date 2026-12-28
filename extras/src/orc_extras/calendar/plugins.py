@@ -8,6 +8,7 @@ from command_cfg import array, scalar
 from orc_engine import cast
 from yarl import URL
 
+import orc_extras.calendar
 from orc import model as m
 from orc.kernel.loader import load_plugin_config
 from orc.log import ActiveTrigger
@@ -35,7 +36,6 @@ class Log(m.LogSourceEnum):
 
 
 class Settings(NamedTuple):
-    backend: str
     cron: str
     window_hours: int
     max_events: int
@@ -110,7 +110,7 @@ def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
 
 def schedule_events(*, ctx: m.AppContext) -> None:
     calendar = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
-    _schedule(cast.module(calendar.setting.backend), calendar.setting, calendar.feed, ctx=ctx)
+    _schedule(ctx.config.services_for(orc_extras.calendar.Services).feed, calendar.setting, calendar.feed, ctx=ctx)
 
 
 def _schedule(backend: FeedService, settings: Settings, feeds: list[Feed], *, ctx: m.AppContext) -> None:

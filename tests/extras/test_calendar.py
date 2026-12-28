@@ -288,7 +288,6 @@ def test_calendar_cfg_loads(ctx):
     ctx.config.plugin_configs = plugin_config(calendar, "calendar")
     loaded = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
     assert loaded.setting == calendar.plugins.Settings(
-        backend="orc_extras.calendar.dal.stub",
         cron="10,25,40,55 8-21 * * *",
         window_hours=20,
         max_events=50,

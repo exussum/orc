@@ -11,8 +11,6 @@ class Log(m.LogSourceEnum):
 
 
 class Settings(NamedTuple):
-    drive_backend: str
-    flight_backend: str
     tomtom_secret: str
     aerodatabox_secret: str
     http_timeout: int

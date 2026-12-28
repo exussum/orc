@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from command_cfg import array, scalar
 from orc_engine import cast
@@ -9,6 +9,9 @@ from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Lane
 from orc_extras.travel import plugins
 from orc_extras.travel.dal import sqlite
+from orc_extras.travel.dal.drive import tomtom
+from orc_extras.travel.dal.flight import aerodatabox
+from orc_extras.travel.dal.interfaces import DriveService, FlightService
 from orc_extras.travel.model import Extra, Place, Runtime, Settings
 from orc_extras.travel.web import travel_bp
 
@@ -27,9 +30,15 @@ _SERIALIZERS: dict[str, scalar | array] = {
 }
 
 
+class Services(NamedTuple):
+    drive: DriveService = tomtom
+    flight: FlightService = aerodatabox
+
+
 def declare(declarations: Any) -> None:
     s = load_plugin_config(CONFIG, declarations, GRAMMAR, _SERIALIZERS).setting
     declarations.declare(
+        services=Services,
         setup=[setup],
         blueprints={"jobs": travel_bp},
         scripts=[Path(__file__).parent / "static" / "travel.js"],
@@ -41,9 +50,10 @@ def setup(ctx: AppContext) -> None:
     ctx.scheduler.queue(plugins.QUEUE, lane=Lane.BACKGROUND, persist=True)
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS)
     s = cfg.setting
+    services = ctx.config.services_for(Services)
     runtime = Runtime(
-        drive=cast.module(s.drive_backend),
-        flight=cast.module(s.flight_backend),
+        drive=services.drive,
+        flight=services.flight,
         settings=s,
         extras=cfg.extra,
         places=cfg.place,

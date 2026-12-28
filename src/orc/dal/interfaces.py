@@ -106,7 +106,7 @@ class FindHubService(Protocol):
     def identity_key(self, device: str) -> BleKey: ...
 
 
-class Provider(NamedTuple):
+class Services(NamedTuple):
     secrets: SecretsService = bws
     weather: WeatherService = open_meteo
     holiday: HolidayService = polygon

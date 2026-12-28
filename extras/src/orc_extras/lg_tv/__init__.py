@@ -1,11 +1,16 @@
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from orc.model import AppContext
 from orc_extras.lg_tv import plugins
-from orc_extras.lg_tv.dal import sqlite
+from orc_extras.lg_tv.dal import sqlite, webos
+from orc_extras.lg_tv.dal.interfaces import WebOsBackend
 from orc_extras.lg_tv.plugins import pair_tv  # noqa: F401
+
+
+class Services(NamedTuple):
+    tv: WebOsBackend = webos
 
 
 def setup(ctx: AppContext) -> None:
@@ -18,6 +23,7 @@ def declare(declarations: Any) -> None:
         controllable=["LGTV"],
         icons={"LGTV": "tv"},
         dispatch={"LGTV": plugins._dispatch},
+        services=Services,
         setup=[setup],
         scripts=[Path(__file__).parent / "static" / "lg_tv.js"],
         button_labels={"Pair LG TV": "Pair {device}"},
