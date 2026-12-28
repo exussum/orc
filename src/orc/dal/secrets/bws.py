@@ -91,6 +91,7 @@ def _decrypt_enc_string(enc_string: str, key_64: bytes) -> str:
     h.update(iv + ct)
     h.verify(mac)
 
+    # nosemgrep: crypto-mode-without-authentication -- the HMAC is verified above
     decryptor = Cipher(algorithms.AES(enc_key), modes.CBC(iv)).decryptor()
     padded = decryptor.update(ct) + decryptor.finalize()
     unpadder = PKCS7(128).unpadder()
