@@ -12,6 +12,7 @@ from orc_engine import cast
 
 import orc_extras.yolink
 from orc import model as m
+from orc.kernel.declarations import Declaration
 from orc.log import ActiveTrigger
 from orc.model import AppContext
 from orc_extras.yolink import plugins
@@ -75,8 +76,8 @@ def leak_state(ctx: AppContext) -> list[m.DeviceStatus]:
     ]
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(
+def declare(config: Any) -> Declaration:
+    return Declaration(
         services=Services,
         setup=[setup],
         button_labels={"Test Leak Sensor": "Test {device}"},

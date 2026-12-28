@@ -23,21 +23,21 @@ def test_plugin_holding_orc_fails(attrs, error):
 
 @pytest.fixture
 def fake_plugin():
-    """A throwaway plugin module exposing a declare(declarations) hook."""
+    """A throwaway plugin module exposing a declare(config) hook."""
     mod = ModuleType("fake_plugin_pkg")
     mod.calls = []
 
-    def declare(declarations):
+    def declare(config):
         mod.calls.append(1)
-        declarations.declare(button_labels={"Fake": "Run {device}"})
+        return declarations.Declaration(button_labels={"Fake": "Run {device}"})
 
     mod.declare = declare
     return mod
 
 
 def test_collect_calls_declare_hook(fake_plugin):
-    builder = declarations.collect_declarations([fake_plugin], {})
-    assert builder.build({}).button_labels["Fake"] == "Run {device}"
+    declared = declarations.collect_declarations([fake_plugin], {})
+    assert declared["fake_plugin_pkg"].button_labels == {"Fake": "Run {device}"}
 
 
 def test_collect_dedupes_module(fake_plugin):
@@ -48,32 +48,19 @@ def test_collect_dedupes_module(fake_plugin):
 def test_collect_skips_core_modules():
     from orc import plugins as core_plugins
 
-    builder = declarations.collect_declarations([core_plugins], {})
-    assert builder.button_labels == {}
-
-
-def test_setup_hooks_run_and_dedupe():
-    calls = []
-
-    def hook():
-        calls.append(1)
-
-    builder = declarations.Declarations()
-    builder.declare(setup=[hook])
-    builder.declare(setup=[hook])  # identity dedupe -> registered once
-    assert builder.setup_hooks.count(hook) == 1
-    for h in builder.build({}).setup_hooks:
-        h()
-    assert calls == [1]
+    assert declarations.collect_declarations([core_plugins], {}).keys() == {"orc"}
 
 
 def test_orc_declares_its_own_secrets():
     optional = {"mqtt_user", "mqtt_password", "other"}
-    assert declarations.collect_declarations([], {}).secrets.keys() == {field.name for field in fields(m.Secrets)} - optional
+    assert declarations.collect_declarations([], {})["orc"].secrets.keys() == {field.name for field in fields(m.Secrets)} - optional
 
 
-def test_declared_secrets_merge_into_registry():
-    builder = declarations.Declarations()
-    builder.declare(secrets={"A_KEY": str})
-    builder.declare(secrets={"B_KEY": int})
-    assert builder.build({}).secrets == {"A_KEY": str, "B_KEY": int}
+def test_registry_merges_declared_secrets():
+    first, second = (declarations.Declaration(secrets={name: str}) for name in ("A_KEY", "B_KEY"))
+    assert declarations.build_registry({"first": first, "second": second}, {}).secrets == {"A_KEY": str, "B_KEY": str}
+
+
+def test_web_address_uses_plugin_short_name():
+    declared = declarations.Declaration(blueprints={"jobs": None})
+    assert declarations.build_registry({"extras.travel": declared}, {}).blueprints == [("travel", "jobs", None)]

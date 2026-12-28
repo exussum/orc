@@ -2,6 +2,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from orc.kernel.declarations import Declaration
 from orc.model import AppContext
 from orc_extras.lg_tv import plugins
 from orc_extras.lg_tv.dal import sqlite, webos
@@ -18,8 +19,8 @@ def setup(ctx: AppContext) -> None:
     ctx.api.add_state_provider("TV", partial(plugins.tv_state, ctx, plugins.backend(ctx)))
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(
+def declare(config: Any) -> Declaration:
+    return Declaration(
         controllable=["LGTV"],
         icons={"LGTV": "tv"},
         dispatch={"LGTV": plugins._dispatch},

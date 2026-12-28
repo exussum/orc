@@ -20,7 +20,7 @@ from orc.dal import audio, broker, chromecast, net, sqlite, weather  # noqa: E40
 from orc.dal.hub import hubitat  # noqa: E402
 from orc.dal.scheduler import Scheduler  # noqa: E402
 from orc.dal.sqlite import init_db  # noqa: E402
-from orc.kernel.declarations import Declarations  # noqa: E402
+from orc.kernel.declarations import build_registry  # noqa: E402
 from orc.log import ActiveThread, ActiveTrigger  # noqa: E402
 from tests.harness import DEVICES, manual_coordinator  # noqa: E402
 
@@ -92,9 +92,7 @@ def jobs_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[sqlite3.Connection]:
 
 @pytest.fixture(autouse=True)
 def harness_registry(monkeypatch: pytest.MonkeyPatch) -> m.Registry:
-    decl = Declarations()
-    api.declare_core(decl)
-    registry = decl.build(DEVICES)
+    registry = build_registry({"orc.api": api.declare_core()}, DEVICES)
     monkeypatch.setattr(orc.config, "registry", registry)
     return registry
 

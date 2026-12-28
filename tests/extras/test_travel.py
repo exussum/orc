@@ -14,7 +14,6 @@ from orc_extras.travel.dal.drive import tomtom
 from orc_extras.travel.dal.flight import stub as flight_stub
 
 import orc
-from orc.kernel.declarations import Declarations
 from tests.harness import plugin_config, queued, texts
 
 ARRIVE = datetime(2026, 1, 1, 12, tzinfo=UTC)
@@ -36,9 +35,8 @@ def travel_db():
 
 
 def test_travel_declares_cfg_keys():
-    builder = Declarations(plugin_configs=plugin_config(travel, "travel"))
-    travel.declare(builder)
-    assert builder.secrets == {"TOMTOM_KEY": str, "AERODATABOX_KEY": str}
+    config = SimpleNamespace(plugin_configs=plugin_config(travel, "travel"))
+    assert travel.declare(config).secrets == {"TOMTOM_KEY": str, "AERODATABOX_KEY": str}
 
 
 def test_travel_cfg_loads(ctx):

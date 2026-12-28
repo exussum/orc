@@ -814,7 +814,7 @@ class Registry:
     scripts: dict[str, Path]
     button_labels: dict[str, str]
     state_providers: dict[str, Callable[[], Any]]
-    setup_hooks: list[Callable[[AppContext], None]]
+    setup_hooks: list[Callable[[AppContext], object]]
     blueprints: list[tuple[str, str, Blueprint]] = field(default_factory=list)
     secrets: dict[str, Callable[[str], Any]] = field(default_factory=dict)
 

@@ -5,6 +5,7 @@ from command_cfg import array, scalar
 from orc_engine import cast
 
 import orc_extras.travel
+from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Lane
 from orc_extras.travel import plugins
@@ -35,9 +36,9 @@ class Services(NamedTuple):
     flight: FlightService = aerodatabox
 
 
-def declare(declarations: Any) -> None:
-    s = load_plugin_config(CONFIG, declarations, GRAMMAR, _SERIALIZERS).setting
-    declarations.declare(
+def declare(config: Any) -> Declaration:
+    s = load_plugin_config(CONFIG, config, GRAMMAR, _SERIALIZERS).setting
+    return Declaration(
         services=Services,
         setup=[setup],
         blueprints={"jobs": travel_bp},

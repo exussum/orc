@@ -61,12 +61,12 @@ receives the context and registers an MQTT device listener
 (`ctx.api.add_listener`) and a state-page section
 (`ctx.api.add_state_provider`).
 
-A plugin that reads secrets declares them in the same call, as
+A plugin that reads secrets lists them in what `declare()` returns, as
 `secrets={name: shape}` where the shape is a `cast` function (`cast.url`,
 `cast.pem_cert`, ...), or `str` for any text. Startup checks every declared
 secret before any `setup()` runs, and `orc-secrets` lists them. A plugin
 whose secret names come from its own config parses that config inside
-`declare()` — `load_plugin_config` accepts the declarations object there —
+`declare()`, by handing `load_plugin_config` the `config` it is given,
 as the travel and calendar plugins do.
 
 ### The context
@@ -101,16 +101,16 @@ plugin 'Pair LG TV' orc_extras.lg_tv pair_tv --section device --icon tv
 ```
 
 A plugin that talks to an outside service lists it in a `Services` class in
-its package, with the real module as the default, and passes the class to
-`declarations.declare`:
+its package, with the real module as the default, and `declare()` returns it
+to orc:
 
 ```python
 class Services(NamedTuple):
     tv: WebOsBackend = webos
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(services=Services, setup=[setup])
+def declare(config: Any) -> Declaration:
+    return Declaration(services=Services, setup=[setup])
 ```
 
 A `provider` line in `config.ccfg` picks another module:

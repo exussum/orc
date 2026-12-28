@@ -103,8 +103,8 @@ def parse(case):
 
 
 def services(case):
-    declared = collect_declarations(parse(case).plugin_modules, plugin_config(example, "example")).services
-    return loader.pick_services(declared, parse(case).provider)
+    declared = collect_declarations(parse(case).plugin_modules, plugin_config(example, "example"))
+    return loader.pick_services(declared, parse(case).providers)
 
 
 def parse_with_services(case):

@@ -61,13 +61,13 @@ if the plugin persists nothing.
 ## Services
 
 The plugin's `Services` class lists each service it uses, with the real module
-as the default, and `declare()` passes it to orc:
+as the default, and `declare()` returns it to orc:
 ```
 # __init__.py
 class Services(NamedTuple):
     foo: FooService = acme
     bar: BarService = globex
-# declare(): declarations.declare(services=Services, ...)
+# declare(): return Declaration(services=Services, ...)
 # setup(): ctx.config.services_for(Services).foo -> stored on Runtime
 ```
 

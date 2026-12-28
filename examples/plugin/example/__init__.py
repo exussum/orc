@@ -12,6 +12,7 @@ from example.dal.foo import acme
 from example.dal.interfaces import BarService, FooService
 from example.model import Runtime, Settings, Widget, Zone
 from example.web import example_bp
+from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
 
@@ -35,9 +36,9 @@ class Services(NamedTuple):
     bar: BarService = globex
 
 
-def declare(declarations: Any) -> None:
-    s = load_plugin_config(CONFIG, declarations, GRAMMAR, _SERIALIZERS).setting
-    declarations.declare(
+def declare(config: Any) -> Declaration:
+    s = load_plugin_config(CONFIG, config, GRAMMAR, _SERIALIZERS).setting
+    return Declaration(
         controllable=["Example"],
         icons={"Example": "beaker"},
         dispatch={"Example": plugins._dispatch},

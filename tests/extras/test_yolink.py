@@ -6,7 +6,7 @@ from orc_extras.yolink.dal import stub
 
 import orc
 from orc import model as m
-from orc.kernel.declarations import Declarations
+from orc.kernel.declarations import build_registry
 from orc.log import ActiveTrigger
 
 Leak = m.DeviceEnum("Leak", {"KITCHEN": "leak-1"}, module=__name__)
@@ -20,14 +20,13 @@ def reset_stub():
 
 @pytest.fixture(autouse=True)
 def leak_registry(harness_registry, monkeypatch):
-    monkeypatch.setattr(orc.config, "registry", Declarations().build({"Leak": Leak}))
+    monkeypatch.setattr(orc.config, "registry", build_registry({}, {"Leak": Leak}))
 
 
 def test_yolink_declares_setup_and_secrets():
-    builder = Declarations()
-    yolink.declare(builder)
-    assert yolink.setup in builder.setup_hooks
-    assert set(builder.secrets) == {"YOLINK_ID", "YOLINK_SECRET"}
+    declared = yolink.declare(None)
+    assert yolink.setup in declared.setup
+    assert set(declared.secrets) == {"YOLINK_ID", "YOLINK_SECRET"}
 
 
 def test_simulate_unknown_sensor_returns_false(ctx):

@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import example
 import pytest
 from example import model as m
@@ -5,14 +7,12 @@ from example.dal.bar import stub as bar_stub
 from example.dal.foo import stub as foo_stub
 from orc_engine import cast
 
-from orc.kernel.declarations import Declarations
 from tests.harness import plugin_config
 
 
 def test_example_declares_cfg_keys():
-    builder = Declarations(plugin_configs=plugin_config(example, "example"))
-    example.declare(builder)
-    assert builder.secrets == {"FOO_KEY": str, "BAR_KEY": str}
+    config = SimpleNamespace(plugin_configs=plugin_config(example, "example"))
+    assert example.declare(config).secrets == {"FOO_KEY": str, "BAR_KEY": str}
 
 
 def test_example_cfg_loads(ctx):

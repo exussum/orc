@@ -15,6 +15,7 @@ from command_cfg import scalar
 from orc_engine import cast
 
 import orc_extras.lg_ac
+from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Secrets
 from orc_extras.lg_ac import api, plugins, web
@@ -75,8 +76,8 @@ def setup(ctx: AppContext) -> None:
     ctx.api.add_state_provider("AC", partial(plugins._ac_status, adapter, ctx))
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(
+def declare(config: Any) -> Declaration:
+    return Declaration(
         services=Services,
         setup=[setup],
         blueprints={"enroll": web.lg_ac_bp},

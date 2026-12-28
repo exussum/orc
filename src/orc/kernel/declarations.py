@@ -2,7 +2,7 @@ import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 from command_cfg import ConfigError
@@ -11,100 +11,67 @@ from orc_engine import cast
 
 from orc import plugins as core_plugins
 from orc.dal.interfaces import Services
-from orc.model import DeviceEnum, DeviceNamespace, Registry
+from orc.model import AppContext, DeviceEnum, DeviceNamespace, Registry
 
 
-@dataclass
-class Declarations:
-    controllable_devices: list[str] = field(default_factory=list)
-    device_icons: dict[str, str] = field(default_factory=dict)
-    dispatch_handlers: dict[str, Callable[..., None]] = field(default_factory=dict)
-    state_providers: dict[str, Callable[[], Any]] = field(default_factory=dict)
-    setup_hooks: list[Callable[[Any], None]] = field(default_factory=list)
-    scripts: dict[str, Path] = field(default_factory=dict)
-    button_labels: dict[str, str] = field(default_factory=dict)
-    blueprints: list[tuple[str, str, Blueprint]] = field(default_factory=list)
-    secrets: dict[str, Callable[[str], Any]] = field(default_factory=dict)
-    services: dict[str, type[Any]] = field(default_factory=dict)  # a module's name -> the class listing its services
-    plugin_configs: Mapping[str, str] = field(default_factory=dict)
-    _current_module: str = ""
+@dataclass(frozen=True, kw_only=True)
+class Declaration:
+    """What orc or one plugin adds: returned by its `declare()`."""
 
-    def declare_dispatch(self, name: str, fn: Callable[..., None]) -> None:
-        self.dispatch_handlers[name] = fn
-
-    def declare(
-        self,
-        *,
-        controllable: Iterable[str] = (),
-        icons: dict[str, str] | None = None,
-        dispatch: dict[str, Callable[..., None]] | None = None,
-        state_providers: dict[str, Callable[[], Any]] | None = None,
-        setup: Iterable[Callable[[Any], None]] = (),
-        scripts: Iterable[Path | str] = (),
-        button_labels: dict[str, str] | None = None,
-        blueprints: dict[str, Blueprint] | None = None,
-        secrets: Mapping[str, Callable[[str], Any]] | None = None,
-        services: type[Any] | None = None,
-    ) -> None:
-        self.device_icons.update(icons or {})
-        self.secrets.update(secrets or {})
-        self.dispatch_handlers.update(dispatch or {})
-        self.state_providers.update(state_providers or {})
-        self.scripts.update({Path(s).name: Path(s) for s in scripts})
-        self.button_labels.update(button_labels or {})
-        self.blueprints += [(self._current_module.split(".")[-1], ns, bp) for ns, bp in (blueprints or {}).items()]
-        if services:
-            self.services[self._current_module] = services
-
-        for name in controllable:
-            if name not in self.controllable_devices:
-                self.controllable_devices.append(name)
-        for hook in setup:
-            if hook not in self.setup_hooks:
-                self.setup_hooks.append(hook)
-
-    def build(self, enums: dict[str, type[DeviceEnum]]) -> Registry:
-        return Registry(
-            devices=DeviceNamespace(**enums),
-            device_icons=dict(self.device_icons),
-            controllable_devices=frozenset(self.controllable_devices),
-            dispatch_handlers=dict(self.dispatch_handlers),
-            scripts=dict(self.scripts),
-            button_labels=dict(self.button_labels),
-            state_providers=dict(self.state_providers),
-            setup_hooks=list(self.setup_hooks),
-            blueprints=list(self.blueprints),
-            secrets=dict(self.secrets),
-        )
+    controllable: Iterable[str] = ()
+    icons: Mapping[str, str] = field(default_factory=dict)
+    dispatch: Mapping[str, Callable[..., None]] = field(default_factory=dict)
+    state_providers: Mapping[str, Callable[[], Any]] = field(default_factory=dict)
+    setup: Iterable[Callable[[AppContext], object]] = ()
+    scripts: Iterable[Path] = ()
+    button_labels: Mapping[str, str] = field(default_factory=dict)
+    blueprints: Mapping[str, Blueprint] = field(default_factory=dict)
+    secrets: Mapping[str, Callable[[str], Any]] = field(default_factory=dict)
+    services: type[Any] | None = None
 
 
-def _declare_orc(declarations: Declarations) -> None:
-    declarations._current_module = "orc"
-    declarations.declare(
-        services=Services,
-        secrets={
-            "market_holidays_url": cast.url,
-            "vapid_private_key": cast.key32,
-            "find_hub_username": str,
-            "find_hub_aas_token": str,
-            "find_hub_android_id": str,
-            "find_hub_owner_key": cast.hex32,
-        },
+_ORC = Declaration(
+    services=Services,
+    secrets={
+        "market_holidays_url": cast.url,
+        "vapid_private_key": cast.key32,
+        "find_hub_username": str,
+        "find_hub_aas_token": str,
+        "find_hub_android_id": str,
+        "find_hub_owner_key": cast.hex32,
+    },
+)
+
+
+def collect_declarations(modules: Iterable[ModuleType], plugin_configs: Mapping[str, str]) -> dict[str, Declaration]:
+    config = SimpleNamespace(plugin_configs=plugin_configs)
+    declarations = {"orc": _ORC}
+    for module in modules:
+        if module is core_plugins or module.__name__ in declarations:
+            continue
+        _check_contract(module)
+        declarations[module.__name__] = module.declare(config)
+    return declarations
+
+
+def build_registry(declarations: Mapping[str, Declaration], enums: dict[str, type[DeviceEnum]]) -> Registry:
+    declared = declarations.values()
+    return Registry(
+        devices=DeviceNamespace(**enums),
+        device_icons=_merge(d.icons for d in declared),
+        controllable_devices=frozenset(name for d in declared for name in d.controllable),
+        dispatch_handlers=_merge(d.dispatch for d in declared),
+        scripts={path.name: path for d in declared for path in d.scripts},
+        button_labels=_merge(d.button_labels for d in declared),
+        state_providers=_merge(d.state_providers for d in declared),
+        setup_hooks=[hook for d in declared for hook in d.setup],
+        blueprints=[(name.split(".")[-1], path, bp) for name, d in declarations.items() for path, bp in d.blueprints.items()],
+        secrets=_merge(d.secrets for d in declared),
     )
 
 
-def collect_declarations(modules: Iterable[ModuleType], plugin_configs: Mapping[str, str]) -> Declarations:
-    declarations = Declarations(plugin_configs=plugin_configs)
-    _declare_orc(declarations)
-    seen: set[str] = set()
-    for module in modules:
-        if module is core_plugins or module.__name__ in seen:
-            continue
-        seen.add(module.__name__)
-        _check_contract(module)
-        declarations._current_module = module.__name__
-        module.declare(declarations)
-    return declarations
+def _merge[V](parts: Iterable[Mapping[str, V]]) -> dict[str, V]:
+    return {key: value for part in parts for key, value in part.items()}
 
 
 def _check_contract(module: ModuleType) -> None:

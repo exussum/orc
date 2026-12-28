@@ -222,8 +222,8 @@ Two config surfaces:
 
 With the default `secrets` provider (`orc.dal.secrets.bws`), secrets are
 pulled from Bitwarden Secrets Manager by name. orc and each plugin declare
-the secrets they need, and the shape each must have, with the `secrets=`
-argument of `declare()`. Startup checks every declared secret before any
+the secrets they need, and the shape each must have, as the `secrets=` of a
+`Declaration`. Startup checks every declared secret before any
 plugin's `setup()` runs and fails with the full list of problems. A
 plugin's secrets are needed only if the config loads it; orc's own always
 are, even for a service whose `provider` line names a stub. A blank value

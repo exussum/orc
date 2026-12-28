@@ -8,6 +8,7 @@ from orc_engine import model as em
 
 import orc_extras.entrance_sensor
 from orc.kernel import cast
+from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Commands, DeviceEnum, Routine
 from orc_extras.entrance_sensor import plugins
@@ -55,8 +56,8 @@ class Timed(NamedTuple):
     commands: Commands
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(setup=[setup])
+def declare(config: Any) -> Declaration:
+    return Declaration(setup=[setup])
 
 
 def setup(ctx: AppContext) -> None:

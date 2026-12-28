@@ -12,6 +12,7 @@ from flask import Blueprint, current_app
 from orc_engine import cast as engine_cast
 
 import orc_extras.memleak
+from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
 
@@ -61,8 +62,8 @@ class State(NamedTuple):
 _SERIALIZERS = {"setting": scalar(Settings, types={"threshold_kb": engine_cast.float, "snapshot_minute": engine_cast.int})}
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(setup=[setup], blueprints={"memory": bp}, scripts=[Path(__file__).parent / "static" / "memleak.js"])
+def declare(config: Any) -> Declaration:
+    return Declaration(setup=[setup], blueprints={"memory": bp}, scripts=[Path(__file__).parent / "static" / "memleak.js"])
 
 
 def setup(ctx: AppContext) -> None:

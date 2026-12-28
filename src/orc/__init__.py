@@ -10,7 +10,7 @@ from orc import model as m
 from orc.collections import of_type
 from orc.dal.interfaces import Services
 from orc.dal.secrets import stub as secrets_stub
-from orc.kernel.declarations import Declarations, collect_declarations
+from orc.kernel.declarations import Declaration, build_registry, collect_declarations
 from orc.kernel.loader import check_secrets, parse_config, pick_services, validate
 
 Light: type[m.DeviceEnum] = m.DeviceEnum("Light", {}, module="orc")  # type: ignore[call-arg,arg-type,assignment]
@@ -51,7 +51,7 @@ class Config:
 
         parsed = parse_config((Path(self.config_dir) / "config.ccfg").read_text(), zigbee_config)
         declarations = collect_declarations(parsed.plugin_modules, self.plugin_configs)
-        parsed.services = pick_services(declarations.services, parsed.provider)
+        parsed.services = pick_services(declarations, parsed.providers)
         validate(parsed)
         self._install(parsed, declarations)
 
@@ -79,15 +79,15 @@ class Config:
         if problems := check_secrets(secrets, self.registry.secrets):
             raise ConfigError("Secrets: " + "; ".join(f"{name} {problem}" for name, problem in problems.items()))
 
-    def _install(self, parsed: SimpleNamespace, declarations: Declarations) -> None:
+    def _install(self, parsed: SimpleNamespace, declarations: dict[str, Declaration]) -> None:
         self.settings = parsed.setting
         self.plugins = parsed.plugins
 
         if "orc.api" in sys.modules:  # a load can run before api is imported (the blank pass, extras conftest) — and needs no dispatch
-            sys.modules["orc.api"].declare_core(declarations)
+            declarations["orc.api"] = sys.modules["orc.api"].declare_core()
 
         globals().update(parsed.enums)
-        self.registry = declarations.build(parsed.enums)
+        self.registry = build_registry(declarations, parsed.enums)
         self.virtual_devices = parsed.virtual_devices
 
         self.people = parsed.person

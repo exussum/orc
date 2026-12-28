@@ -5,6 +5,7 @@ from command_cfg import array, scalar
 from orc_engine import cast
 
 import orc_extras.gmail_sorter
+from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
 from orc_extras.gmail_sorter import plugins, sqlite
@@ -25,9 +26,9 @@ SERIALIZERS: dict[str, scalar | array] = {
 }
 
 
-def declare(declarations: Any) -> None:
-    accounts = load_plugin_config(CONFIG, declarations, GRAMMAR, SERIALIZERS).account
-    declarations.declare(
+def declare(config: Any) -> Declaration:
+    accounts = load_plugin_config(CONFIG, config, GRAMMAR, SERIALIZERS).account
+    return Declaration(
         setup=[setup],
         secrets={account.password_secret: str for account in accounts},
         scripts=[Path(__file__).parent / "static" / "gmail_sorter.js"],

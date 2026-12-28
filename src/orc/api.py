@@ -28,7 +28,7 @@ from orc.collections import of_type
 from orc.dal import broker, net, push, sqlite
 from orc.dal.sqlite import durations as _durations
 from orc.dal.sqlite import init_db, load_durations, update_avg  # noqa: F401
-from orc.kernel.declarations import Declarations
+from orc.kernel.declarations import Declaration
 from orc.log import ActiveThread, ActiveTrigger, LogContext, Message
 
 if TYPE_CHECKING:
@@ -265,16 +265,17 @@ def add_state_provider(title: str, provider: Callable[[], Any]) -> None:
     config.registry.state_providers[title] = provider
 
 
-def declare_core(declarations: Declarations) -> None:
-    declarations.declare_dispatch("Light", _dispatch_light)
-    declarations.declare_dispatch("Chromecast", _dispatch_chromecast)
-    declarations.declare_dispatch("USB", _dispatch_usb)
-    declarations.declare_dispatch("AC", _dispatch_ac)
-    declarations.declare_dispatch("Presence", _dispatch_presence)
-    declarations.controllable_devices.append("Light")
-    declarations.controllable_devices.append("Chromecast")
-    declarations.controllable_devices.append("AC")
-    declarations.controllable_devices.append("USB")
+def declare_core() -> Declaration:
+    return Declaration(
+        controllable=["Light", "Chromecast", "AC", "USB"],
+        dispatch={
+            "Light": _dispatch_light,
+            "Chromecast": _dispatch_chromecast,
+            "USB": _dispatch_usb,
+            "AC": _dispatch_ac,
+            "Presence": _dispatch_presence,
+        },
+    )
 
 
 def run_action(

@@ -15,6 +15,6 @@ STUBS = [path.relative_to(EXTRAS) for path in sorted(EXTRAS.glob("*/dal/**/stub.
 @pytest.mark.parametrize("stub", STUBS, ids=[str(stub) for stub in STUBS])
 def test_stub_is_for_a_declared_service(stub):
     plugin = cast.module(f"orc_extras.{stub.parts[0]}")
-    declared = collect_declarations([plugin], CONFIGS).services[plugin.__name__]
+    declared = collect_declarations([plugin], CONFIGS)[plugin.__name__].services
     services = [Path(service.__file__).parent for service in declared()]
     assert EXTRAS / stub.parent in services

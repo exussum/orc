@@ -10,6 +10,7 @@ from orc_engine import model as em
 
 import orc_extras.react
 from orc.kernel import cast
+from orc.kernel.declarations import Declaration
 from orc.kernel.loader import ac_state, load_plugin_config
 from orc.model import (
     OFF,
@@ -52,8 +53,8 @@ _ERR_CONDITION = "react condition {!r} is not a condition"
 _WHOLE_DEVICE: Mapping[str, Any] = {"Chromecast": CastSubject, "AC": AcSubject}
 
 
-def declare(declarations: Any) -> None:
-    declarations.declare(setup=[setup], blueprints={"rules": react_bp}, scripts=[Path(__file__).parent / "static" / "react.js"])
+def declare(config: Any) -> Declaration:
+    return Declaration(setup=[setup], blueprints={"rules": react_bp}, scripts=[Path(__file__).parent / "static" / "react.js"])
 
 
 def setup(ctx: AppContext) -> tuple[em.Watch[Devices], ...]:

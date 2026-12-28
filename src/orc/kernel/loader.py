@@ -18,6 +18,7 @@ from orc.collections import of_type
 from orc.dal import interfaces
 from orc.dal.push import webpush
 from orc.kernel import cast
+from orc.kernel.declarations import Declaration
 
 _POLAR_LATITUDE = 65.7
 
@@ -115,7 +116,7 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         person=tuple(m.Person(name, tuple(hosts)) for name, hosts in objects["person"].items()),
         plugin_modules=[p.module for p in objects["plugin"]],
         plugins=tuple(p for p in objects["plugin"] if p.section is not None),
-        provider=objects["provider"],
+        providers=objects["provider"],
         remote=objects["remote"],
         room=objects["room"],
         routine=objects["routine"],
@@ -126,15 +127,18 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
     )
 
 
-def pick_services(declared: dict[str, type[Any]], chosen: dict[str, dict[str, ModuleType]]) -> dict[type[Any], Any]:
-    """The services orc and each plugin declare: the ones the provider lines name, and the defaults for the rest."""
-    for owner, picks in chosen.items():
-        if owner not in declared:
-            raise ConfigError(f"No plugin line loads {owner!r}, or it has no services: expected one of {tuple(declared)}")
-        for service in picks:
-            if service not in declared[owner]._fields:
-                raise ConfigError(f"Unknown {owner} service {service!r} in provider line: expected one of {declared[owner]._fields}")
-    return {services: services(**chosen.get(owner, {})) for owner, services in declared.items()}
+def pick_services(declarations: Mapping[str, Declaration], overrides: dict[str, dict[str, ModuleType]]) -> dict[type[Any], Any]:
+    """Start with every default, then swap in the modules the provider lines name."""
+    picked: dict[str, Any] = {owner: declaration.services() for owner, declaration in declarations.items() if declaration.services}
+    for owner, modules in overrides.items():
+        if owner not in picked:
+            raise ConfigError(f"No plugin line loads {owner!r}, or it has no services: expected one of {tuple(picked)}")
+        service_names = picked[owner]._fields
+        for name in modules:
+            if name not in service_names:
+                raise ConfigError(f"Unknown {owner} service {name!r} in provider line: expected one of {service_names}")
+        picked[owner] = picked[owner]._replace(**modules)
+    return {type(services): services for services in picked.values()}
 
 
 def validate(config: SimpleNamespace) -> None:
