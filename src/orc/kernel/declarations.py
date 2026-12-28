@@ -7,6 +7,7 @@ from typing import Any
 
 from command_cfg import ConfigError
 from flask import Blueprint
+from orc_engine import cast
 
 from orc import plugins as core_plugins
 from orc.model import DeviceEnum, DeviceNamespace, Registry
@@ -72,8 +73,22 @@ class Declarations:
         )
 
 
+def _declare_orc(declarations: Declarations) -> None:
+    declarations.declare(
+        secrets={
+            "market_holidays_url": cast.url,
+            "vapid_private_key": cast.key32,
+            "find_hub_username": str,
+            "find_hub_aas_token": str,
+            "find_hub_android_id": str,
+            "find_hub_owner_key": cast.hex32,
+        },
+    )
+
+
 def collect_declarations(modules: Iterable[ModuleType], plugin_configs: Mapping[str, str]) -> Declarations:
     declarations = Declarations(plugin_configs=plugin_configs)
+    _declare_orc(declarations)
     seen: set[str] = set()
     for module in modules:
         if module is core_plugins or module.__name__ in seen:

@@ -33,7 +33,7 @@ def declare(declarations: Any) -> None:
         setup=[setup],
         blueprints={"jobs": travel_bp},
         scripts=[Path(__file__).parent / "static" / "travel.js"],
-        secrets={s.tomtom_secret: cast.nonblank, s.aerodatabox_secret: cast.nonblank},
+        secrets={s.tomtom_secret: str, s.aerodatabox_secret: str},
     )
 
 

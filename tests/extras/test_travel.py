@@ -38,7 +38,7 @@ def travel_db():
 def test_travel_declares_cfg_keys():
     builder = Declarations(plugin_configs=plugin_config(travel, "travel"))
     travel.declare(builder)
-    assert builder.secrets == {"TOMTOM_KEY": cast.nonblank, "AERODATABOX_KEY": cast.nonblank}
+    assert builder.secrets == {"TOMTOM_KEY": str, "AERODATABOX_KEY": str}
 
 
 def test_travel_cfg_loads(ctx):

@@ -207,12 +207,6 @@ def test_check_secrets_reads_typed_fields():
     }
 
 
-def test_secret_needs_merge_providers_plugins():
-    registry = SimpleNamespace(secrets={"PLUGIN_KEY": cast.nonblank})
-    providers = (SimpleNamespace(REQUIRED_SECRETS={"market_holidays_url": cast.url}), SimpleNamespace(REQUIRED_SECRETS={}), None)
-    assert loader.secret_needs(registry, providers) == {"market_holidays_url": cast.url, "PLUGIN_KEY": cast.nonblank}
-
-
 @pytest.mark.parametrize(
     ("shape", "value", "ok"),
     [
@@ -229,8 +223,6 @@ def test_secret_needs_merge_providers_plugins():
         (cast.pem_cert, "junk", False),
         (cast.pem_key, secrets_stub.fetch_secrets().other["X_KEY"], True),
         (cast.pem_key, "junk", False),
-        (cast.nonblank, "anything", True),
-        (cast.nonblank, "", False),
     ],
 )
 def test_secret_casts(shape, value, ok):

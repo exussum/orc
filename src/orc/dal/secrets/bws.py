@@ -3,7 +3,6 @@ import hashlib
 import hmac as _hmac
 import json
 import os
-from collections.abc import Callable
 from typing import Any
 from urllib.request import urlopen
 
@@ -16,8 +15,6 @@ from cryptography.hazmat.primitives.padding import PKCS7
 
 import orc
 from orc import model as m
-
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 
 _IDENTITY_URL = "https://identity.bitwarden.com"
 _API_URL = "https://api.bitwarden.com"

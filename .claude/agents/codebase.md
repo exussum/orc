@@ -27,4 +27,4 @@ Read only the file the task needs (paths relative to this dir):
 
 One layer per note: orc types (`src/orc/model.py`) in `model/`, external engine in `engine.md`, plugins in `plugins.md`, locations in `map.md`, owner decisions in `principles.md`. Say it once; point from elsewhere.
 
-Not covered: `Remote`, `SceneButton`/`ButtonGroup`, `Settings`, `Person`, BLE types (`BleTag`, `BleKey`, `TagClock`), Find Hub keys and EID matching, `Plugin`/`CallablePlugin`, secrets (`REQUIRED_SECRETS`, `check_secrets`, `bws` and `keepass` backends). Plugin gaps: "Not yet covered" in `plugins.md`.
+Not covered: `Remote`, `SceneButton`/`ButtonGroup`, `Settings`, `Person`, BLE types (`BleTag`, `BleKey`, `TagClock`), Find Hub keys and EID matching, `Plugin`/`CallablePlugin`, secrets (`check_secrets`, `bws` and `keepass` backends). Plugin gaps: "Not yet covered" in `plugins.md`.

@@ -63,7 +63,7 @@ receives the context and registers an MQTT device listener
 
 A plugin that reads secrets declares them in the same call, as
 `secrets={name: shape}` where the shape is a `cast` function (`cast.url`,
-`cast.nonblank`, `cast.pem_cert`, ...). Startup checks every declared
+`cast.pem_cert`, ...), or `str` for any text. Startup checks every declared
 secret before any `setup()` runs, and `orc-secrets` lists them. A plugin
 whose secret names come from its own config parses that config inside
 `declare()` — `load_plugin_config` accepts the declarations object there —

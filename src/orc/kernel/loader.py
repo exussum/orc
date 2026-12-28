@@ -164,15 +164,6 @@ def validate(config: SimpleNamespace) -> None:
         raise ConfigError(f"Web Push signs with base_url as its contact claim, which needs https://, got {config.setting.base_url!r}")
 
 
-def secret_needs(registry: m.Registry, providers: interfaces.Provider) -> dict[str, Callable[[str], Any]]:
-    needs: dict[str, Callable[[str], Any]] = {}
-    for backend in providers:
-        if backend:
-            needs |= backend.REQUIRED_SECRETS
-    needs |= registry.secrets
-    return needs
-
-
 def check_secrets(secrets: m.Secrets, needs: Mapping[str, Callable[[str], Any]]) -> dict[str, str]:
     values = asdict(secrets)
     values |= values.pop("other")

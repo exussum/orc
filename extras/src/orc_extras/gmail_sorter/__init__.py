@@ -29,7 +29,7 @@ def declare(declarations: Any) -> None:
     accounts = load_plugin_config(CONFIG, declarations, GRAMMAR, SERIALIZERS).account
     declarations.declare(
         setup=[setup],
-        secrets={account.password_secret: cast.nonblank for account in accounts},
+        secrets={account.password_secret: str for account in accounts},
         scripts=[Path(__file__).parent / "static" / "gmail_sorter.js"],
     )
 

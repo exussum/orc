@@ -3,8 +3,6 @@ from typing import Any
 
 from orc import model as m
 
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
-
 namespaces: tuple[str, ...] = ()
 device_types: tuple[str, ...] = ()
 

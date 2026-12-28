@@ -38,7 +38,7 @@ def declare(declarations: Any) -> None:
         scripts=[Path(__file__).parent / "static" / "example.js"],
         button_labels={"Example Action": "Run {device}"},
         blueprints={"things": example_bp},
-        secrets={s.foo_secret: cast.nonblank, s.bar_secret: cast.nonblank},
+        secrets={s.foo_secret: str, s.bar_secret: str},
     )
 
 

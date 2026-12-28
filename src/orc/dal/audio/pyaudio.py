@@ -1,5 +1,5 @@
 import wave
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from functools import cache
 from typing import Any
 
@@ -10,8 +10,6 @@ from orc import model as m
 from orc.dal import system_volume
 from orc.dal.audio import voice
 from orc.decorators import audio_lock
-
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 
 
 def alert(device: m.DeviceEnum, path: str) -> None:

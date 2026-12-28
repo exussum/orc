@@ -10,7 +10,7 @@ from orc import model as m
 from orc.collections import of_type
 from orc.dal.secrets import stub as secrets_stub
 from orc.kernel.declarations import collect_declarations
-from orc.kernel.loader import check_secrets, parse_config, secret_needs, validate
+from orc.kernel.loader import check_secrets, parse_config, validate
 
 Light: type[m.DeviceEnum] = m.DeviceEnum("Light", {}, module="orc")  # type: ignore[call-arg,arg-type,assignment]
 Chromecast: type[m.DeviceEnum] = m.DeviceEnum("Chromecast", {}, module="orc")  # type: ignore[call-arg,arg-type,assignment]
@@ -76,7 +76,7 @@ class Config:
     def _check_secrets(self, secrets: m.Secrets) -> None:
         if self.providers.secrets is secrets_stub:
             return
-        if problems := check_secrets(secrets, self.secret_needs):
+        if problems := check_secrets(secrets, self.registry.secrets):
             raise ConfigError("Secrets: " + "; ".join(f"{name} {problem}" for name, problem in problems.items()))
 
     def _install(self, parsed: SimpleNamespace) -> None:
@@ -93,7 +93,6 @@ class Config:
 
         self.people = parsed.person
         self.providers = parsed.provider
-        self.secret_needs = secret_needs(self.registry, parsed.provider)
         self.tags = parsed.tag
         self.routines = parsed.routine
         self.themes = parsed.theme

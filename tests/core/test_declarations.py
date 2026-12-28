@@ -1,9 +1,11 @@
+from dataclasses import fields
 from types import ModuleType
 
 import pytest
 from command_cfg import ConfigError
 
 import orc
+from orc import model as m
 from orc.kernel import declarations
 
 
@@ -63,6 +65,11 @@ def test_setup_hooks_run_and_dedupe():
     for h in builder.build({}).setup_hooks:
         h()
     assert calls == [1]
+
+
+def test_orc_declares_its_own_secrets():
+    optional = {"mqtt_user", "mqtt_password", "other"}
+    assert declarations.collect_declarations([], {}).secrets.keys() == {field.name for field in fields(m.Secrets)} - optional
 
 
 def test_declared_secrets_merge_into_registry():

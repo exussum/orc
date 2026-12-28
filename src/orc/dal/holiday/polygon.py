@@ -1,14 +1,10 @@
-from collections.abc import Callable
 from datetime import date
 from functools import lru_cache
 from typing import Any
 
 import requests
-from orc_engine import cast
 
 import orc
-
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {"market_holidays_url": cast.url}
 
 
 def market_holiday(today: date) -> bool:

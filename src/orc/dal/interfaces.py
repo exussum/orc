@@ -28,24 +28,20 @@ from orc.model import (
 )
 
 
-class Backend(Protocol):
-    REQUIRED_SECRETS: dict[str, Callable[[str], Any]]
-
-
-class SecretsService(Backend, Protocol):
+class SecretsService(Protocol):
     def fetch_secrets(self) -> Secrets: ...
 
 
-class WeatherService(Backend, Protocol):
+class WeatherService(Protocol):
     def fetch_weather(self, now: datetime, lat: float, lon: float) -> frozenset[WeatherCondition]: ...
     def fetch_temperature(self, now: datetime, lat: float, lon: float) -> float | None: ...
 
 
-class HolidayService(Backend, Protocol):
+class HolidayService(Protocol):
     def market_holiday(self, today: date) -> bool: ...
 
 
-class Adapter(Backend, Protocol):
+class Adapter(Protocol):
     namespaces: tuple[str, ...]
     device_types: tuple[str, ...]
 
@@ -65,21 +61,21 @@ class OnQueueEvent(Protocol):
     def __call__(self, *, queue: Any, job: Any, ctx: AppContext) -> None: ...
 
 
-class BrokerService(Backend, Protocol):
+class BrokerService(Protocol):
     def register(self, adapter: Adapter) -> None: ...
     def start(self, on_message: OnMessage) -> None: ...
     def command(self, device: DeviceEnum, value: Any) -> None: ...
     def discover(self, adapter: Adapter, secrets: Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[Capability]]]: ...
 
 
-class AudioService(Backend, Protocol):
+class AudioService(Protocol):
     def speak(self, device: DeviceEnum, text: str) -> None: ...
     def alert(self, device: DeviceEnum, path: str) -> None: ...
     def set_volume(self, device: DeviceEnum, lvl: int) -> None: ...
     def fetch_state(self, device: DeviceEnum) -> SoundState: ...
 
 
-class ChromecastService(Backend, Protocol):
+class ChromecastService(Protocol):
     def fetch_state(self, device: DeviceEnum) -> SoundState: ...
     def download_youtube(self, id: str, path: Path) -> str: ...
     def speak(self, device: DeviceEnum, text: str) -> None: ...
@@ -90,11 +86,11 @@ class ChromecastService(Backend, Protocol):
     def set_volume(self, device: DeviceEnum, lvl: int) -> None: ...
 
 
-class BlasterService(Backend, Protocol):
+class BlasterService(Protocol):
     def tv_toggle(self, device: DeviceEnum, codes_file: str) -> None: ...
 
 
-class PushService(Backend, Protocol):
+class PushService(Protocol):
     def public_key(self) -> str: ...
     def send(self, subscription: PushSubscription, title: str, body: str, notification: Notification) -> None: ...
 
@@ -103,7 +99,7 @@ class HubService(Adapter, Protocol):
     def fetch_retry_stats(self) -> tuple[RetryStats, ...]: ...
 
 
-class FindHubService(Backend, Protocol):
+class FindHubService(Protocol):
     def identity_key(self, device: str) -> BleKey: ...
 
 

@@ -10,7 +10,7 @@ from tests.harness import plugin_config
 def test_example_declares_cfg_keys():
     builder = Declarations(plugin_configs=plugin_config(example, "example"))
     example.declare(builder)
-    assert builder.secrets == {"FOO_KEY": cast.nonblank, "BAR_KEY": cast.nonblank}
+    assert builder.secrets == {"FOO_KEY": str, "BAR_KEY": str}
 
 
 def test_example_cfg_loads(ctx):

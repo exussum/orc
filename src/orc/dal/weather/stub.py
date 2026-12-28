@@ -1,11 +1,7 @@
-from collections.abc import Callable
 from datetime import datetime
-from typing import Any
 
 from orc import model as m
 from orc.dal import warn_stub
-
-REQUIRED_SECRETS: dict[str, Callable[[str], Any]] = {}
 
 warn_stub("weather")
 
