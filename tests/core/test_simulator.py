@@ -67,6 +67,11 @@ def test_speaker_is_changed_by_hand(house, value, volume, playback):
     assert (state.volume, state.playback) == (volume, playback)
 
 
+def test_ac_is_changed_by_hand(house):
+    house.do(em.Command(m.Devices(config.devices.AC.BEDROOM), m.AcState(m.ON, m.AcMode.COOL, "low", temperature=75)))
+    assert house.activity() == ["`BEDROOM` state: off → cool:low:75"]
+
+
 def test_jobs_due_together_run_in_order(house, noted):
     for number in range(20):
         house.scheduler.now(_note, (noted, number))

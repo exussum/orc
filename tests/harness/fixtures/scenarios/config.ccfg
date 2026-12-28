@@ -13,16 +13,17 @@ setting attention_device  USB.DESK
 setting emergency_device  USB.DESK
 setting emergency_routine ROUTINE_EMERGENCY
 
-provider orc secrets    orc.dal.secrets.stub
-provider orc weather    orc.dal.weather.stub
-provider orc holiday    orc.dal.holiday.stub
-provider orc chromecast orc.dal.chromecast.stub
-provider orc blaster    orc.dal.blaster.stub
-provider orc hub        orc.dal.hub.stub
-provider orc broker     orc.dal.broker.stub
-provider orc audio      orc.dal.audio.stub
-provider orc push       orc.dal.push.stub
-provider orc findhub    orc.dal.findhub.stub
+provider orc              secrets    orc.dal.secrets.stub
+provider orc              weather    orc.dal.weather.stub
+provider orc              holiday    orc.dal.holiday.stub
+provider orc              chromecast orc.dal.chromecast.stub
+provider orc              blaster    orc.dal.blaster.stub
+provider orc              hub        orc.dal.hub.stub
+provider orc              broker     orc.dal.broker.stub
+provider orc              audio      orc.dal.audio.stub
+provider orc              push       orc.dal.push.stub
+provider orc              findhub    orc.dal.findhub.stub
+provider orc_extras.lg_ac ac         orc_extras.lg_ac.dal.mqtt.stub
 
 device define Light
 device add Light LAMP 'bedroom lamp'     --room Bedroom
@@ -80,6 +81,7 @@ remote Button.REMOTE 1 pushed AD_HOC_RESUME
 
 plugin 'Entrance Sensor' orc_extras.entrance_sensor
 plugin React             orc_extras.react --section system
+plugin 'LG AC'           orc_extras.lg_ac
 plugin Battery           orc.plugins.battery
 plugin Buttons           orc.plugins.buttons
 # validate() requires both themes; the day off theme is never reached by these scenarios.

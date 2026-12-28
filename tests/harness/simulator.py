@@ -16,6 +16,7 @@ from typing import Any, override
 import pytest
 import time_machine
 from orc_engine import model as em
+from orc_extras.lg_ac.dal.mqtt import stub as lg_ac
 from orc_queue import AnyJob, CronJob, Event, ManualCoordinator, aware
 from orc_queue import api as oq
 
@@ -65,7 +66,12 @@ class Simulator:
         self.ctx = m.AppContext(self.scheduler, api.runtime(), log=_RecordingLog(self.history))
         self.ctx.engine.evaluate = partial(self._evaluate, self.ctx.engine.evaluate)
         hub, speakers, usb = config.providers.broker, config.providers.chromecast, config.providers.audio
-        self._set_state: dict[str, SetState] = {"Light": hub.set_state, "Chromecast": speakers.set_state, "USB": usb.set_volume}
+        self._set_state: dict[str, SetState] = {
+            "Light": hub.set_state,
+            "AC": lg_ac.set_state,
+            "Chromecast": speakers.set_state,
+            "USB": usb.set_volume,
+        }
         for sensor in config.devices.Sensor:
             hub.put(sensor.value, {})  # it says only what it is told to
         send = config.registry.dispatch_handlers
@@ -85,7 +91,7 @@ class Simulator:
         self.scheduler.start(self.ctx)
 
     def do(self, what: m.DeviceCommand | m.Status | m.AdhocAction | m.Routine) -> None:
-        """A command is someone changing a light or speaker by hand; a speaker takes a volume or a ``Playback``. A status
+        """A command is someone changing a light, AC or speaker by hand; a speaker takes a volume or a ``Playback``. A status
         is a sensor or button saying something: see ``status``. A routine is run as its button would."""
         match what:
             case em.Command(subject=devices, value=value):
@@ -269,6 +275,7 @@ def scenario_simulator(config_dir: Path) -> Iterator[Simulator]:
         try:
             config.load()
             config.settings = config.settings._replace(jobs_db=":memory:")
+            lg_ac.reset()
             house = Simulator(clock)
             for name in ("fetch_state", "speak", "pause", "play", "resume", "stop", "set_volume"):
                 chromecast = config.providers.chromecast
