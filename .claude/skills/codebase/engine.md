@@ -16,5 +16,5 @@ Separate repo (`orc-engine` on GitHub, pinned in `pyproject.toml`), no README: r
 ## Watch and evaluation
 - `Runtime.evaluate(items, *, read, changes=())` returns one outcome per item; `world(read, changes)` builds the same world for a bare `holds`; `apply_override(commands)` is what non-forced `api.dispatch` calls.
 - `Watch(condition, rule, delay, cooldown, cancel)`.
-- `cooling_until(watch)` returns when the watch's cooldown ends, or `None` once it has; cancelling a `Defer` before its delay ends clears the cooldown. A watch in cooldown returns `Cooldown` and keeps its old readings, so an edge condition sees the same change again next time; stateful conditions must allow for that.
+- `cooling_until(watch)` returns when the watch's cooldown ends, or `None` once it has; cancelling a `Defer` before its delay ends clears the cooldown. A watch in cooldown returns `Cooldown`, whose `count` is how many times a device reported the change since the rule ran (more than 1 is a repeat), and keeps its old readings, so an edge condition sees the same change again next time; stateful conditions must allow for that.
 - Conditions only see readings while their rule is evaluated, so skipped rules (sleeping react rules) miss readings (`plugins.md`).

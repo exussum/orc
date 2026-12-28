@@ -5,7 +5,7 @@ import pytest
 from orc import api, config
 from orc import model as m
 from orc.dal import broker
-from orc.dal.mqtt import hubitat
+from orc.dal.hub import hubitat
 from orc.log import ActiveTrigger
 from orc.plugins import battery, buttons
 from tests.harness import Light, queued, render, texts

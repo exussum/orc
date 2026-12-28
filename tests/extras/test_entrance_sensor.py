@@ -10,7 +10,7 @@ from orc_extras.entrance_sensor import Settings, plugins
 import orc
 from orc import api
 from orc import model as m
-from orc.dal.mqtt import hubitat
+from orc.dal.hub import hubitat
 from orc.interfaces.web import group_log
 from orc.log import ActiveThread, ActiveTrigger, Log
 from tests.harness import NOW, Chromecast, Light, Sensor, plugin_config, queued, render, run_job, texts

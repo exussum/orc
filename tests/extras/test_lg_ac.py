@@ -16,6 +16,9 @@ from orc_extras.lg_ac.dal.capture import Capture
 from orc_extras.lg_ac.dal.mqtt import stub
 from orc_extras.lg_ac.dal.mqtt.thinq import Thinq
 
+from orc import api as orc_api
+from orc.dal.broker import stub as hub
+from orc.interfaces import inbound
 from orc.model import OFF, ON, AcMode, AcState, Device, DeviceStatus, Source, Status
 from tests.harness import AC
 
@@ -239,7 +242,7 @@ def test_dev_cert_signs_posted_csr(flask_client, ca_pem, device_csr):
 
 
 def test_state_endpoint_reports_default_dev(flask_client):
-    stub.reset(states={DEVICE_ID: AcState("on", "cool", "low", 22.0, current_temperature=25.0)}, default=DEVICE_ID)
+    stub.set_state(UNIT, AcState("on", "cool", "low", 22.0, current_temperature=25.0))
     assert flask_client.get("/state").get_json() == asdict(AcState("on", "cool", "low", 22.0, current_temperature=25.0))
 
 
@@ -252,16 +255,17 @@ def test_state_endpoint_errors_without_dev(flask_client):
     [({"device": DEVICE_ID, "mode": "cool", "temperature": 72}, "cool:low:72"), ({"mode": "off"}, "off")],
 )
 def test_cmd_endpoint_runs_dev_cmd(flask_client, body, command):
-    stub.reset(states={DEVICE_ID: AcState("on", "dry", "low", 22.0, current_temperature=25.0)}, devices=[DEVICE_ID], default=DEVICE_ID)
+    stub.set_state(UNIT, AcState("on", "dry", "low", 22.0, current_temperature=25.0))
     assert flask_client.post("/command", json=body).get_json() == {"status": "sent", "device": DEVICE_ID, "command": command}
     ((commands,), kwargs) = flask_client.application.orc.api.dispatch.call_args
     assert (str(commands[0].value), kwargs["force"]) == (command, True)
 
 
-@pytest.mark.parametrize(("default", "body"), [(None, {"mode": "cool"}), (DEVICE_ID, {"mode": "cool"})])
-def test_cmd_endpoint_refuses_half_req(flask_client, default, body):
-    stub.reset(default=default)
-    assert "error" in flask_client.post("/command", json=body).get_json()
+@pytest.mark.parametrize("states", [[], [AcState()]])
+def test_cmd_endpoint_refuses_half_req(flask_client, states):
+    for state in states:
+        stub.set_state(UNIT, state)
+    assert "error" in flask_client.post("/command", json={"mode": "cool"}).get_json()
 
 
 def test_state_prints_as_cmd():
@@ -427,9 +431,10 @@ def test_encode_without_fieldmap_fails(mqtt_adapter):
 
 
 def test_ac_status_rows_decode_per_dev():
-    stub.reset(states={"clip-1": AcState("on", "cool", "low", 72, current_temperature=77)}, devices=["clip-1"])
-    ctx = _orc(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label="Living Room AC"))
-    assert plugins._ac_status(stub, ctx) == [
+    unit = SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label="Living Room AC")
+    stub.set_state(unit, AcState("on", "cool", "low", 72, current_temperature=77))
+    ctx = _orc(unit)
+    assert plugins._ac_status(stub.Thinq({}), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label="Living Room AC",
@@ -440,13 +445,43 @@ def test_ac_status_rows_decode_per_dev():
 
 def test_ac_status_disconnected_dev_blank():
     ctx = _orc(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label=None))
-    assert plugins._ac_status(stub, ctx) == [
+    assert plugins._ac_status(stub.Thinq({}), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label=None,
             details={"connected": False, "power": None, "mode": None, "fan": None, "target": None, "current": None},
         )
     ]
+
+
+@pytest.fixture
+def ac_statuses():
+    """What orc hears from the one AC on the stub hub, which starts off."""
+    statuses = []
+    orc_api.add_listener(statuses.append)
+    hub.register(stub.Thinq({AC.BEDROOM.value: "Bedroom"}))
+    hub.start(inbound.on_message)
+    return statuses
+
+
+def test_stub_ac_keeps_settings_left_unsaid(ac_statuses):
+    stub.set_state(AC.BEDROOM, AcState(power=ON, mode="cool", temperature=75))
+    stub.set_state(AC.BEDROOM, AcState(power=OFF))
+    assert [status.new for status in ac_statuses] == [
+        AcState(power=ON, mode="cool", temperature=75),
+        AcState(power=OFF, mode="cool", temperature=75),
+    ]
+
+
+def test_stub_ac_says_who_changed_it(ac_statuses):
+    hub.command(AC.BEDROOM, AcState(power=ON))
+    stub.set_state(AC.BEDROOM, AcState(power=OFF))
+    assert [status.source for status in ac_statuses] == [Source.ORC, Source.EXTERNAL]
+
+
+def test_stub_ac_already_as_asked_says_nothing(ac_statuses):
+    stub.set_state(AC.BEDROOM, AcState(power=OFF))
+    assert ac_statuses == []
 
 
 def test_capture_endpoint_dumps_recorded_frames(flask_client):
@@ -459,7 +494,7 @@ def test_capture_endpoint_dumps_recorded_frames(flask_client):
 def _orc(*units):
     settings = m.Settings(hostname="common.lgthinq.com", fqdn="orc.local", https_advertise=443, mqtts_advertise=8883)
     return SimpleNamespace(
-        plugin_state={lg_ac: lg_ac.State(settings, stub, Capture())},
+        plugin_state={lg_ac: lg_ac.State(settings, stub.Thinq({}), Capture())},
         api=MagicMock(),
         log=MagicMock(),
         config=SimpleNamespace(devices=SimpleNamespace(AC=units)),

@@ -2,6 +2,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from orc_extras import yolink
+from orc_extras.yolink.dal import stub
 
 import orc
 from orc import model as m
@@ -39,3 +40,14 @@ def test_report_applies_with_or_without_battery(ctx, data, battery):
     on_transition.assert_any_call("Kitchen", "leak", None, "alert")
     assert ActiveTrigger.get().name == "Kitchen"
     assert ctx.plugin_state[yolink].sensors.get("leak-1").battery is battery
+
+
+def test_stub_reports_to_orc():
+    kitchen, on_report = m.Device("leak-1", "KITCHEN", "Leak"), MagicMock()
+    stub.report(m.Status(kitchen, "state", None, "alert", m.Source.EXTERNAL))
+    assert stub.fetch_leak_states("", ["leak-1"], 1)["leak-1"]["state"] == {"state": "alert", "battery": 4}
+    stub.connect("", MagicMock(), on_report, 1)
+    ActiveTrigger.set(EVENT)
+    stub.report(m.Status(kitchen, "state", None, "normal", m.Source.EXTERNAL))
+    on_report.assert_called_once_with("leak-1", {"state": "normal"})
+    assert ActiveTrigger.get() is EVENT

@@ -200,6 +200,13 @@ class LogSource(LogSourceEnum):
     EXTERNAL = "external"
 
 
+class ButtonEvent(StrEnum):
+    PUSHED = "pushed"
+    HELD = "held"
+    DOUBLE_TAPPED = "doubleTapped"
+    RELEASED = "released"
+
+
 class WeatherCondition(StrEnum):
     SUNNY = "SUNNY"
     CLOUDY = "CLOUDY"

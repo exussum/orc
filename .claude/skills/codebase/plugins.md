@@ -45,7 +45,7 @@ Mechanics: `model/triggers.md`. Plugin specifics:
 - YoLink's `dal/yosmart.py` sets its own `Broker(name, origin="yolink")` per connect, disconnect and report; `plugins.py` renames it per sensor with `ActiveTrigger.update(name=...)`.
 
 ## LG AC (`lg_ac/`)
-- Local control over reverse-engineered ThinQ2, no LG cloud: the AC enrols over HTTPS and holds an MQTT session to orc's broker (plugin README). `dal/mqtt/thinq.py` is the `Thinq` adapter (stub beside it), registered in setup with `ctx.api.register_adapter`; it rides the shared broker connection and builds no trigger (the listener sees the per-message `Broker`).
+- Local control over reverse-engineered ThinQ2, no LG cloud: the AC enrols over HTTPS and holds an MQTT session to orc's broker (plugin README). `dal/mqtt/thinq.py` is the `Thinq` adapter; `stub.py` beside it has a `Thinq` whose ACs obey at once. Registered in setup with `ctx.api.register_adapter`; it rides the shared broker connection and builds no trigger (the listener sees the per-message `Broker`).
 - The AC is the core `AC` device; `m.AcState` and `fuzzy_eq`: `model/devices-config.md`.
 - `lg-ac-calibrate` (`calibrate.py`, console script in `extras/pyproject.toml`) is rerun after drift or an AC reset: keep it working.
 - Secrets: `LG_THINQ_CA_CERT`, `LG_THINQ_CA_KEY` (made by `gen_certs.py`).
