@@ -22,7 +22,7 @@ from orc.kernel.declarations import Declaration
 
 _POLAR_LATITUDE = 65.7
 
-CONFIG_VERSION = 10
+CONFIG_VERSION = 11
 
 _INCLUDE = re.compile(r"(\w+)(?:\s+-\s+(.+))?")
 
