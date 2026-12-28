@@ -9,11 +9,14 @@ from orc_engine import model as em
 
 from orc import model as m
 from orc.dal.audio import pyaudio
+from orc.dal.blaster import broadlink
 from orc.dal.chromecast import pychromecast
+from orc.dal.holiday import polygon
 from orc.dal.hub import hubitat
 from orc.dal.push import webpush
 from orc.dal.secrets import bws
 from orc.dal.secrets import stub as secrets_stub
+from orc.dal.weather import open_meteo
 from orc.kernel import loader
 from orc.kernel.loader import CONFIG_VERSION, ConfigError, parse_config, validate
 from tests.harness import LOADER
@@ -156,7 +159,6 @@ _VALIDATE_ERRORS = [
     ),
     ("validate_empty_setting", "Missing required settings: mqtt_host"),
     ("validate_unknown_emergency_routine", r"Unknown routine 'ROUTINE_EMERGENCY': expected one of \('ROUTINE_RESET', 'ROUTINE_DEFAULT'\)"),
-    ("core", "Missing required providers: weather, holiday, blaster"),
     ("validate_missing_routines", "Missing required routines: ROUTINE_DEFAULT, ROUTINE_RESET"),
     ("validate_polar_sun_times", "Latitude 70.0 has days without a sunrise or sunset: Welcome"),
     ("validate_missing_themes", "Missing required themes: day off, work day"),
@@ -366,16 +368,16 @@ def test_provider_imports_backends():
     assert providers.audio is audio_stub
 
 
-def test_unnamed_providers_default_real_or_none():
+def test_unnamed_providers_default_real():
     provider = parse("core").provider
-    assert (provider.secrets, provider.chromecast, provider.hub, provider.audio, provider.push) == (
-        bws,
-        pychromecast,
-        hubitat,
-        pyaudio,
-        webpush,
-    )
-    assert (provider.weather, provider.holiday, provider.blaster) == (None, None, None)
+    assert provider.secrets is bws
+    assert provider.weather is open_meteo
+    assert provider.holiday is polygon
+    assert provider.chromecast is pychromecast
+    assert provider.blaster is broadlink
+    assert provider.hub is hubitat
+    assert provider.audio is pyaudio
+    assert provider.push is webpush
 
 
 def _condition(person=None, weather=None):

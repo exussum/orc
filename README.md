@@ -362,15 +362,10 @@ pre-commit install
 
 ### Stubs and real backends
 
-Every capability is a `provider` line naming a backend module. The sample
-config names the stubs (`orc.dal.<capability>.stub`), so every device and
-secret integration is faked in memory. A real installation names the real
-backends instead, for example `provider weather orc.dal.weather.open_meteo`;
-`secrets`, `hub`, `broker`, `chromecast`, `audio`, `push`, and
-`findhub` default to their real backend when the `provider` line is
-omitted, so a production config only needs to name `weather`, `holiday`,
-and `blaster`. An explicit `provider` line, stub or real, always overrides
-the default.
+Every service has a real backend, which orc uses unless a `provider` line
+names another, for example `provider weather orc.dal.weather.stub`. The sample
+config names the stubs (`orc.dal.<service>.stub`), so every device and
+secret integration is faked in memory.
 
 `provider hub` names the hub whose MQTT messages orc speaks. For a hub other
 than Hubitat, write a module like `orc.dal.hub.hubitat` and name it there.

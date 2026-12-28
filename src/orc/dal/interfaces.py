@@ -3,13 +3,16 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
-from orc.dal.audio import pyaudio as _audio_default
-from orc.dal.broker import paho as _broker_default
-from orc.dal.chromecast import pychromecast as _chromecast_default
-from orc.dal.findhub import nova as _findhub_default
-from orc.dal.hub import hubitat as _hub_default
-from orc.dal.push import webpush as _push_default
-from orc.dal.secrets import bws as _secrets_default
+from orc.dal.audio import pyaudio
+from orc.dal.blaster import broadlink
+from orc.dal.broker import paho
+from orc.dal.chromecast import pychromecast
+from orc.dal.findhub import nova
+from orc.dal.holiday import polygon
+from orc.dal.hub import hubitat
+from orc.dal.push import webpush
+from orc.dal.secrets import bws
+from orc.dal.weather import open_meteo
 from orc.model import (
     AppContext,
     BleKey,
@@ -104,13 +107,13 @@ class FindHubService(Protocol):
 
 
 class Provider(NamedTuple):
-    secrets: SecretsService | None = _secrets_default
-    weather: WeatherService | None = None
-    holiday: HolidayService | None = None
-    broker: BrokerService | None = _broker_default
-    chromecast: ChromecastService | None = _chromecast_default
-    blaster: BlasterService | None = None
-    hub: HubService | None = _hub_default
-    audio: AudioService | None = _audio_default
-    push: PushService | None = _push_default
-    findhub: FindHubService | None = _findhub_default
+    secrets: SecretsService = bws
+    weather: WeatherService = open_meteo
+    holiday: HolidayService = polygon
+    broker: BrokerService = paho
+    chromecast: ChromecastService = pychromecast
+    blaster: BlasterService = broadlink
+    hub: HubService = hubitat
+    audio: AudioService = pyaudio
+    push: PushService = webpush
+    findhub: FindHubService = nova
