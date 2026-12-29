@@ -292,13 +292,16 @@ def run_action(
         action = _RunAction(lambda: _run_rule(rule, {person.name for person in config.people}, force=True), rule.name)
     elif id in config.ad_hoc_routines:
         routine = config.ad_hoc_routines[id]
-        if isinstance(trigger, m.Button) and routine.snapshot and not ctx.engine.snapshot_active(ORC_SYSTEM_SNAPSHOT):
+        active = ctx.engine.snapshot_active(ORC_SYSTEM_SNAPSHOT)
+        if isinstance(trigger, m.Button) and routine.snapshot and not active:
             end = local_now() + routine.snapshot
             commands = _pause_not_stop(routine.commands)
             action = _RunAction(lambda: override_scene(ORC_SYSTEM_SNAPSHOT, commands, end, routine.name), routine.name)
         else:
             base = config.reset_config.commands if routine.reset else ()
             commands = (*base, *routine.commands)
+            if routine.snapshot and active:
+                commands = _pause_not_stop(commands)
             action = _RunAction(lambda: dispatch(commands, force=True), routine.name, routine.delay)
     else:
         return False
@@ -412,7 +415,13 @@ def alert(severity: m.Alarm, *, text: m.Text | None = None, path: str | None = N
     if severity is m.Alarm.EMERGENCY:
         dispatch(config.routines[config.settings.emergency_routine].commands, force=True)
         if text is not None:
-            dispatch((em.Command(m.Devices(config.devices.Chromecast), m.AlertVideo(alert_video(text.plain()))),), force=True)
+            warning: m.AlertVideo | m.Speak
+            try:
+                warning = m.AlertVideo(alert_video(text.plain()))
+            except Exception as exc:
+                context().log.write(m.Text(Message.ALERT_VIDEO_FAILED, exc=exc))
+                warning = m.Speak(text.plain())
+            dispatch((em.Command(m.Devices(config.devices.Chromecast), warning),), force=True)
             if not isinstance(device, config.devices.Chromecast):
                 dispatch((em.Command(m.Devices(device), m.Speak(text.plain())),), force=True)
     elif text is not None:

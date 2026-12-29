@@ -76,8 +76,13 @@ ad_hoc define AD_HOC_RESUME              Resume                --section scene -
 ad_hoc define AD_HOC_RESET               Reset                 --section scene --no-reset Light      off
 ad_hoc define AD_HOC_BEDROOM_ON          'Bedroom On'          --section scene
 ad_hoc append .                          Light.LAMP on
+ad_hoc define AD_HOC_MOVIE               Movie                 --section scene --snapshot 180
+ad_hoc append .                          Light      off
+ad_hoc append .                          Chromecast stop
 
 remote Button.REMOTE 1 pushed AD_HOC_RESUME
+remote Button.REMOTE 2 pushed AD_HOC_MOVIE
+remote Button.REMOTE 3 pushed ORC_SYSTEM_SNAPSHOT
 
 plugin 'Entrance Sensor' orc_extras.entrance_sensor
 plugin React             orc_extras.react --section system
