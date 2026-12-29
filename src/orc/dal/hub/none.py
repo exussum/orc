@@ -3,7 +3,7 @@ from typing import Any
 
 from orc import model as m
 
-namespaces: tuple[str, ...] = ()
+topic_roots: tuple[str, ...] = ()
 device_types: tuple[str, ...] = ()
 
 

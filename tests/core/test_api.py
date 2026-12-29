@@ -160,7 +160,7 @@ class TestIntercepts:
 
         assert update_light.call_args_list == [call(Light.LAMP, m.ON)]
 
-    def test_snap_bypassed(self, update_light, system_snapshot):
+    def test_forced_cmd_leaves_snap_alone(self, update_light, system_snapshot):
         command = em.Command(m.Devices(Light.LAMP), m.ON)
 
         api.dispatch((command,), force=True)
@@ -443,7 +443,7 @@ def test_dispatch_usb_speaks_state_error():
 def test_dispatch_presence_minutes_checks_in(ctx):
     api.dispatch((em.Command(m.Devices(Presence.ANN), 5),), force=True)
 
-    [job] = ctx.scheduler.jobs(m.Queue.ADHOC)
+    (job,) = ctx.scheduler.jobs(m.Queue.ADHOC)
     assert api.present_names() == {"Ann"}
     assert (job.id, job.name, job.payload) == ("presence-Ann", "Presence Expire", "Ann")
 
@@ -458,7 +458,7 @@ def test_presence_timer_expiry_drops_checkin():
 
 def test_presence_expiry_job_ends_the_checkin_through_the_queue(ctx):
     api.dispatch((em.Command(m.Devices(Presence.ANN), 5),), force=True)
-    [job] = ctx.scheduler.jobs(m.Queue.ADHOC)
+    (job,) = ctx.scheduler.jobs(m.Queue.ADHOC)
 
     oq.run(replace(job, context=api.context()))  # the queue offers ctx and payload by name, as it does for every job
 
@@ -523,7 +523,7 @@ class TestLog:
         ActiveTrigger.set(m.Trigger("x", id=X, log_source=m.LogSource.PLUGIN))
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False), ActiveThread.open():
             api.context().log.write(m.Text("later {a!c}", a="x"), notification=m.Notification(("calendar", "dentist")))
-        [job] = queued(ctx, api._push_job)
+        (job,) = queued(ctx, api._push_job)
         assert job.payload == (
             "plugin",
             "later x",
@@ -535,7 +535,7 @@ class TestLog:
         notification = m.Notification(("calendar",), "https://meet.google.com/abc?x=1")
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False):
             api.context().log.write(m.Text.literal("standup"), notification=notification)
-        [job] = queued(ctx, api._push_job)
+        (job,) = queued(ctx, api._push_job)
         assert job.payload[2] == notification
 
     def test_greeted_sub_pushed_alone(self, ctx, push_provider, push_subscriptions):
@@ -544,7 +544,7 @@ class TestLog:
         api.subscribe_push(push_subscriptions[0])
         with time_machine.travel(datetime(2026, 1, 5, 12, tzinfo=config.settings.tz), tick=False):
             api.subscribe_push(push_subscriptions[1], greet=True)
-        [job] = queued(ctx, api._push_job)
+        (job,) = queued(ctx, api._push_job)
         assert job.payload == (
             "system",
             "Notifications enabled on this device",
@@ -1045,7 +1045,7 @@ def test_squish_conflict_worker_thread_unset():
     worker = threading.Thread(target=api.squish, args=(commands,), kwargs={"log_conflicts": True})
     worker.start()
     worker.join()
-    [line] = api.context().log.lines()
+    (line,) = api.context().log.lines()
     assert (line.thread, line.source) == (None, m.LogSource.SYSTEM)
 
 
@@ -1054,7 +1054,7 @@ class TestCancelledListener:
         job = SimpleNamespace(id="movie", name="Nice Name")
         with config_ad_hoc({"movie": object()}):
             inbound.on_cancelled(queue=None, job=job, ctx=ctx)
-        [line] = ctx.log.lines()
+        (line,) = ctx.log.lines()
         assert render(line.text) == "Cancelled: `Nice Name`"
 
     def test_cancel_other_job_logs_nothing(self, ctx, config_ad_hoc):
@@ -1080,9 +1080,9 @@ def test_run_now_copy_logs_as_given_trigger_in_job_thread(ctx):
     with ActiveThread.open() as thread:
         ctx.scheduler.once(write, datetime(2030, 1, 1, tzinfo=config.settings.tz), id="later", name="Later")
     assert ctx.scheduler.run_now("later", m.Queue.ADHOC, m.Trigger("later", log_source=m.LogSource.MANUAL))
-    [copy] = [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.id != "later"]
+    (copy,) = [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.id != "later"]
     run_job(copy)
-    [line] = ctx.log.lines()
+    (line,) = ctx.log.lines()
     assert (line.source, line.thread) == (m.LogSource.MANUAL, thread)
 
 

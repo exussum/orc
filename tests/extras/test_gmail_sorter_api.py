@@ -124,7 +124,7 @@ def test_archives_past_wait(box: FakeBox, tracked: dict[str, str]) -> None:
 
 
 @pytest.mark.parametrize(("labels", "received"), [(["Work"], CUTOFF + HOUR), ([], CUTOFF)], ids=["young", "unlabelled"])
-def test_untouched(box: FakeBox, labels: list[str], received: datetime) -> None:
+def test_young_or_unlabelled_mail_stays(box: FakeBox, labels: list[str], received: datetime) -> None:
     box.put("7", labels=labels, sender="jobs@linkedin.com", received=received)
 
     run([LINKEDIN])

@@ -45,7 +45,7 @@ class HolidayService(Protocol):
 
 
 class Adapter(Protocol):
-    namespaces: tuple[str, ...]
+    topic_roots: tuple[str, ...]
     device_types: tuple[str, ...]
 
     def attach(self, publish: Callable[[Message], None]) -> None: ...

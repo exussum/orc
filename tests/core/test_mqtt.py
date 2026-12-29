@@ -142,7 +142,7 @@ def test_fires_listener_as_change_without_before(mqtt_events):
     ],
     ids=["press_from_a_device_the_hub_never_exported", "clearing_publish", "command_echo", "bad_payload"],
 )
-def test_ignored(mqtt_events, path, payloads):
+def test_unusable_button_messages_ignored(mqtt_events, path, payloads):
     broker.add_status_listener(lambda *a: mqtt_events.append(a))
     for payload in payloads:
         mqtt._on_message(on_message, None, None, _msg(f"hubitat/{HUB}/devices/10/{path}", payload, retain=False))
@@ -173,9 +173,9 @@ class TestRouting:
         with pytest.raises(ValueError):
             mqtt.register(_Adapter())
         with pytest.raises(ValueError):
-            mqtt.register(SimpleNamespace(namespaces=("lime",), device_types=("Light",)))
+            mqtt.register(SimpleNamespace(topic_roots=("lime",), device_types=("Light",)))
 
-    def test_connect_subscribes_each_ns(self):
+    def test_connect_subscribes_each_root(self):
         mqtt.register(_Adapter())
         subscribed = []
         mqtt._on_connect(broker.adapters, SimpleNamespace(subscribe=lambda topic, qos: subscribed.append(topic)), None, None, 0)
@@ -193,11 +193,11 @@ class TestRouting:
     def no_broker(self, monkeypatch):
         monkeypatch.setattr(mqtt, "_new_client", lambda *a: pytest.fail("client built"))
 
-    def test_start_builds_no_client_without_ns(self, monkeypatch, no_broker):
+    def test_start_builds_no_client_without_roots(self, monkeypatch, no_broker):
         monkeypatch.setattr(broker, "adapters", [none])
         mqtt.start(on_message)
 
-    def test_discover_skips_broker_without_ns(self, no_broker):
+    def test_discover_skips_broker_without_roots(self, no_broker):
         assert mqtt.discover(none, m.Secrets()) == {}
 
     def test_cmd_routes_by_dev_type(self, mqtt_client):
@@ -442,7 +442,7 @@ class TestFetchHubitatConfig:
 
 
 class _Adapter:
-    namespaces = ("clip",)
+    topic_roots = ("clip",)
     device_types = ("AC",)
 
     def __init__(self):

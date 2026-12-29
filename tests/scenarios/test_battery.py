@@ -5,7 +5,7 @@ from tests.harness import NOON
 from tests.harness.simulator import ACTIVE, INACTIVE, Attribute, Log, Push, status
 
 
-def test_door_critical_is_pushed_once(house):
+def test_sensor_critical_is_pushed_once(house):
     house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 50))
     house.wait(minutes=1)
     house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 5))
@@ -13,7 +13,7 @@ def test_door_critical_is_pushed_once(house):
     house.do(status(config.devices.Sensor.FRONT, Attribute.BATTERY, 4))
     house.run_ready_jobs()
 
-    assert house.did(Log, Push) == [
+    assert house.events(Log, Push) == [
         Log("12:01", "system", "Low battery on `FRONT` (CRITICAL)"),
         Push("12:01", "system", "Low battery on FRONT (CRITICAL)"),
     ]
@@ -57,7 +57,7 @@ def test_remote_critical_is_pushed(house):
     house.do(status(config.devices.Button.REMOTE, Attribute.BATTERY, 10))
     house.run_ready_jobs()
 
-    assert house.did(Log, Push) == [
+    assert house.events(Log, Push) == [
         Log("12:01", "system", "Low battery on `REMOTE` (CRITICAL)"),
         Push("12:01", "system", "Low battery on REMOTE (CRITICAL)"),
     ]

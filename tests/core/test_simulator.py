@@ -50,7 +50,7 @@ def test_history_holds_lines_then_commands(house):
     house.do(config.ad_hoc_routines["AD_HOC_BEDROOM_ON"])
     house.run_ready_jobs()
     assert isinstance(house.history[0], Log)
-    assert sorted((each.device, each.value) for each in house.did(Set)) == [("DEN", m.OFF), ("LAMP", m.ON)]
+    assert sorted((each.device, each.value) for each in house.events(Set)) == [("DEN", m.OFF), ("LAMP", m.ON)]
 
 
 @pytest.mark.parametrize(
@@ -141,14 +141,14 @@ def test_rule_runs_again_after_its_cooldown(house):
     house.history.clear()
     house.wait(seconds=10)
     _arrive(house)
-    assert Set("12:00", "LAMP", m.ON) in house.did(Set)
+    assert Set("12:00", "LAMP", m.ON) in house.events(Set)
 
 
 def test_rule_on_every_report_may_be_held_back(house):
     for temperature in (85, 86):
         house.do(status(config.devices.Sensor.FRONT, Attribute.TEMPERATURE, temperature))
         house.run_ready_jobs()
-    assert [each.device for each in house.did(Set)] == ["BEDROOM"]
+    assert [each.device for each in house.events(Set)] == ["BEDROOM"]
 
 
 def test_checking_a_held_rule_changes_nothing(house):
@@ -157,7 +157,7 @@ def test_checking_a_held_rule_changes_nothing(house):
         for state in (CLOSED, OPEN):
             house.do(status(config.devices.Sensor.PATIO, Attribute.CONTACT, state))
             house.run_ready_jobs()
-    assert house.did(Set) == [Set("12:00", "LAMP", m.ON)]
+    assert house.events(Set) == [Set("12:00", "LAMP", m.ON)]
 
 
 def test_paused_job_waits_until_released(house, noted):

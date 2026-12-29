@@ -38,7 +38,7 @@ class HubitatSource(m.SourceEnum):
     HUBITAT = "hubitat"
 
 
-namespaces: tuple[str, ...] = ("hubitat",)
+topic_roots: tuple[str, ...] = ("hubitat",)
 device_types: tuple[str, ...] = ("Light", "Button", "Sensor")
 
 hub_id: str | None = None  # written only by the mqtt thread

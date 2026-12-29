@@ -18,7 +18,7 @@
 """ThinQ2 (clip) adapter.
 
 Rides orc's broker connection as the adapter for the ``clip`` and ``lime``
-namespaces. Merges the latest raw TLV values per device from
+topics. Merges the latest raw TLV values per device from
 ``clip/message/devices/<did>`` (decoded on read), answers provisioning on
 ``clip/provisioning/devices/<did>``, and encodes commands downstream on
 ``lime/devices/<did>``.
@@ -52,7 +52,7 @@ _DOWNSTREAM_PREFIX = "lime/devices/"
 
 
 class Thinq:
-    namespaces: tuple[str, ...] = ("clip", "lime")
+    topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
     def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:
