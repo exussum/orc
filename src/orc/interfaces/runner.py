@@ -38,6 +38,9 @@ class Boot:
 
 
 def flask() -> None:
+    parser = argparse.ArgumentParser(prog="orc-dev", description="Build the page assets, then run orc.")
+    parser.add_argument("--stubs", action="store_true", help="use a stub for every service, whatever the config says; touches nothing real")
+    stubs = parser.parse_args().stubs
     subprocess.run(
         [
             "tailwindcss",
@@ -50,7 +53,7 @@ def flask() -> None:
         check=True,
     )
     subprocess.run([sys.executable, "scripts/build_mac.py"], check=True)
-    web()
+    web(stubs)
 
 
 def secrets() -> None:
@@ -77,11 +80,11 @@ def secrets() -> None:
         sys.exit(1)
 
 
-def web() -> None:
+def web(stubs: bool = False) -> None:
     _split_stderr()
     boot = Boot()
     try:
-        app = _build_app(boot)
+        app = _build_app(boot, stubs)
     except Exception:
         traceback.print_exc()
         sys.exit(4)
@@ -177,10 +180,10 @@ def _start_services(ctx: m.AppContext, boot: Boot) -> None:
     print(f"{api.local_now().isoformat()}: ORC Started", file=sys.stderr, flush=True)
 
 
-def _build_app(boot: Boot) -> OrcFlask:
+def _build_app(boot: Boot, stubs: bool) -> OrcFlask:
     step = partial(_step, boot)
     with step("config load"):
-        config.load()
+        config.load(stubs=stubs)
     with step("database init"):
         api.init_db()
         api.load_durations()

@@ -1,10 +1,12 @@
 import os
 import re
+import tempfile
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, replace
 from datetime import timedelta
 from functools import partial
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
@@ -125,6 +127,25 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         theme=objects["theme"],
         version=objects["version"].get("number"),
     )
+
+
+def use_stubs(parsed: SimpleNamespace, declarations: Mapping[str, Declaration]) -> None:
+    """Cut a config off from the real house: a stub for every service, nobody to scan for, and its own database."""
+    parsed.providers = {
+        owner: {name: _stub_beside(module) for name, module in declaration.services()._asdict().items()}
+        for owner, declaration in declarations.items()
+        if declaration.services
+    }
+    parsed.person = tuple(person._replace(hosts=()) for person in parsed.person)
+    parsed.tag = []
+    folder = Path(tempfile.gettempdir()) / "orc-stubs"
+    folder.mkdir(exist_ok=True)
+    parsed.setting = parsed.setting._replace(jobs_db=str(folder / "jobs.sqlite"), media_dir=str(folder / "media"))
+
+
+def _stub_beside(module: ModuleType) -> ModuleType:
+    package = module.__name__.rpartition(".")[0]
+    return engine_cast.module(f"{package}.stub")
 
 
 def pick_services(declarations: Mapping[str, Declaration], overrides: dict[str, dict[str, ModuleType]]) -> dict[type[Any], Any]:

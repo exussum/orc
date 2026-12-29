@@ -350,7 +350,7 @@ editable, so the dev server runs your working tree and the sample config's
 plugin lines resolve against `extras/src` directly. Two entry points in
 `src/orc/interfaces/runner.py` serve on `0.0.0.0:<port>`:
 
-- `orc-dev` builds the stylesheet and Mac script, then runs the same Granian server as `orc`, for development.
+- `orc-dev` builds the stylesheet and Mac script, then runs the same Granian server as `orc`, for development. `--stubs` keeps it off real devices.
 - `orc` runs Granian, for production.
 
 Before your first commit, install the git hooks; ruff, opengrep, mypy, both
@@ -377,6 +377,16 @@ secret integration is faked in memory.
 
 `provider orc hub` names the hub whose MQTT messages orc speaks. For a hub other
 than Hubitat, write a module like `orc.dal.hub.hubitat` and name it there.
+
+To run your own config with nothing real behind it, use `--stubs`:
+
+```sh
+ORC_CONFIG_DIR=<your config folder> uv run orc-dev --stubs
+```
+
+It uses the `stub` module beside each service's real one, whatever the
+`provider` lines say. It also skips the phone and Bluetooth scans, and keeps
+its database and media in `orc-stubs` in the temp folder.
 
 The stub broker, `orc.dal.broker.stub`, is a Hubitat hub in memory: it has
 the config's lights, sensors and buttons, carries out light commands and

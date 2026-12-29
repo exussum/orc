@@ -1,4 +1,5 @@
 import re
+import tempfile
 from datetime import UTC, time, timedelta
 from functools import cache
 from types import SimpleNamespace
@@ -109,6 +110,30 @@ def services(case):
 
 def parse_with_services(case):
     return SimpleNamespace(**vars(parse(case)), services=services(case))
+
+
+@pytest.fixture
+def on_stubs(monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    parsed = parse_config((LOADER / "core.ccfg").read_text())
+    loader.use_stubs(parsed, collect_declarations([], {}))
+    return parsed
+
+
+def test_stubs_leave_no_phone_to_scan(on_stubs):
+    assert [(person.name, person.hosts) for person in on_stubs.person] == [("Alice", ())]
+
+
+def test_stubs_leave_no_tag_to_scan(on_stubs):
+    assert on_stubs.tag == []
+
+
+def test_stubs_get_their_own_database(on_stubs, tmp_path):
+    assert on_stubs.setting.jobs_db == str(tmp_path / "orc-stubs/jobs.sqlite")
+
+
+def test_stubs_get_their_own_media(on_stubs, tmp_path):
+    assert on_stubs.setting.media_dir == str(tmp_path / "orc-stubs/media")
 
 
 def test_devs_build_enums_with_rooms():

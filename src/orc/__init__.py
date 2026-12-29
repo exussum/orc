@@ -11,7 +11,7 @@ from orc.collections import of_type
 from orc.dal.interfaces import Services
 from orc.dal.secrets import stub as secrets_stub
 from orc.kernel.declarations import Declaration, build_registry, collect_declarations
-from orc.kernel.loader import check_secrets, parse_config, pick_services, validate
+from orc.kernel.loader import check_secrets, parse_config, pick_services, use_stubs, validate
 
 Light: type[m.DeviceEnum] = m.DeviceEnum("Light", {}, module="orc")  # type: ignore[call-arg,arg-type,assignment]
 Chromecast: type[m.DeviceEnum] = m.DeviceEnum("Chromecast", {}, module="orc")  # type: ignore[call-arg,arg-type,assignment]
@@ -32,7 +32,10 @@ class Config:
     def __getattr__(self, name: str) -> Any:
         raise ConfigNotLoadedError(f"orc config not loaded (reading {name!r}): the entry point must call config.load() first")
 
-    def load(self, secrets: m.Secrets | None = None, zigbee_config: dict[Any, tuple[Any, ...]] | None = None) -> None:
+    def load(
+        self, secrets: m.Secrets | None = None, zigbee_config: dict[Any, tuple[Any, ...]] | None = None, *, stubs: bool = False
+    ) -> None:
+        self.stubs = stubs
         if secrets is None:
             self._load(m.Secrets(), {})
             secrets = self.providers.secrets.fetch_secrets()
@@ -49,6 +52,8 @@ class Config:
 
         parsed = parse_config((Path(self.config_dir) / "config.ccfg").read_text(), zigbee_config)
         declarations = collect_declarations(parsed.plugin_modules, self.plugin_configs)
+        if self.stubs:
+            use_stubs(parsed, declarations)
         parsed.services = pick_services(declarations, parsed.providers)
         validate(parsed)
         self._install(parsed, declarations)
