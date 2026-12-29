@@ -190,7 +190,7 @@ def test_motion_after_shutdown_resumes_music(house):
     house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
     house.run_ready_jobs()
 
-    [*_, visit] = house.rows(Set)
+    (*_, visit) = house.rows(Set)
     assert [each for each in visit if each.device == "KITCHEN"] == [Set("12:23", "KITCHEN", 40), Set("12:23", "KITCHEN", "resume")]
     assert "Entrance Cleanup" in [job.name for job in house.waiting(m.Queue.ADHOC)]
 
@@ -301,7 +301,7 @@ def test_checkin_survives_visit(house):
     house.do(status(config.devices.Sensor.HALL, Attribute.MOTION, ACTIVE))
     house.wait(minutes=12)
 
-    [_, visit, _] = house.rows(Log)
+    (_, visit, _) = house.rows(Log)
     assert visit == [
         Log("12:01", "entrance", "Entrance sensor triggered"),
         Log("12:01", "entrance", "Applying `Day` rules"),
