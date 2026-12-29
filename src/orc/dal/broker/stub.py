@@ -2,6 +2,7 @@
 
 import json
 import threading
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, override
@@ -21,7 +22,7 @@ warn_stub("broker")
 _ROOT = "hubitat/stub/devices/"
 _LIGHT: dict[str, Any] = {"switch": m.OFF, "level": 100, "hue": 0, "saturation": 0, "colorTemperature": 2700, "colorMode": m.ColorMode.CT}
 
-_devices: dict[str, dict[str, Any]] = {}
+_devices: dict[str, _Device] = {}
 _lock = threading.RLock()
 _on_message: OnMessage | None = None
 
@@ -47,7 +48,8 @@ def command(device: m.DeviceEnum, value: Any) -> None:
 def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
     _devices.clear()
     if adapter.topic_roots:
-        _devices.update(_from_config())
+        for id, device in enumerate(_from_config(), 101):
+            _devices[str(id)] = device
     return adapter.discover([m.Message(_ROOT + id, _document(id), retain=True) for id in _devices])
 
 
@@ -59,7 +61,8 @@ def publish(message: m.Message) -> None:
 
 
 def put(id: str, attributes: dict[str, Any]) -> None:
-    _devices[id] = attributes
+    name = _devices[id].name if id in _devices else id
+    _devices[id] = _Device(name, attributes)
 
 
 def set_state(device: m.DeviceEnum, value: str | int | m.LightState) -> None:
@@ -83,10 +86,12 @@ def reset() -> None:
 
 def _change(id: str, attributes: dict[str, Any]) -> None:
     with _lock:
-        before = _devices[id]
-        _devices[id] = {**before, **attributes}
-    if _devices[id] != before:
-        _deliver(m.Message(_ROOT + id, _document(id)))
+        before = _devices[id].attributes
+        after = {**before, **attributes}
+        if after == before:
+            return
+        put(id, after)
+    _deliver(m.Message(_ROOT + id, _document(id)))
 
 
 def _deliver(message: m.Message) -> None:
@@ -101,8 +106,9 @@ def _deliver(message: m.Message) -> None:
 
 
 def _document(id: str) -> dict[str, Any]:
-    attributes = [{"name": name, "value": str(value)} for name, value in _devices[id].items()]
-    return {"id": id, "name": id, "attributes": attributes, "lastActivity": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%S%z}"}
+    device = _devices[id]
+    attributes = [{"name": name, "value": str(value)} for name, value in device.attributes.items()]
+    return {"id": id, "name": device.name, "attributes": attributes, "lastActivity": f"{device.last_activity:%Y-%m-%dT%H:%M:%S%z}"}
 
 
 def _commanded(name: str, payload: Any) -> dict[str, Any]:
@@ -112,9 +118,17 @@ def _commanded(name: str, payload: Any) -> dict[str, Any]:
         case "setColor":
             return {"switch": m.ON, **payload, "colorMode": m.ColorMode.RGB}
         case "setColorTemperature":
-            return {"switch": m.ON, "colorTemperature": int(payload), "colorMode": m.ColorMode.CT}
+            mireds = round(1_000_000 / int(payload))  # bulbs hold whole mireds
+            return {"switch": m.ON, "colorTemperature": round(1_000_000 / mireds), "colorMode": m.ColorMode.CT}
         case _:
             return {"switch": name}
+
+
+@dataclass(frozen=True)
+class _Device:
+    name: str
+    attributes: dict[str, Any]
+    last_activity: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class _EveryDevice(dict[str, tuple[str, frozenset[m.Capability]]]):
@@ -132,15 +146,16 @@ class _EveryDevice(dict[str, tuple[str, frozenset[m.Capability]]]):
         return target, frozenset()
 
 
-def _from_config() -> dict[str, dict[str, Any]]:
+def _from_config() -> list[_Device]:
     from orc.kernel.loader import parse_config
 
     text = (Path(orc.config.config_dir) / "config.ccfg").read_text()
     enums = parse_config(text, _EveryDevice()).enums
     # a config does not say what a light can do, so each can do everything
-    lights = {light.value: dict(_LIGHT) for light in enums.get("Light", ())}
-    sensors = {sensor.value: _sensor(sensor.name) for sensor in enums.get("Sensor", ())}
-    return {**lights, **sensors, **{button.value: {} for button in enums.get("Button", ())}}
+    lights = [_Device(light.value, dict(_LIGHT)) for light in enums.get("Light", ())]
+    sensors = [_Device(sensor.value, _sensor(sensor.name)) for sensor in enums.get("Sensor", ())]
+    buttons = [_Device(button.value, {}) for button in enums.get("Button", ())]
+    return [*lights, *sensors, *buttons]
 
 
 def _sensor(name: str) -> dict[str, Any]:

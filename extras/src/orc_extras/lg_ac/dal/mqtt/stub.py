@@ -1,17 +1,18 @@
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, replace
 from typing import Any
 
 from orc import model as m
 
-_states: dict[str, m.AcState] = {}
+_states: defaultdict[str, m.AcState] = defaultdict(lambda: m.AcState(power=m.OFF))
 _publish: Callable[[m.Message], None] = lambda message: None  # noqa: E731
 
 
 def set_state(device: m.DeviceEnum, value: m.AcState, source: m.Source = m.Source.EXTERNAL) -> None:
-    old = _states.get(device.value, m.AcState(power=m.OFF))
+    old = _states[device.value]
     new = _states[device.value] = replace(old, **{name: given for name, given in asdict(value).items() if given is not None})
-    if asdict(old) != asdict(new):
+    if not m.fuzzy_eq(old, new):
         _publish(m.Message(f"clip/{device.value}", {"old": asdict(old), "new": asdict(new), "source": source}))
 
 
@@ -44,8 +45,7 @@ class Thinq:
         return (m.Status(device, "state", m.AcState(**doc["old"]), m.AcState(**doc["new"]), m.Source(doc["source"])),)
 
     def snapshot(self) -> tuple[m.DeviceState, ...]:
-        off = m.AcState(power=m.OFF)
-        return tuple(m.DeviceState(self._device(id), asdict(_states.get(id, off)), None) for id in self._names)
+        return tuple(m.DeviceState(self._device(id), asdict(_states[id]), None) for id in self._names)
 
     def fetch_state(self, device_id: str) -> m.AcState:
         return _states.get(device_id, m.AcState())

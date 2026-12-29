@@ -28,8 +28,8 @@ def at_start(monkeypatch):
     def add(fn):
         start_devices = runner.start_devices
 
-        def start(ctx):
-            start_devices(ctx)
+        def start(ctx, step):
+            start_devices(ctx, step)
             fn(ctx)
 
         monkeypatch.setattr(runner, "start_devices", start)
@@ -79,13 +79,13 @@ def test_jobs_due_together_run_in_order(house, noted):
 def test_later_job_waits(house):
     house.scheduler.once(_fail, api.local_now() + timedelta(minutes=5), name="Later")
     house.run_ready_jobs()
-    assert [job.name for job in house.waiting()] == ["Later"]
+    assert [job.name for job in house.waiting(m.Queue.ADHOC)] == ["Later"]
 
 
 def test_waiting_jobs_are_soonest_first(house):
     for minutes, queue in ((9, m.Queue.ADHOC), (5, m.Queue.FETCH)):
         house.scheduler.once(_fail, api.local_now() + timedelta(minutes=minutes), name=queue, queue=queue)
-    assert [job.name for job in house.waiting()] == [m.Queue.FETCH, m.Queue.ADHOC]
+    assert [job.name for job in house.waiting(m.Queue.ADHOC, m.Queue.FETCH)] == [m.Queue.FETCH, m.Queue.ADHOC]
 
 
 def test_job_runs_at_its_own_time(house, noted):
@@ -164,7 +164,7 @@ def test_paused_job_waits_until_released(house, noted):
     due = api.local_now() + timedelta(minutes=5)
     job = house.scheduler.once(_note, due, (noted, 1))
     house.scheduler.pause_job(job.id, True, m.Queue.ADHOC)
-    assert house.waiting() == []
+    assert house.waiting(m.Queue.ADHOC) == []
     house.run_ready_jobs()
     house.scheduler.pause_job(job.id, False, m.Queue.ADHOC)
     house.run_until(due)
@@ -182,7 +182,7 @@ def test_repeating_job_waits_for_its_next_time(at_start):
     at_start(lambda ctx: ctx.scheduler.cron(_fail, "* * * * *", id="often", name="Often"))
     with scenario_simulator(SCENARIOS) as house:
         house.run_ready_jobs()
-        assert [job.name for job in house.waiting()] == ["Often"]
+        assert [job.name for job in house.waiting(m.Queue.ADHOC)] == ["Often"]
 
 
 def test_plugins_own_queue_runs_its_jobs(at_start, noted):
