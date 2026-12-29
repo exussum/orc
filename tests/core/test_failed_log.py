@@ -79,7 +79,7 @@ def test_failure_lands_in_the_job_log_thread(ctx):
     ctx.scheduler.now(_boom, name="Boom")
     ActiveThread.clear()
     _run(ctx, datetime.now(UTC))
-    [line] = _failures(ctx)
+    (line,) = _failures(ctx)
     assert line.thread == thread
 
 

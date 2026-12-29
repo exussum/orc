@@ -43,7 +43,7 @@ def test_devices_found_on_connecting_are_not_changes(heard, light):
 )
 def test_every_light_command_changes_the_light(heard, light, command, attributes):
     hub.command(light, command)
-    [state] = broker.snapshot()
+    (state,) = broker.snapshot()
     assert attributes.items() <= state.attributes.items()
 
 

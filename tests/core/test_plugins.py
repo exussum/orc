@@ -61,7 +61,7 @@ class TestButtons:
         action_run.return_value = False
         with patch.object(api, "alert"):
             buttons._run_button(("No Such Routine", m.Button("1", log_source=m.LogSource.EXTERNAL)), ctx=ctx)
-        [line] = ctx.log.lines()
+        (line,) = ctx.log.lines()
         assert "No Such Routine" in render(line.text)
 
 
@@ -76,11 +76,11 @@ def test_notifies_on_entering_critical(ctx, old, new, expected):
     on_event(m.Status(device, "battery", old, new, hubitat.HubitatSource.HUBITAT))
     assert ActiveTrigger.get() == TRIGGER
     if expected:
-        [line] = ctx.log.lines()
+        (line,) = ctx.log.lines()
         assert render(line.text) == "Low battery on `front door` (CRITICAL)"
         assert line.source == m.LogSource.SYSTEM
         assert line.notified
-        [push] = queued(ctx, api._push_job)
+        (push,) = queued(ctx, api._push_job)
         assert push.payload[2] == m.Notification(("battery", "front door"), "/device/")
     else:
         assert texts(ctx) == []
