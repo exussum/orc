@@ -17,9 +17,10 @@ import pytest
 import time_machine
 from orc_engine import model as em
 from orc_extras.lg_ac.dal.mqtt import stub as lg_ac
+from orc_extras.yolink.dal import stub as yolink
 from orc_queue import AnyJob, ManualCoordinator, aware
 
-from orc import api, config
+from orc import alerts, api, config
 from orc import model as m
 from orc.dal import net
 from orc.dal.scheduler import Scheduler
@@ -120,6 +121,8 @@ class Simulator:
             case em.Command(subject=devices, value=value):
                 for device in devices.all():
                     self._set_state[device.kind](device, value)
+            case m.Status(device=m.Device(source="Leak")):
+                yolink.report(self.ctx, what)
             case m.Status():
                 self._handling_report = True
                 try:
@@ -289,6 +292,7 @@ def scenario_simulator(config_dir: Path) -> Iterator[Simulator]:
             patch.setattr(net, "_PROBE_SECONDS", 0)  # a tag that answers has already been heard
             patch.setattr(net.presence, "probe", partial(house._probe, net.presence.probe))
             patch.setattr(ThreadPoolExecutor, "map", _map_in_order)
+            patch.setattr(alerts, "render_alert_video", lambda text: b"")
             house.start()
             yield house
             assert not house.network_calls, f"device calls made while handling a report: {house.network_calls}"

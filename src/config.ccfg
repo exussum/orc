@@ -95,7 +95,7 @@ plugin Battery                 orc.plugins.battery
 plugin 'Enable Notifications'  orc.plugins                   --section system --icon bell
 plugin 'Disable Notifications' orc.plugins                   --section system --icon bell-slash
 plugin 'Pair LG TV'            orc_extras.lg_tv  pair_tv     --section device
-plugin 'Test Leak Sensor'      orc_extras.yolink test_sensor --section device
+plugin 'Test Leak Alarm'       orc_extras.yolink test_alarm --section device
 
 group lights 'Lights'
 group media  'Media'

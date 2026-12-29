@@ -1,225 +1,95 @@
-import dataclasses
-import logging
-import threading
-import time
-from collections.abc import Callable
-from datetime import datetime, timedelta
-from functools import partial
-from typing import TYPE_CHECKING, Any, Literal
-
-from orc_engine import cast
+from dataclasses import dataclass
+from datetime import timedelta
 
 import orc_extras.yolink
 from orc import model as m
-from orc.collections import LockedDict
 from orc.log import ActiveTrigger
-from orc_extras.yolink.dal.interfaces import CloudBackend
-
-TransitionKind = Literal["connection", "leak", "battery", "signal", "interval", "online"]
-type TransitionCallback = Callable[[str, TransitionKind, Any, Any], None]
-
+from orc_extras.yolink.dal.yosmart import Source
 
 STATE_DRY = "normal"
 STATE_WET = "alert"
 
-_FLAP_WINDOW_SEC = 60
-_FLAP_THRESHOLD = 3
+
+class Msg:
+    CONNECTED = "YoLink connected"
+    DISCONNECTED = "YoLink disconnected"
+    WATER_DETECTED = "Water detected in {name!c}"
+    WATER_CLEARED = "Water cleared in {name!c}"
+    BATTERY_RESTORED = "Battery restored on {name!c} ({level})"
+    OFFLINE = "{name!c} offline"
+    ONLINE = "{name!c} online"
 
 
-@dataclasses.dataclass(frozen=True)
-class SensorState:
-    name: str
-    device_id: str
-    connected: bool = False
-    state: str | None = None
-    battery: m.BatteryLevel | None = None
-    signal: int | None = None
-    interval: int | None = None
-    online: bool | None = None
-    last_change: datetime | None = None
-
-
-@dataclasses.dataclass
+@dataclass
 class State:
-    sensors: LockedDict[str, SensorState]
-    first: bool = True
+    connected: bool | None = None  # unknown until the first login
 
 
-_log = logging.getLogger(__name__)
+def test_alarm(ctx: m.AppContext, device: str) -> None:
+    if any(leak.device.name == device for leak in _leaks(ctx)):
+        _announce_water(ctx, device, wet=True)
+        ctx.scheduler.once(_end_test, ctx.api.local_now() + timedelta(seconds=5), device, name=f"YoLink test revert {device}")
 
 
-def states_for(leak_devices: Any) -> State:
-    return State(LockedDict({device.value: SensorState(name=device.label, device_id=device.value) for device in leak_devices}))
-
-
-def start(ctx: m.AppContext, backend: CloudBackend, on_transition: TransitionCallback) -> None:
-    if not len(_leak_devices(ctx)):
-        _log.info("yolink: no Leak devices in config.ccfg, skipping")
-        return
-    ctx.scheduler.service(partial(_run, ctx, backend, on_transition), name="yolink-mqtt")
-
-
-def snapshot(ctx: m.AppContext) -> list[SensorState]:
-    sensors = _states(ctx).copy()
-    return [sensors.get(device.value) or SensorState(name=device.label, device_id=device.value) for device in _leak_devices(ctx)]
-
-
-def simulate_transition(ctx: m.AppContext, name: str, on_transition: TransitionCallback) -> bool:
-    states = _states(ctx)
-    sensor = next((s for s in states.copy().values() if s.name == name), None)
-    if sensor is None:
-        return False
-    device_id = sensor.device_id
-    prev = sensor.state if sensor.state in (STATE_DRY, STATE_WET) else STATE_DRY
-
-    if states.update(device_id, _transition_to(ctx, STATE_WET)) is None:
-        return False
-    _fire(on_transition, "leak", name, prev, STATE_WET)
-
-    def _revert(payload: None, *, ctx: m.AppContext) -> None:
-        if states.update(device_id, _transition_to(ctx, STATE_DRY, require=STATE_WET)) is not None:
-            _fire(on_transition, "leak", name, STATE_WET, STATE_DRY)
-
-    ctx.scheduler.once(_revert, ctx.api.local_now() + timedelta(seconds=5), name=f"YoLink test revert {name}")
-    return True
-
-
-def _state(ctx: m.AppContext) -> State:
-    return cast.instance(ctx.plugin_state[orc_extras.yolink], State)
-
-
-def _states(ctx: m.AppContext) -> LockedDict[str, SensorState]:
-    return _state(ctx).sensors
-
-
-def _leak_devices(ctx: m.AppContext) -> Any:
-    return ctx.config.devices.Leak
-
-
-def _run(ctx: m.AppContext, backend: CloudBackend, on_transition: TransitionCallback, stop: threading.Event) -> None:
-    cfg = ctx.config
-    disconnect_times: list[float] = []
-    on_connection = partial(_on_connection, ctx, on_transition, disconnect_times)
-    on_report = partial(_on_report, ctx, on_transition)
-    while not stop.is_set():
-        try:
-            access_token, expires_in = backend.authenticate(cfg.secrets, cfg.settings.http_timeout)
-        except Exception:
-            _log.exception("yolink: auth failed; retrying in 60s")
-            stop.wait(60)
-            continue
-        try:
-            _hydrate_states(ctx, backend, access_token)
-        except Exception:
-            _log.exception("yolink: hydrate failed; continuing without initial state")
-        try:
-            session = backend.connect(access_token, on_connection, on_report, cfg.settings.http_timeout)
-        except Exception:
-            _log.exception("yolink: connect failed; retrying in 60s")
-            stop.wait(60)
-            continue
-        stop.wait(max(60, expires_in - 300))
-        session.close()
-
-
-def _on_connection(ctx: m.AppContext, on_transition: TransitionCallback, disconnect_times: list[float], connected: bool) -> None:
-    if connected:
-        _set_connected(ctx, on_transition, True)
-        return
-    now = time.time()
-    cutoff = now - _FLAP_WINDOW_SEC
-    disconnect_times[:] = [t for t in disconnect_times if t >= cutoff]
-    disconnect_times.append(now)
-    if len(disconnect_times) >= _FLAP_THRESHOLD:
-        _set_connected(ctx, on_transition, False)
-
-
-def _on_report(ctx: m.AppContext, on_transition: TransitionCallback, device_id: str, data: dict[str, Any]) -> None:
-    if "battery" in data:
-        data["battery"] = m.BatteryLevel.from_fraction(data["battery"], 4)
-
-    captured: dict[str, Any] = {"name": None, "transitions": []}
-
-    def apply(current: SensorState | None) -> SensorState | None:
-        if current is None:
-            return None
-        old = {
-            "state": current.state,
-            "battery": current.battery,
-            "signal": current.signal,
-            "interval": current.interval,
-            "online": current.online,
-        }
-        changes = {f: new for f, prev in old.items() if (new := data.get(f)) is not None and new != prev}
-        if not changes:
-            return None
-        captured["name"] = current.name
-        captured["transitions"] = [("leak" if f == "state" else f, old[f], new) for f, new in changes.items()]
-        return dataclasses.replace(current, last_change=ctx.api.local_now(), **changes)
-
-    _states(ctx).update(device_id, apply)
-    if captured["transitions"]:
-        ActiveTrigger.update(name=captured["name"])
-        for kind, old, new in captured["transitions"]:
-            _fire(on_transition, kind, captured["name"], old, new)
-
-
-def _hydrate_states(ctx: m.AppContext, backend: CloudBackend, access_token: str) -> None:
-    device_ids = [device.value for device in _leak_devices(ctx)]
-    for device_id, data in backend.fetch_leak_states(access_token, device_ids, ctx.config.settings.http_timeout).items():
-        state = data["state"]
-        _update_sensor(
-            ctx,
-            device_id,
-            online=data.get("online"),
-            state=state.get("state"),
-            battery=m.BatteryLevel.from_fraction(state["battery"], 4),
-            interval=state.get("interval"),
-            signal=(state.get("loraInfo") or {}).get("signal"),
+def leak_state(ctx: m.AppContext) -> list[m.DeviceStatus]:
+    connected = bool(ctx.plugin_state[orc_extras.yolink].connected)
+    return [
+        m.DeviceStatus(
+            name=leak.device.name,
+            label=leak.device.name,
+            action="Test Leak Alarm",
+            details={
+                "state": leak.attributes.get("state"),
+                "connected": connected,
+                "online": leak.attributes.get("online"),
+                "battery": leak.attributes.get("battery"),
+                "interval": leak.attributes.get("interval"),
+                "last_change": leak.last_activity,
+            },
         )
+        for leak in _leaks(ctx)
+    ]
 
 
-def _update_sensor(ctx: m.AppContext, device_id: str, **fields: Any) -> None:
-    _states(ctx).update(device_id, lambda current: dataclasses.replace(current, **fields) if current else None)
+def _on_event(ctx: m.AppContext, status: m.Status) -> None:
+    if status.device.source != Source.YOLINK:
+        return
+    name, old, new = status.device.name, status.old, status.new
+    match status.attribute:
+        case "state" if new == STATE_WET or (old, new) == (STATE_WET, STATE_DRY):
+            _announce_water(ctx, name, wet=new == STATE_WET)
+        case "battery" if old == 0:
+            text = m.Text(Msg.BATTERY_RESTORED, name=name, level=m.BatteryLevel.from_fraction(new, 100).value)
+            _announce(ctx, text, m.Notification(("battery", name), "/device/"))
+        case "online" if old is not None:
+            _announce(ctx, m.Text(Msg.ONLINE if new else Msg.OFFLINE, name=name))
 
 
-def _transition_to(ctx: m.AppContext, new_state: str, require: str | None = None) -> Callable[[SensorState | None], SensorState | None]:
-    def fn(current: SensorState | None) -> SensorState | None:
-        if current is None or (require is not None and current.state != require):
-            return None
-        return dataclasses.replace(current, state=new_state, last_change=ctx.api.local_now())
-
-    return fn
-
-
-def _set_connected(ctx: m.AppContext, on_transition: TransitionCallback, connected: bool) -> None:
-    fired: list[tuple[str, str]] = []
-
-    def apply(current: SensorState | None) -> SensorState | None:
-        if current is None or current.connected == connected:
-            return None
-        fired.append((current.name, "connected" if current.connected else "disconnected"))
-        return dataclasses.replace(current, connected=connected)
-
-    states = _states(ctx)
-    for device_id in states.copy().keys():
-        states.update(device_id, apply)
-    for name, old in fired:
-        ActiveTrigger.update(name=name)
-        _fire(on_transition, "connection", name, old, "connected" if connected else "disconnected")
-    _state(ctx).first = False
+def _on_connection(ctx: m.AppContext, connected: bool) -> None:
+    state = ctx.plugin_state[orc_extras.yolink]
+    before, state.connected = state.connected, connected
+    if connected != before:
+        ActiveTrigger.set(m.Broker("YoLink", origin=Source.YOLINK, log_source=m.LogSource.PLUGIN))
+        push = m.Notification((Source.YOLINK, "YoLink")) if before is not None else None
+        _announce(ctx, m.Text(Msg.CONNECTED if connected else Msg.DISCONNECTED), push, m.Alarm.ATTENTION)
 
 
-def _fire(on_transition: TransitionCallback, kind: TransitionKind, name: str, old: Any, new: Any) -> None:
-    if old != new:
-        try:
-            on_transition(name, kind, old, new)
-        except Exception:
-            _log.exception("yolink transition callback failed")
+def _end_test(payload: str, *, ctx: m.AppContext) -> None:
+    if not any(leak.device.name == payload and leak.attributes.get("state") == STATE_WET for leak in _leaks(ctx)):
+        _announce_water(ctx, payload, wet=False)
 
 
-if TYPE_CHECKING:
-    from orc_extras.yolink.dal import stub, yosmart
+def _leaks(ctx: m.AppContext) -> list[m.DeviceState]:
+    return [state for state in ctx.api.device_states() if state.device.source == Source.YOLINK]
 
-    _real: CloudBackend = yosmart
-    _stub: CloudBackend = stub
+
+def _announce_water(ctx: m.AppContext, name: str, wet: bool) -> None:
+    text = m.Text(Msg.WATER_DETECTED if wet else Msg.WATER_CLEARED, name=name)
+    _announce(ctx, text, m.Notification(("leak", name)), m.Alarm.EMERGENCY if wet else m.Alarm.ATTENTION)
+
+
+def _announce(ctx: m.AppContext, text: m.Text, notification: m.Notification | None = None, severity: m.Alarm | None = None) -> None:
+    with ActiveTrigger.scoped(log_source=m.LogSource.PLUGIN):
+        ctx.log.write(text, notification=notification)
+        if severity is not None:
+            ctx.api.alert(severity, text=text)

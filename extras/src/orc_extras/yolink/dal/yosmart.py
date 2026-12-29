@@ -1,26 +1,103 @@
 import json
 import logging
+import threading
+import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from functools import partial
 from typing import Any
 
 import paho.mqtt.client as mqtt
 import requests
 
 from orc import model as m
-from orc.log import ActiveTrigger
-from orc_extras.yolink.dal.interfaces import ConnectionCallback, ReportCallback
+from orc.collections import LockedDict
+
+_READINGS = ("state", "online", "battery", "interval")
+_FULL_BATTERY = 4
 
 _AUTH_URL = "https://api.yosmart.com/open/yolink/token"
 _API_URL = "https://api.yosmart.com/open/yolink/v2/api"
 _MQTT_HOST = "api.yosmart.com"
 _MQTT_PORT = 8003
 
+_FLAP_WINDOW_SEC = 60
+_FLAP_THRESHOLD = 3
+
 _log = logging.getLogger(__name__)
 
 
-def _set_trigger(name: str) -> None:
-    ActiveTrigger.set(m.Broker(name, origin="yolink", log_source=m.LogSource.PLUGIN))
+class Source(m.SourceEnum):
+    YOLINK = "yolink"
+
+
+class YoLink:
+    topic_roots: tuple[str, ...] = ("yl-home",)
+    device_types: tuple[str, ...] = ("Leak",)
+
+    def __init__(self, ctx: m.AppContext, on_connection: Callable[[bool], None]) -> None:
+        self._ctx = ctx
+        self._on_connection = on_connection
+        names = {leak.value: leak.label or leak.name for leak in ctx.config.devices.Leak}
+        self._states = LockedDict({id: m.DeviceState(m.Device(id, name, Source.YOLINK), {}, None) for id, name in names.items()})
+
+    def attach(self, publish: Callable[[m.Message], None]) -> None: ...
+
+    def start(self) -> None:
+        self._ctx.scheduler.service(partial(_run, self._ctx, self._on_connection), name="yolink-mqtt")
+
+    def discover(self, messages: Sequence[m.Message]) -> dict[str, tuple[str, frozenset[m.Capability]]]:
+        return {}
+
+    def encode(self, device: m.DeviceEnum, command: Any) -> tuple[m.Message, ...]:
+        return ()
+
+    def decode(self, topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
+        state = self._states.get(topic.split("/")[2])
+        if state is None:
+            return ()
+        data = doc.get("data") or {}
+        said = {reading: data[reading] for reading in _READINGS if data.get(reading) is not None}
+        if "battery" in said:
+            said["battery"] = int(said["battery"]) * 100 // _FULL_BATTERY
+        old = state.attributes
+        changed = {reading: new for reading, new in said.items() if new != old.get(reading)}
+        if changed:
+            self._states[state.device.id] = replace(state, attributes=old | changed, last_activity=str(self._ctx.api.local_now()))
+        return tuple(m.Status(state.device, reading, old.get(reading), new, Source.YOLINK) for reading, new in changed.items())
+
+    def snapshot(self) -> tuple[m.DeviceState, ...]:
+        return tuple(self._states.values())
+
+
+def report(ctx: m.AppContext, device_id: str, data: dict[str, Any]) -> None:
+    ctx.api.receive_mqtt(f"yl-home/orc/{device_id}/report", json.dumps({"data": data}).encode())
+
+
+def _run(ctx: m.AppContext, on_connection: Callable[[bool], None], stop: threading.Event) -> None:
+    secrets, timeout = ctx.config.secrets, ctx.config.settings.http_timeout
+    device_ids = [leak.value for leak in ctx.config.devices.Leak]
+    while not stop.is_set():
+        try:
+            access_token, expires_in = authenticate(secrets, timeout)
+        except Exception:
+            _log.exception("yolink: auth failed; retrying in 60s")
+            stop.wait(60)
+            continue
+        try:
+            for device_id, data in fetch_leak_states(access_token, device_ids, timeout).items():
+                report(ctx, device_id, data["state"] | {"online": data.get("online")})
+        except Exception:
+            _log.exception("yolink: hydrate failed; continuing without initial state")
+        try:
+            session = connect(access_token, ctx, on_connection, timeout)
+        except Exception:
+            _log.exception("yolink: connect failed; retrying in 60s")
+            stop.wait(60)
+            continue
+        stop.wait(max(60, expires_in - 300))
+        session.close()
 
 
 def authenticate(secrets: m.Secrets, timeout: int) -> tuple[str, int]:
@@ -54,35 +131,25 @@ def fetch_leak_states(access_token: str, device_ids: Sequence[str], timeout: int
     return states
 
 
-def connect(access_token: str, on_connection: ConnectionCallback, on_report: ReportCallback, timeout: int) -> _PahoSession:
+def connect(access_token: str, ctx: m.AppContext, on_connection: Callable[[bool], None], timeout: int) -> _PahoSession:
     home_id = _api_post(access_token, {"method": "Home.getGeneralInfo"}, timeout)["id"]
+    disconnect_times: list[float] = []
 
     def _on_connect(client: mqtt.Client, userdata: Any, flags: Any, rc: Any, *args: Any) -> None:
         if rc != 0:
             _log.warning("yolink: mqtt connect rc=%s", rc)
             return
         client.subscribe(f"yl-home/{home_id}/+/report", qos=0)
-        _set_trigger("connection")
         on_connection(True)
 
     def _on_disconnect(client: mqtt.Client, userdata: Any, *args: Any) -> None:
-        _set_trigger("connection")
-        on_connection(False)
+        now = time.time()
+        disconnect_times[:] = [t for t in disconnect_times if t >= now - _FLAP_WINDOW_SEC] + [now]
+        if len(disconnect_times) >= _FLAP_THRESHOLD:
+            on_connection(False)
 
     def _on_message(client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
-        parts = msg.topic.split("/")
-        if len(parts) < 4 or parts[3] != "report":
-            return
-        try:
-            payload = json.loads(msg.payload.decode())
-        except Exception:
-            _log.exception("yolink: bad payload on %s", msg.topic)
-            return
-        _set_trigger(parts[2])
-        try:
-            on_report(parts[2], payload.get("data") or {})
-        except Exception:
-            _log.exception("yolink: report handling failed on %s", msg.topic)
+        ctx.api.receive_mqtt(msg.topic, msg.payload)
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=str(uuid.uuid4()))
     client.username_pw_set(access_token, "")
