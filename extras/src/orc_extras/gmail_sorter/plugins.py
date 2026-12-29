@@ -25,6 +25,7 @@ def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
         ActiveTrigger.set(m.Trigger(account.name, log_source=Log.GMAIL))
         try:
             unread = api.cycle(
+                ctx.config.services_for(orc_extras.gmail_sorter.Services).mail,
                 account.address,
                 ctx.config.secrets.other[account.password_secret],
                 [rule for rule in state.rules if rule.account == account.name],

@@ -51,8 +51,8 @@ Mechanics: `model/triggers.md`. Plugin specifics:
 - Secrets: `LG_THINQ_CA_CERT`, `LG_THINQ_CA_KEY` (made by `gen_certs.py`).
 
 ## gmail_sorter
-- Files: `__init__.py` (`CONFIG`, `GRAMMAR`, `SERIALIZERS`, `declare`, `setup`), `model.py` (`Rule`, `Classify`, `Log`, `Settings`, `Account`, `State`), `plugins.py` (`schedule_cron`, `_run_cycle` on `setting cron`), `api.py` (`cycle`, sorting), `imap.py` (`Mailbox`, `session`), `sqlite.py`. `setup` parses config once, checks every `rule`/`classify` line names a configured account, stores `State` in `ctx.plugin_state`.
-- `api.cycle`: one IMAP session per account (`imap.session`), All Mail selected read-write; `Mailbox` calls work on UIDs in batches (`apply`: one STORE per batch).
+- Files: `__init__.py` (`CONFIG`, `GRAMMAR`, `SERIALIZERS`, `declare`, `setup`), `model.py` (`Rule`, `Classify`, `Log`, `Settings`, `Account`, `State`), `plugins.py` (`schedule_cron`, `_run_cycle` on `setting cron`), `api.py` (`cycle`, sorting), `dal/imap.py` (`Mailbox`, `session`) and its stub (an empty account), `sqlite.py`. `setup` parses config once, checks every `rule`/`classify` line names a configured account, stores `State` in `ctx.plugin_state`.
+- `api.cycle`: one IMAP session per account (`session` of the `mail` service), All Mail selected read-write; `Mailbox` calls work on UIDs in batches (`apply`: one STORE per batch).
 - Age is INTERNALDATE (received). `cutoff = ctx.api.local_now() - archive_after_days`. Inbox mail at or before it with any user label is archived, whoever labelled it; unlabelled old mail is never touched.
 - Younger unlabelled mail is labelled (first matching rule, else a classifier guess for unread mail if a `classify` line allows) and tracked in `orc_gmail_sorter` (`jobs_db`): one `(address, msgid, label)` row while young and in the inbox. The row stops relabelling after you remove the label, and keeps it out of training while still on the message.
 - Classifier (`_train`, `_predict`) runs only when unread fresh mail matched no rule; sklearn is imported inside `_train` to keep boot fast.

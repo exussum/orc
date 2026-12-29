@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import orc_extras.gmail_sorter
 import pytest
 from orc_extras.gmail_sorter import model, plugins
+from orc_extras.gmail_sorter.dal import stub
 from orc_extras.gmail_sorter.model import Classify, Rule
 
 from orc import model as m
@@ -17,6 +18,7 @@ def state(ctx) -> model.State:
     ctx.config.plugin_configs = plugin_config(orc_extras.gmail_sorter, "gmail_sorter")
     ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
     ctx.api.local_now.side_effect = lambda: NOW
+    ctx.config.services = {orc_extras.gmail_sorter.Services: orc_extras.gmail_sorter.Services(stub)}
     ctx.plugin_state = {}
     orc_extras.gmail_sorter.setup(ctx)
     return ctx.plugin_state[orc_extras.gmail_sorter]
@@ -41,7 +43,8 @@ def test_cron_sorts_with_own_rules(ctx, state, monkeypatch) -> None:
 
     plugins._run_cycle(None, ctx=ctx)
 
-    [(address, password, rules, classify, cutoff, scanned, timeout)] = cycles
+    [(mail, address, password, rules, classify, cutoff, scanned, timeout)] = cycles
+    assert mail is stub
     assert (address, password) == ("me@gmail.test", "placeholder")
     assert timeout == 120
     assert (rules, classify) == (state.rules, state.classify)

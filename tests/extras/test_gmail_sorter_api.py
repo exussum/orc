@@ -4,8 +4,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from orc_extras.gmail_sorter import api, imap, sqlite
-from orc_extras.gmail_sorter.imap import Head, InboxMessage
+from orc_extras.gmail_sorter import api, sqlite
+from orc_extras.gmail_sorter.dal import imap, stub
+from orc_extras.gmail_sorter.dal.imap import Head, InboxMessage
 from orc_extras.gmail_sorter.model import Classify, Rule
 
 ADDRESS = "me@gmail-sorter.test"
@@ -83,7 +84,12 @@ def box(monkeypatch: pytest.MonkeyPatch) -> FakeBox:
 
 
 def run(rules: Sequence[Rule] = (), classify: Sequence[Classify] = ALL, scanned: set[str] | None = None) -> int:
-    return api.cycle(ADDRESS, "placeholder", rules, classify, CUTOFF, set() if scanned is None else scanned, 5)
+    return api.cycle(imap, ADDRESS, "placeholder", rules, classify, CUTOFF, set() if scanned is None else scanned, 5)
+
+
+def test_stub_account_has_no_mail() -> None:
+    sqlite.init_db()
+    assert api.cycle(stub, ADDRESS, "placeholder", (), ALL, CUTOFF, set(), 5) == set()
 
 
 def test_guess_is_labelled_and_stays_in_inbox(box: FakeBox) -> None:

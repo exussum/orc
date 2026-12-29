@@ -4,8 +4,9 @@ from datetime import datetime
 from email.utils import parseaddr
 from typing import TYPE_CHECKING
 
-from orc_extras.gmail_sorter import imap, sqlite
-from orc_extras.gmail_sorter.imap import Head, InboxMessage, Mailbox
+from orc_extras.gmail_sorter import sqlite
+from orc_extras.gmail_sorter.dal.imap import INBOX_LABEL, Head, InboxMessage, Mailbox
+from orc_extras.gmail_sorter.dal.interfaces import MailService
 from orc_extras.gmail_sorter.model import Classify, Rule
 
 if TYPE_CHECKING:
@@ -78,7 +79,7 @@ def sort_inbox(
 ) -> None:
     user = set(labels)
     inbox = box.list_inbox()
-    box.apply([m.uid for m in inbox if m.received <= cutoff and m.labels & user], remove=(imap.INBOX_LABEL,))
+    box.apply([m.uid for m in inbox if m.received <= cutoff and m.labels & user], remove=(INBOX_LABEL,))
     young = [m for m in inbox if m.received > cutoff]
     tracked = sqlite.fetch_labelled(address)
     rows = {m.id: tracked[m.id] for m in young if m.id in tracked}
@@ -106,9 +107,16 @@ def label_archive(box: Mailbox, rules: Sequence[Rule], scanned: set[str]) -> Non
 
 
 def cycle(
-    address: str, password: str, rules: Sequence[Rule], classify: Sequence[Classify], cutoff: datetime, scanned: set[str], timeout: int
+    mail: MailService,
+    address: str,
+    password: str,
+    rules: Sequence[Rule],
+    classify: Sequence[Classify],
+    cutoff: datetime,
+    scanned: set[str],
+    timeout: int,
 ) -> set[str]:
-    with imap.session(address, password, timeout) as box:
+    with mail.session(address, password, timeout) as box:
         labels = box.user_labels()
         sort_inbox(box, address, labels, rules, classify, cutoff)
         label_archive(box, rules, scanned)

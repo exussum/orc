@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from command_cfg import array, scalar
 from orc_engine import cast
@@ -9,6 +9,8 @@ from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
 from orc_extras.gmail_sorter import plugins, sqlite
+from orc_extras.gmail_sorter.dal import imap
+from orc_extras.gmail_sorter.dal.interfaces import MailService
 from orc_extras.gmail_sorter.model import Account, Classify, Rule, Settings, State
 
 CONFIG = "orc_extras/gmail_sorter"
@@ -26,9 +28,14 @@ SERIALIZERS: dict[str, scalar | array] = {
 }
 
 
+class Services(NamedTuple):
+    mail: MailService = imap
+
+
 def declare(config: Any) -> Declaration:
     accounts = load_plugin_config(CONFIG, config, GRAMMAR, SERIALIZERS).account
     return Declaration(
+        services=Services,
         setup=[setup],
         secrets={account.password_secret: str for account in accounts},
         scripts=[Path(__file__).parent / "static" / "gmail_sorter.js"],
