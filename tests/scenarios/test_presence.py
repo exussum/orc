@@ -7,15 +7,15 @@ def test_repeat_sighting_is_silent(house):
     house.wait(minutes=1)
     house.hear_tags("Bo")
 
-    assert house.did(Log) == [Log("12:00", "system", "Presence detected: `Bo`")]
+    assert house.events(Log) == [Log("12:00", "system", "Presence detected: `Bo`")]
     assert api.present_names() == {"Bo"}
 
 
-def test_rescan_finds_tag_or_network(house):
+def test_rescan_finds_person_by_tag_or_phone(house):
     house.on_network("Cy")
     house.press_rescan("Bo")
 
-    assert house.did(Log) == [
+    assert house.events(Log) == [
         Log("12:00", "manual", "Presence rescan"),
         Log("12:00", "manual", "Presence detected: `Bo`"),
         Log("12:00", "manual", "Presence detected: `Cy`"),
@@ -35,7 +35,7 @@ def test_network_person_lost_at_expiry(house):
     house.wait(hours=2)
     house.check_presence()  # hour 12: 10h after the last sighting, outside it
 
-    assert house.did(Log) == [
+    assert house.events(Log) == [
         Log("12:00", "manual", "Presence rescan"),
         Log("12:00", "manual", "Presence detected: `Cy`"),
         Log("00:00", "system", "Presence lost: `Cy`"),
@@ -53,7 +53,7 @@ def test_rescan_after_expiry_keeps_gone(house):
     house.wait(minutes=1)
     house.press_rescan()
 
-    assert house.did(Log) == [
+    assert house.events(Log) == [
         Log("12:00", "manual", "Presence rescan"),
         Log("12:00", "manual", "Presence detected: `Cy`"),
         Log("23:00", "system", "Presence lost: `Cy`"),
@@ -69,7 +69,7 @@ def test_expired_tag_is_probed_then_lost(house):
     house.wait(minutes=1)
     house.hear_tags("Bo")
 
-    assert house.did(Log, Probe) == [
+    assert house.events(Log, Probe) == [
         Log("12:00", "system", "Presence detected: `Bo`"),
         Probe("22:00", "Bo"),
         Log("22:00", "system", "Presence lost: `Bo`"),
@@ -83,5 +83,5 @@ def test_heard_tag_is_not_probed(house):
     house.wait(hours=1)
     house.check_presence()
 
-    assert house.did(Log, Probe) == [Log("12:00", "system", "Presence detected: `Bo`")]
+    assert house.events(Log, Probe) == [Log("12:00", "system", "Presence detected: `Bo`")]
     assert api.present_names() == {"Bo"}

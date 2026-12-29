@@ -13,12 +13,12 @@ from types import SimpleNamespace
 from typing import Any, override
 from uuid import UUID
 
+import orc_queue as oq
 import pytest
 import time_machine
 from orc_engine import model as em
 from orc_extras.lg_ac.dal.mqtt import stub as lg_ac
-from orc_queue import AnyJob, Event, ManualCoordinator, aware
-from orc_queue import api as oq
+from orc_queue import AnyJob, ManualCoordinator, aware
 
 from orc import api, config
 from orc import model as m
@@ -48,7 +48,7 @@ class Attribute(StrEnum):
 
 
 @dataclass(frozen=True)
-class Act:
+class Event:
     # not a NamedTuple: those of different types can compare equal
 
     at: str
@@ -56,25 +56,25 @@ class Act:
 
 
 @dataclass(frozen=True)
-class Log(Act):
+class Log(Event):
     source: str
     text: str
 
 
 @dataclass(frozen=True)
-class Set(Act):
+class Set(Event):
     device: str
     value: Any
 
 
 @dataclass(frozen=True)
-class Push(Act):
+class Push(Event):
     title: str
     body: str
 
 
 @dataclass(frozen=True)
-class Probe(Act):
+class Probe(Event):
     people: str
 
 
@@ -83,10 +83,10 @@ class Simulator:
 
     def __init__(self, clock: Any) -> None:
         self.clock = clock
-        self.history: list[Act] = []
+        self.history: list[Event] = []
         self._errors: list[Exception] = []
         self.scheduler = _ManualScheduler(config.settings.jobs_db, config.settings.tz)
-        oq.on(self.scheduler.events, Event.FAILED, lambda *, error, **_: self._errors.append(error))
+        oq.on(self.scheduler.events, oq.Event.FAILED, lambda *, error, **_: self._errors.append(error))
         self.ctx = m.AppContext(self.scheduler, api.runtime(), log=_RecordingLog(self._note))
         self.ctx.engine.evaluate = partial(self._evaluate, self.ctx.engine.evaluate)
         hub, speakers, usb = config.providers.broker, config.providers.chromecast, config.providers.audio
@@ -187,19 +187,19 @@ class Simulator:
     def press_routine(self, routine_id: str) -> None:
         self._press(f"run/{routine_id}")
 
-    def did(self, *kinds: type[Act]) -> list[Act]:
-        return [each for each in self.history if isinstance(each, kinds or Act)]
+    def events(self, *kinds: type[Event]) -> list[Event]:
+        return [each for each in self.history if isinstance(each, kinds or Event)]
 
-    def rows(self, *kinds: type[Act]) -> list[list[Act]]:
-        rows: dict[Any, list[Act]] = {}
-        for number, each in enumerate(self.did(*kinds)):
+    def rows(self, *kinds: type[Event]) -> list[list[Event]]:
+        rows: dict[Any, list[Event]] = {}
+        for number, each in enumerate(self.events(*kinds)):
             rows.setdefault(each.thread or number, []).append(each)
         return list(rows.values())
 
     def _press(self, path: str) -> None:
         assert self.web.get(f"/api/{path}").status_code == 200
 
-    def _note(self, kind: type[Act], *what: Any) -> None:
+    def _note(self, kind: type[Event], *what: Any) -> None:
         self.history.append(kind(f"{api.local_now():%H:%M}", *what, thread=ActiveThread.get()))
 
     def _evaluate(self, evaluate: Callable[..., tuple[Any, ...]], items: Any, *, read: Any, changes: Any = ()) -> tuple[Any, ...]:

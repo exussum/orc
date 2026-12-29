@@ -29,7 +29,7 @@ def register(adapter: Adapter) -> None:
 
 def start(on_message: OnMessage) -> None:
     global _client
-    if any(adapter.namespaces for adapter in broker.adapters):
+    if any(adapter.topic_roots for adapter in broker.adapters):
         _client = _new_client(orc.config.secrets, partial(_on_connect, broker.adapters), partial(_on_message, on_message), 3.0)
     for adapter in broker.adapters:
         adapter.start()
@@ -53,12 +53,12 @@ def command(device: m.DeviceEnum, value: Any) -> None:
 
 
 def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
-    if not adapter.namespaces:
+    if not adapter.topic_roots:
         return adapter.discover(())
     messages: list[m.Message] = []
 
     def on_message(client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
-        if msg.topic.split("/", 1)[0] in adapter.namespaces:
+        if msg.topic.split("/", 1)[0] in adapter.topic_roots:
             messages.append(m.Message(msg.topic, broker.parse(msg.payload), msg.retain))
 
     client = _new_client(secrets, partial(_on_connect, [adapter]), on_message, timeout)
@@ -69,7 +69,7 @@ def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict
 
 def _publish(adapter: Adapter, message: m.Message) -> None:
     assert _client is not None
-    if message.topic.split("/", 1)[0] not in adapter.namespaces:
+    if message.topic.split("/", 1)[0] not in adapter.topic_roots:
         raise ValueError(f"mqtt: {type(adapter).__name__} may not publish on {message.topic}")
     payload = json.dumps(message.payload) if isinstance(message.payload, dict) else message.payload
     info = _client.publish(message.topic, payload, retain=message.retain)
@@ -102,8 +102,8 @@ def _on_connect(adapters: Sequence[Adapter], client: mqtt.Client, userdata: Any,
     if rc != 0:
         raise ConnectionRefusedError(f"mqtt: connect refused: {rc}")
     for adapter in adapters:
-        for namespace in adapter.namespaces:
-            client.subscribe(f"{namespace}/#", qos=0)
+        for root in adapter.topic_roots:
+            client.subscribe(f"{root}/#", qos=0)
 
 
 def _wait_settled(count: Callable[[], int], timeout: float) -> bool:

@@ -20,7 +20,7 @@ def reset() -> None:
 
 
 class Thinq:
-    namespaces: tuple[str, ...] = ("clip", "lime")
+    topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
     def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:

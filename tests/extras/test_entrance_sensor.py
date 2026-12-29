@@ -104,7 +104,7 @@ def test_motion_pushes_cleanup_job(ctx, sensor, event):
     assert jobs == [(plugins._run_trigger_sensor_off, NOW + timedelta(minutes=2), "trigger-sensor")]
 
 
-def test_before_set_captured_once(ctx, sensor):
+def test_first_motion_records_who_is_home(ctx, sensor):
     ctx.api.present_names.return_value = {"Rex"}
     _trigger_sensor(ctx, sensor, "5", "active")
     ctx.api.present_names.return_value = set()
@@ -144,7 +144,7 @@ def test_arrival_react_line_joins_visit(ctx):
     assert "Running `Arrival lamp`" in [render(child.text) for child in visit.children]
 
 
-def test_entrance_lights_turn_off_behind_you(ctx, sensor):
+def test_motion_clear_turns_lights_off(ctx, sensor):
     _trigger_sensor(ctx, sensor, "5", "inactive")
     ctx.api.run_action.assert_called_once_with("AD_HOC_LIGHTS_OFF")
 
@@ -219,7 +219,7 @@ def test_walk_in_pauses_and_purges_presence(ctx, sensor):
     ctx.api.delete_all_presence.assert_called_once_with()
 
 
-def test_walk_out_leaves_presence_alone(ctx, sensor):
+def test_motion_clear_keeps_presence(ctx, sensor):
     _trigger_sensor(ctx, sensor, "5", "inactive")
     ctx.api.pause_presence.assert_not_called()
     ctx.api.delete_all_presence.assert_not_called()

@@ -150,7 +150,7 @@ def rebuild(ctx, monkeypatch):
     ],
     ids=["alarm_skipped_outside_its_theme", "alarm_runs_under_its_theme", "feed_without_theme_runs_under_any_theme"],
 )
-def test_alarm_theme(ctx, current_theme, job, runs):
+def test_alarm_runs_only_on_its_theme(ctx, current_theme, job, runs):
     ctx.api.calculate_theme.return_value = current_theme
     plugins._run_event(job, ctx=ctx)
     assert len(texts(ctx)) == (1 if runs else 0)
@@ -183,7 +183,7 @@ def test_fetch_hides_hour_old_events():
     ],
     ids=["alarm", "warning", "theme_skipped_alarm"],
 )
-def test_event_recorded(ctx, job, recorded):
+def test_only_alarms_that_ran_recorded(ctx, job, recorded):
     ctx.api.calculate_theme.return_value = "day off"
     plugins._run_event(job, ctx=ctx)
     assert api.fetch_recent(START.timestamp()) == recorded

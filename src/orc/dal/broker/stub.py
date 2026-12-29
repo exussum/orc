@@ -46,7 +46,7 @@ def command(device: m.DeviceEnum, value: Any) -> None:
 
 def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict[str, tuple[str, frozenset[m.Capability]]]:
     _devices.clear()
-    if adapter.namespaces:
+    if adapter.topic_roots:
         _devices.update(_from_config())
     return adapter.discover([m.Message(_ROOT + id, _document(id), retain=True) for id in _devices])
 

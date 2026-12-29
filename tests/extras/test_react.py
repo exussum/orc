@@ -476,7 +476,7 @@ def test_each_line_keeps_pause(ctx, react_rules):
     assert groups["Desk cools"].pause == timedelta(minutes=30)
 
 
-def test_disabled_rule_expires_after_pause(react_rules):
+def test_rule_pause_expires(react_rules):
     state = model.State((), {"Lights off": model.Group((react_rules[0],), timedelta(minutes=10))}, {react_rules[0]: "Lights off"})
     state.disabled["Lights off"] = NOW + timedelta(minutes=10)
     assert plugins.is_disabled(state, react_rules[0], NOW + timedelta(minutes=9))

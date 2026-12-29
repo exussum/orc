@@ -160,7 +160,7 @@ class TestIntercepts:
 
         assert update_light.call_args_list == [call(Light.LAMP, m.ON)]
 
-    def test_snap_bypassed(self, update_light, system_snapshot):
+    def test_forced_cmd_leaves_snap_alone(self, update_light, system_snapshot):
         command = em.Command(m.Devices(Light.LAMP), m.ON)
 
         api.dispatch((command,), force=True)

@@ -18,7 +18,7 @@ status_listeners: list[Callable[[m.Status], None]] = []
 
 def register(adapter: Adapter, publish: Callable[[m.Message], None]) -> None:
     for other in adapters:
-        if taken := set(other.namespaces) & set(adapter.namespaces) or set(other.device_types) & set(adapter.device_types):
+        if taken := set(other.topic_roots) & set(adapter.topic_roots) or set(other.device_types) & set(adapter.device_types):
             raise ValueError(f"mqtt: {', '.join(sorted(taken))} already handled by {type(other).__name__}")
     adapters.append(adapter)
     adapter.attach(publish)
@@ -40,8 +40,8 @@ def adapter_for(device: m.DeviceEnum) -> Adapter:
 
 
 def receive(topic: str, payload: bytes) -> None:
-    namespace = topic.split("/", 1)[0]
-    adapter = next((c for c in adapters if namespace in c.namespaces), None)
+    root = topic.split("/", 1)[0]
+    adapter = next((c for c in adapters if root in c.topic_roots), None)
     if adapter is None:
         return
     try:

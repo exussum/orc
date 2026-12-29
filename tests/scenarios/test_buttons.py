@@ -7,11 +7,11 @@ from tests.harness.simulator import Log, Set, status
 RESUME, MOVIE, RESTORE = 1, 2, 3  # what the config has each button on the remote run
 
 
-def test_press_runs_its_routine(house):
+def test_remote_button_runs_its_routine(house):
     house.do(status(config.devices.Button.REMOTE, m.ButtonEvent.PUSHED, RESUME))
     house.run_ready_jobs()
 
-    assert house.did(Set) == [Set("12:00", "LAMP", "on"), Set("12:00", "DEN", "on")]
+    assert house.events(Set) == [Set("12:00", "LAMP", "on"), Set("12:00", "DEN", "on")]
 
 
 def test_restore_button_resumes_music_after_movie(house):

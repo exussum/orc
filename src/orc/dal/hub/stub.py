@@ -1,6 +1,6 @@
 from orc import model as m
 from orc.dal import warn_stub
-from orc.dal.hub.hubitat import attach, decode, device_types, discover, encode, namespaces, snapshot, start
+from orc.dal.hub.hubitat import attach, decode, device_types, discover, encode, snapshot, start, topic_roots
 
 __all__ = [
     "attach",
@@ -9,9 +9,9 @@ __all__ = [
     "discover",
     "encode",
     "fetch_retry_stats",
-    "namespaces",
     "snapshot",
     "start",
+    "topic_roots",
 ]
 
 warn_stub("hub")
