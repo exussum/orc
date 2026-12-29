@@ -308,6 +308,17 @@ def test_button_ad_hoc_snap_no_stack(ctx, config_ad_hoc, command_dispatch, light
     command_dispatch.assert_called_once_with((*reset.commands, *action.commands), force=True)
 
 
+def test_button_second_press_pauses_casts(ctx, config_ad_hoc, command_dispatch):
+    cast = m.Devices(Chromecast.KITCHEN)
+    stop, pause = em.Command(cast, m.STOP), em.Command(cast, m.PAUSE)
+    action = m.AdhocAction((stop,), snapshot=timedelta(hours=3))
+    ctx.engine.save_snapshot(api.ORC_SYSTEM_SNAPSHOT, m.SnapShot(routine=(), end=FUTURE))
+    with config_ad_hoc({"r": action}, reset_config=_routine("reset", "", stop)):
+        ActiveTrigger.set(m.Button("1", log_source=m.LogSource.EXTERNAL))
+        api.run_action("r")
+    command_dispatch.assert_called_once_with((pause, pause), force=True)
+
+
 def test_dispatch_routes_ac_cmds_to_broker():
     with patch.object(config.providers.broker, "command") as command:
         api.dispatch(
@@ -1133,3 +1144,9 @@ def test_alert_emergency_video_cached(media_dir):
     render.assert_called_once_with("Leak")
     videos = [c.args[1] for c in play.call_args_list if isinstance(c.args[1], m.AlertVideo)]
     assert videos and set(videos) == {m.AlertVideo(f"http://orc.test/media/{name}")}
+
+
+def test_emergency_speaks_if_video_fails(media_dir):
+    with patch.object(alerts, "render_alert_video", side_effect=OSError("no ffmpeg")):
+        api.alert(m.Alarm.EMERGENCY, text=m.Text.literal("Leak"))
+    assert {config.providers.chromecast.fetch_state(cast).content for cast in Chromecast} == {"Leak"}

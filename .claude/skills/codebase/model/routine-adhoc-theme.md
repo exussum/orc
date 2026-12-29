@@ -15,7 +15,7 @@
 - `section`: `scene` (scene buttons, loader-validated) or `system` (system page).
 - Run path (`api.run_action`): button trigger + `snapshot` + no active snapshot -> `override_scene` with the commands alone, after `_pause_not_stop` rewrites Chromecast `stop` to `pause`; otherwise `dispatch(reset_config.commands + commands, force=True)` (prefix only when `reset`), all sent after `delay`.
 - `reset` means only that prefix: `ROUTINE_RESET`'s commands, not `AD_HOC_RESET`.
-- A second press while a snapshot is active takes the other branch (prefix + commands, no pause rewrite). So a `--snapshot` ad hoc runs two ways, and hand-written reset copies (lights off, `Chromecast stop`) in its commands make the button path work.
+- A second press while a snapshot is active takes the other branch (prefix + commands), still pausing instead of stopping, so the restore can resume. So a `--snapshot` ad hoc runs two ways, and hand-written reset copies (lights off, `Chromecast stop`) in its commands make the button path work.
 - The pages don't mark an ad hoc that has no commands; `no_func` marks only a plugin line with no function.
 
 ## Theme

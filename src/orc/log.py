@@ -136,6 +136,7 @@ class Message:
     RULE_WEATHER: str = "weather: {triggers}"
     RULE_SUPPRESSED: str = "Suppressed by snapshot: {kind!c}"
     DISPATCH_FAILED: str = "Dispatch failed for {device!c}: {exc}"
+    ALERT_VIDEO_FAILED: str = "Alert video failed, speaking instead: {exc}"
     VIRTUAL_DEVICE_SKIPPED: str = "Skipped {device!c}: virtual device, nothing to dispatch"
 
     PRESENCE_SCAN_FAILED: str = "Presence scan failed for {name!c}: {exc}"
