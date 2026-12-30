@@ -30,8 +30,7 @@ class State(NamedTuple):
 
 
 def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> None:
-    device, attribute, old, new = status.device, status.attribute, status.old, status.new
-    if _entrance_motion_changed(sensor, device, attribute, old, new):
+    if _entrance_motion_changed(sensor, status):
         # The listener runs on the mqtt network thread, where a publish is only
         # queued until the callback returns: dispatching here holds the light
         # command behind the chromecast I/O the same dispatch triggers. Run on
@@ -43,19 +42,19 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
         if not _state(ctx).visit:
             ctx.plugin_state[orc_extras.entrance_sensor] = State(visit)
             ctx.log.write(m.Text(TRIGGER_MSG))
-        ctx.scheduler.now(_run_motion, (sensor, new), name="Entrance Motion")
+        ctx.scheduler.now(_run_motion, (sensor, status.new), name="Entrance Motion")
 
 
 def _state(ctx: m.AppContext) -> State:
     return cast.instance(ctx.plugin_state[orc_extras.entrance_sensor], State)
 
 
-def _entrance_motion_changed(sensor: SimpleNamespace, device: m.Device, attribute: str, old: Any, new: Any) -> bool:
+def _entrance_motion_changed(sensor: SimpleNamespace, status: m.Status) -> bool:
     return (
-        attribute == "motion"
-        and old != new
-        and device.id == sensor.setting.entrance.value
-        and new in (sensor.setting.active_event, sensor.setting.inactive_event)
+        status.attribute == "motion"
+        and status.old != status.new
+        and status.device.id == sensor.setting.entrance.value
+        and status.new in (sensor.setting.active_event, sensor.setting.inactive_event)
     )
 
 
