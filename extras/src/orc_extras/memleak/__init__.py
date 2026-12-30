@@ -15,7 +15,6 @@ import orc_extras.memleak
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
-from orc.webapp import app
 
 CONFIG = "orc_extras/memleak"
 CRON_ID = "memleak-cron"
@@ -72,9 +71,9 @@ def setup(ctx: AppContext) -> None:
 
 
 @bp.get("/")
-def memory() -> dict[str, Any]:
-    now = app.orc.api.local_now()
-    state = engine_cast.instance(app.orc.plugin_state[orc_extras.memleak], State)
+def memory(*, ctx: AppContext) -> dict[str, Any]:
+    now = ctx.api.local_now()
+    state = engine_cast.instance(ctx.plugin_state[orc_extras.memleak], State)
     history = state.history
     return {
         "since": history[0].taken.isoformat(),

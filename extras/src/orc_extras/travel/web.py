@@ -3,7 +3,7 @@ from datetime import datetime
 from flask import Blueprint, request
 from orc_engine import cast
 
-from orc.webapp import app
+from orc.model import AppContext
 from orc_extras.travel import plugins
 from orc_extras.travel.model import Submission, TravelJob
 
@@ -11,8 +11,8 @@ travel_bp = Blueprint("travel", __name__)
 
 
 @travel_bp.get("/")
-def upcoming() -> dict:
-    trips = sorted(((j.id, cast.instance(j.payload, TravelJob)) for j in app.orc.scheduler.jobs(plugins.QUEUE)), key=lambda t: t[1].arrive)
+def upcoming(*, ctx: AppContext) -> dict:
+    trips = sorted(((j.id, cast.instance(j.payload, TravelJob)) for j in ctx.scheduler.jobs(plugins.QUEUE)), key=lambda t: t[1].arrive)
     return {
         "jobs": [
             {
@@ -26,14 +26,13 @@ def upcoming() -> dict:
             }
             for job_id, trip in trips[:3]
         ],
-        "extras": [{"name": e.name, "minutes": e.minutes} for e in plugins.available_extras(app.orc)],
-        "places": plugins.place_names(app.orc),
+        "extras": [{"name": e.name, "minutes": e.minutes} for e in plugins.available_extras(ctx)],
+        "places": plugins.place_names(ctx),
     }
 
 
 @travel_bp.post("/")
-def create() -> tuple[dict, int]:
-    ctx = app.orc
+def create(*, ctx: AppContext) -> tuple[dict, int]:
     data = request.get_json(silent=True) or {}
     target = (data.get("target") or "").strip()
     if plugins.is_flight(target):
@@ -65,7 +64,7 @@ def create() -> tuple[dict, int]:
 
 
 @travel_bp.delete("/<jid>")
-def delete(jid: str) -> tuple[dict | str, int]:
-    if not app.orc.scheduler.cancel(jid, plugins.QUEUE):
+def delete(jid: str, *, ctx: AppContext) -> tuple[dict | str, int]:
+    if not ctx.scheduler.cancel(jid, plugins.QUEUE):
         return {"error": "not found"}, 404
     return "", 204

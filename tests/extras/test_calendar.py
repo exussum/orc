@@ -13,8 +13,8 @@ from orc_extras.calendar.plugins import ALARM, CONFIG, GRAMMAR, SERIALIZERS, WAR
 
 import orc.interfaces.web
 from orc import model as m
+from orc.interfaces.web import OrcFlask
 from orc.kernel.loader import load_plugin_config
-from orc.webapp import OrcFlask
 from tests.harness import plugin_config, queued, render, run_job, texts
 
 TZ = ZoneInfo("America/New_York")
@@ -193,7 +193,7 @@ def test_only_alarms_that_ran_recorded(ctx, job, recorded):
 def flask_client(ctx):
     app = OrcFlask(__name__, template_folder=str(Path(orc.interfaces.web.__file__).parent.parent / "templates"))
     app.register_blueprint(orc.interfaces.web.bp)
-    app.register_blueprint(web.calendar_bp, url_prefix="/api/calendar/choose")
+    app.register_blueprint(web.calendar_bp, url_prefix="/api/calendar/choose", url_defaults={"ctx": ctx})
     app.orc = ctx
     return app.test_client()
 

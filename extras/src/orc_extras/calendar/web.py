@@ -5,7 +5,6 @@ from werkzeug.wrappers import Response
 from yarl import URL
 
 from orc import model as m
-from orc.webapp import app
 from orc_extras.calendar import api, plugins
 from orc_extras.calendar.api import EventDestination
 from orc_extras.calendar.plugins import ALARM
@@ -17,9 +16,9 @@ Card = tuple[str, str, str, str]
 
 
 @calendar_bp.get("/")
-def index() -> str:
-    last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(app.orc.api.local_now().timestamp())]
-    alarms = sorted(app.orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
+def index(*, ctx: m.AppContext) -> str:
+    last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(ctx.api.local_now().timestamp())]
+    alarms = sorted(ctx.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
     days = [
         (f"{day:%A, %B %-d}", [_card(j.payload.destination) for j in day_jobs])
         for day, day_jobs in groupby(alarms, key=lambda j: j.run_at.date())
@@ -30,16 +29,14 @@ def index() -> str:
 
 
 @calendar_bp.get("/refresh")
-def refresh() -> Response:
-    app.orc.scheduler.once(
-        plugins.schedule_events, app.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
-    )
-    app.orc.log.write(m.Text("Calendar refreshed"))
+def refresh(*, ctx: m.AppContext) -> Response:
+    ctx.scheduler.once(plugins.schedule_events, ctx.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH)
+    ctx.log.write(m.Text("Calendar refreshed"))
     return redirect(url_for("calendar.index"))
 
 
 @calendar_bp.get("/events")
-def events() -> str:
+def events(*, ctx: m.AppContext) -> str:
     fields = zip(request.args.getlist("title"), request.args.getlist("url"), request.args.getlist("address"), strict=False)
     destinations = [EventDestination(title, url, address, api.glyph(title, url)) for title, url, address in fields]
     return render_template("calendar/choose.html", days=[(None, [_card(d) for d in destinations])])

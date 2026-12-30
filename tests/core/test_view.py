@@ -12,9 +12,8 @@ import orc
 from orc import api, config
 from orc import model as m
 from orc.interfaces.runner import _build_flask
-from orc.interfaces.web import bp, group_log, start_request
+from orc.interfaces.web import OrcFlask, bp, group_log, start_request
 from orc.log import ActiveThread, ActiveTrigger
-from orc.webapp import OrcFlask
 from tests.harness import Chromecast, Light, render, run_job
 
 MAC = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:130.0) Gecko/20100101 Firefox/130.0"}
