@@ -156,8 +156,8 @@ class Simulator:
 
         def tick(at: datetime) -> None:
             nonlocal count
-            if at > api.local_now():
-                self.clock.shift(at - api.local_now())  # move_to would make new job ids sort in a random order
+            if at > api.local_now():  # moving to the same time again would shuffle the jobs due then
+                self.clock.move_to(at)
                 count = itertools.count(1)
             elif next(count) > MAX_JOBS:
                 raise RuntimeError(f"still going after {MAX_JOBS} jobs at once: something keeps setting itself off")
