@@ -19,8 +19,8 @@ import datetime
 import enum
 import json
 import os
-from functools import lru_cache
 from pathlib import Path
+from typing import TypedDict
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
@@ -31,6 +31,7 @@ from yarl import URL
 
 from orc import security
 from orc.model import CA, OFF, ON, AcState, Certificate
+from orc.plugins import cached
 from orc_extras.lg_ac import model as m
 
 _RESULT_OK = "0000"
@@ -57,12 +58,25 @@ class Query(enum.IntEnum):
 _ca: CA | None = None
 
 
-@lru_cache
+class _Temperature(TypedDict):
+    min: float
+    max: float
+    divisor: int
+
+
+class _FieldmapFile(TypedDict):
+    fields: dict[str, str]
+    modes: dict[str, int]
+    fans: dict[str, int]
+    temperature: _Temperature
+
+
+@cached
 def load_fieldmap(model: str) -> m.Fieldmap | None:
     path = FIELDMAP_DIR / f"{model}.json"
     if not path.exists():
         return None
-    raw = json.loads(path.read_text())
+    raw: _FieldmapFile = json.loads(path.read_text())
     return m.Fieldmap(
         power=int(raw["fields"]["power"], 16),
         mode=int(raw["fields"]["mode"], 16),

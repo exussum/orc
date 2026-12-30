@@ -5,10 +5,13 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Protocol
+from typing import cast as typed
 
 import pychromecast
 import yt_dlp
+from pychromecast import Chromecast
+from pychromecast.controllers.media import MediaController, MediaStatus
 from pychromecast.error import RequestTimeout
 from yarl import URL
 
@@ -16,9 +19,12 @@ import orc
 from orc import model as m
 from orc.dal.chromecast import check_length, tts_url
 
+if TYPE_CHECKING:
+    from uuid import UUID
+
 logging.getLogger("pychromecast.controllers").addFilter(lambda record: "no session is active" not in record.getMessage())
 
-_YDL_OPTS: dict[str, Any] = {
+_YDL_OPTS: dict[str, object] = {
     "format": "worstaudio[ext=m4a]",
     "overwrites": True,
     "nopart": True,
@@ -41,8 +47,7 @@ def fetch_state(device: m.DeviceEnum) -> m.SoundState:
 def download_youtube(id: str, path: Path) -> str:
     with yt_dlp.YoutubeDL({**_YDL_OPTS, "outtmpl": str(path)}) as ydl:
         info = ydl.extract_info(id, download=True)
-    title: str = info.get("title", "Audio Stream")
-    return title
+    return info.get("title", "Audio Stream")
 
 
 def speak(device: m.DeviceEnum, text: str) -> None:
@@ -66,7 +71,7 @@ def play(device: m.DeviceEnum, stream_url: m.MediaUrl, title: str) -> None:
         # Reset so play_media loads into a fresh receiver.
         with suppress(Exception):
             cast.media_controller.stop()
-        if cast.status.app_id:
+        if _receiver(cast).app_id:
             cast.quit_app()
             time.sleep(1)
 
@@ -96,7 +101,16 @@ def set_volume(device: m.DeviceEnum, lvl: int) -> None:
         cast.set_volume(lvl / 100)
 
 
-def _sound_state(device: m.DeviceEnum, cast: Any) -> m.SoundState:
+class _Receiver(Protocol):
+    app_id: str | None
+    volume_level: float
+
+
+def _receiver(cast: Chromecast) -> _Receiver:
+    return typed("_Receiver", cast.status)
+
+
+def _sound_state(device: m.DeviceEnum, cast: Chromecast) -> m.SoundState:
     content = None
     playback = m.Playback.STOPPED
     ms = _media_status(cast)
@@ -106,18 +120,18 @@ def _sound_state(device: m.DeviceEnum, cast: Any) -> m.SoundState:
     return m.SoundState(
         what=device,
         content=content,
-        volume=round(cast.status.volume_level * 100),
+        volume=round(_receiver(cast).volume_level * 100),
         playback=playback,
     )
 
 
 @contextmanager
-def _cast(device: m.DeviceEnum, **kwargs: Any) -> Iterator[Any]:
-    kwargs.setdefault("timeout", orc.config.settings.http_timeout)
+def _cast(device: m.DeviceEnum, tries: int | None = None) -> Iterator[Chromecast]:
+    timeout = orc.config.settings.http_timeout
     ip = socket.gethostbyname(device.value)
-    cast = pychromecast.get_chromecast_from_host((ip, 8009, None, None, None), **kwargs)  # type: ignore[arg-type]
+    cast = pychromecast.get_chromecast_from_host((ip, 8009, typed("UUID", None), None, None), tries=tries, timeout=timeout)
     try:
-        cast.wait(timeout=kwargs.get("timeout"))
+        cast.wait(timeout=timeout)
         yield cast
     finally:
         cast.disconnect(timeout=2)
@@ -131,19 +145,23 @@ def _strip_googlevideo_params(url: str) -> str:
     return str(parsed.with_query({"id": vid_id}) if vid_id is not None else parsed.with_query(None))
 
 
-def _settle(device: m.DeviceEnum, states: tuple[str, ...], act: Callable[[Any], None]) -> None:
+def _settle(device: m.DeviceEnum, states: tuple[str, ...], act: Callable[[MediaController], None]) -> None:
     with _cast(device) as cast:
         ms = _media_status(cast)
         if ms and ms.player_state in states:
             act(cast.media_controller)
 
 
-def _media_status(cast: Any) -> Any:
+def _media_status(cast: Chromecast) -> MediaStatus | None:
     mc = cast.media_controller
     # update_status on a device with no media app running launches one, which chimes
     if mc.namespace not in cast.socket_client.app_namespaces:
         return None
     replied = threading.Event()
-    mc.update_status(callback_function=lambda *_: replied.set())
+
+    def on_reply(*_: object) -> None:
+        replied.set()
+
+    mc.update_status(callback_function=on_reply)
     replied.wait(orc.config.settings.http_timeout)
     return mc.status

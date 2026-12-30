@@ -1,6 +1,5 @@
 from datetime import timedelta
-from types import SimpleNamespace
-from typing import Any, cast
+from typing import cast
 from uuid import UUID, uuid4
 
 from orc_engine import model as em
@@ -8,6 +7,7 @@ from orc_engine import model as em
 import orc_extras.entrance_sensor
 from orc import model as m
 from orc.log import ActiveThread, ActiveTrigger
+from orc_extras.entrance_sensor.model import Sensor
 
 type Visit = tuple[UUID, frozenset[str]]  # its log thread, who was home before it
 
@@ -21,7 +21,7 @@ class Log(m.LogSourceEnum):
     ENTRANCE = "entrance"
 
 
-def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> None:
+def _on_event(ctx: m.AppContext, sensor: Sensor, status: m.Status) -> None:
     device, attribute, old, new = status.device, status.attribute, status.old, status.new
     if _entrance_motion_changed(sensor, device, attribute, old, new):
         # The listener runs on the mqtt network thread, where a publish is only
@@ -42,7 +42,7 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
         ctx.scheduler.now(_run_motion, (sensor, new), name="Entrance Motion")
 
 
-def _entrance_motion_changed(sensor: SimpleNamespace, device: m.Device, attribute: str, old: Any, new: Any) -> bool:
+def _entrance_motion_changed(sensor: Sensor, device: m.Device, attribute: str, old: em.Value, new: em.Value) -> bool:
     return (
         attribute == "motion"
         and old != new
@@ -51,7 +51,7 @@ def _entrance_motion_changed(sensor: SimpleNamespace, device: m.Device, attribut
     )
 
 
-def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> None:
+def _run_motion(payload: tuple[Sensor, em.Value], *, ctx: m.AppContext) -> None:
     sensor, new = payload
     if new == sensor.setting.active_event:
         ctx.scheduler.pause_queue(m.Queue.IOT)
@@ -72,7 +72,7 @@ def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> N
     )
 
 
-def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> None:
+def _run_trigger_sensor_off(payload: Sensor, *, ctx: m.AppContext) -> None:
     visit = ctx.plugin_state[orc_extras.entrance_sensor]
     ctx.plugin_state[orc_extras.entrance_sensor] = ()
     present = ctx.api.check_presence(probe=True)
@@ -97,12 +97,12 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
             ctx.log.write(m.Text.literal(payload.message.log_nobody), notification=m.Notification(("entrance",), "/presence/"))
 
 
-def _door_open(ctx: m.AppContext, sensor: SimpleNamespace) -> bool:
+def _door_open(ctx: m.AppContext, sensor: Sensor) -> bool:
     device = ctx.api.device_state(sensor.setting.patio_door.value)
     return device is not None and device.attributes.get("contact") == "open"
 
 
-def _timed_commands(ctx: m.AppContext, sensor: SimpleNamespace) -> tuple[str, m.Commands]:
+def _timed_commands(ctx: m.AppContext, sensor: Sensor) -> tuple[str, m.Commands]:
     for outcome in ctx.engine.evaluate(sensor.timed, read=ctx.api.reader()):
         match outcome:
             case em.Report(em.Rule(name=name), commands) if commands:
@@ -110,7 +110,7 @@ def _timed_commands(ctx: m.AppContext, sensor: SimpleNamespace) -> tuple[str, m.
     return "(no window found)", ()
 
 
-def _restorable(ctx: m.AppContext, sensor: SimpleNamespace, snapshot: m.SnapShot | None) -> m.Commands:
+def _restorable(ctx: m.AppContext, sensor: Sensor, snapshot: m.SnapShot | None) -> m.Commands:
     # The snapshot is captured after the inside rule ran, so its state for those
     # lights is plugin-caused, not household state - don't replay it.
     if snapshot is None:

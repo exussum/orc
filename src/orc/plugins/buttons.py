@@ -1,22 +1,23 @@
 from dataclasses import replace
 from functools import partial
-from typing import Any
+
+from orc_engine import model as em
 
 from orc import model as m
 from orc.kernel.declarations import Declaration
 from orc.log import ActiveTrigger, Message
 
 
-def declare(config: Any) -> Declaration:
+def declare(config: object) -> Declaration:
     return Declaration(setup=[setup])
 
 
 def setup(ctx: m.AppContext) -> None:
-    mapping = {(r.device.value, r.button, r.event): r.action for r in ctx.config.remotes}
+    mapping: dict[tuple[em.Value, em.Value, str], str] = {(r.device.value, r.button, r.event): r.action for r in ctx.config.remotes}
     ctx.api.add_listener(partial(_on_event, ctx, mapping))
 
 
-def _on_event(ctx: m.AppContext, mapping: dict[tuple[Any, int, str], str], status: m.Status) -> None:
+def _on_event(ctx: m.AppContext, mapping: dict[tuple[em.Value, em.Value, str], str], status: m.Status) -> None:
     trigger = ActiveTrigger.get()
     device, attribute, new = status.device, status.attribute, status.new
     action = mapping.get((device.id, new, attribute))

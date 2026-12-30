@@ -3,7 +3,8 @@ import hashlib
 import hmac as _hmac
 import json
 import os
-from typing import Any
+from http.client import HTTPResponse
+from typing import TypedDict
 from urllib.request import urlopen
 
 import requests
@@ -18,6 +19,36 @@ from orc import model as m
 
 _IDENTITY_URL = "https://identity.bitwarden.com"
 _API_URL = "https://api.bitwarden.com"
+
+
+class _Login(TypedDict):
+    access_token: str
+    encrypted_payload: str
+
+
+class _OrgKey(TypedDict):
+    encryptionKey: str
+
+
+class _Claims(TypedDict):
+    organization: str
+
+
+class _Listed(TypedDict):
+    id: str
+
+
+class _Listing(TypedDict):
+    secrets: list[_Listed]
+
+
+class _Secret(TypedDict):
+    key: str
+    value: str
+
+
+class _Secrets(TypedDict):
+    data: list[_Secret]
 
 
 def fetch_secrets() -> m.Secrets:
@@ -37,18 +68,19 @@ def fetch_secrets() -> m.Secrets:
         timeout=orc.config.settings.http_timeout,
     )
     response.raise_for_status()
-    auth = response.json()
+    auth: _Login = response.json()
 
     jwt = auth["access_token"]
-    org_key = base64.b64decode(json.loads(_decrypt_enc_string(auth["encrypted_payload"], derived_key))["encryptionKey"])
+    sealed: _OrgKey = json.loads(_decrypt_enc_string(auth["encrypted_payload"], derived_key))
+    org_key = base64.b64decode(sealed["encryptionKey"])
     payload_b64 = jwt.split(".")[1]
-    jwt_payload = json.loads(base64.urlsafe_b64decode(payload_b64 + "=" * (-len(payload_b64) % 4)))
+    jwt_payload: _Claims = json.loads(base64.urlsafe_b64decode(payload_b64 + "=" * (-len(payload_b64) % 4)))
     org_id = jwt_payload["organization"]
 
-    list_resp = _api_get(f"{_API_URL}/organizations/{org_id}/secrets", jwt)
+    list_resp: _Listing = _api_get(f"{_API_URL}/organizations/{org_id}/secrets", jwt).json()
     ids = [s["id"] for s in list_resp["secrets"]]
 
-    secrets_resp = _api_post(f"{_API_URL}/secrets/get-by-ids", jwt, {"ids": ids})
+    secrets_resp: _Secrets = _api_post(f"{_API_URL}/secrets/get-by-ids", jwt, ids).json()
     secrets = {_decrypt_enc_string(s["key"], org_key): _decrypt_enc_string(s["value"], org_key) for s in secrets_resp["data"]}
 
     return m.Secrets(
@@ -95,19 +127,20 @@ def _decrypt_enc_string(enc_string: str, key_64: bytes) -> str:
     return (unpadder.update(padded) + unpadder.finalize()).decode("utf-8")
 
 
-def _api_get(url: str, token: str) -> Any:
+def _api_get(url: str, token: str) -> requests.Response:
     response = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=orc.config.settings.http_timeout)
     response.raise_for_status()
-    return response.json()
+    return response
 
 
-def _api_post(url: str, token: str, body: dict[str, Any]) -> Any:
-    response = requests.post(url, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=orc.config.settings.http_timeout)
+def _api_post(url: str, token: str, ids: list[str]) -> requests.Response:
+    response = requests.post(url, json={"ids": ids}, headers={"Authorization": f"Bearer {token}"}, timeout=orc.config.settings.http_timeout)
     response.raise_for_status()
-    return response.json()
+    return response
 
 
 def _get_url_value(url: str) -> str:
-    with urlopen(url, timeout=orc.config.settings.http_timeout) as response:  # nosemgrep: dynamic-urllib-use-detected
-        line: bytes = response.readline()
+    opened: HTTPResponse = urlopen(url, timeout=orc.config.settings.http_timeout)  # nosemgrep: dynamic-urllib-use-detected
+    with opened as response:
+        line = response.readline()
     return line.decode("utf-8").strip()

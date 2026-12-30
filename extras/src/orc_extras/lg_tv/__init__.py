@@ -1,6 +1,6 @@
 from functools import partial
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from orc.kernel.declarations import Declaration
 from orc.model import AppContext
@@ -19,7 +19,7 @@ def setup(ctx: AppContext) -> None:
     ctx.api.add_state_provider("TV", partial(plugins.tv_state, ctx, plugins.backend(ctx)))
 
 
-def declare(config: Any) -> Declaration:
+def declare(config: object) -> Declaration:
     return Declaration(
         controllable=["LGTV"],
         icons={"LGTV": "tv"},

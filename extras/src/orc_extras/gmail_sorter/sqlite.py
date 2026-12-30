@@ -1,4 +1,5 @@
 import sqlite3
+from collections.abc import Iterable
 
 from orc.plugins import connected
 
@@ -19,8 +20,8 @@ def _write(conn: sqlite3.Connection, upserts: list[tuple[str, str, str]], delete
 
 @connected
 def fetch_labelled(conn: sqlite3.Connection, address: str) -> dict[str, str]:
-    rows = conn.execute("SELECT msgid, label FROM orc_gmail_sorter WHERE address = ?", (address,))
-    return {msgid: label for msgid, label in rows}
+    rows: Iterable[tuple[str, str]] = conn.execute("SELECT msgid, label FROM orc_gmail_sorter WHERE address = ?", (address,))
+    return dict(rows)
 
 
 def store(address: str, old: dict[str, str], new: dict[str, str]) -> None:

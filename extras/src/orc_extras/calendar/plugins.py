@@ -1,19 +1,18 @@
 import dataclasses
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 from itertools import chain, islice
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
-from command_cfg import array, scalar
-from orc_engine import cast
 from yarl import URL
 
 import orc_extras.calendar
 from orc import model as m
+from orc.kernel.grammar import Kind, array, integer, scalar
 from orc.kernel.loader import load_plugin_config
 from orc.log import ActiveTrigger
 from orc_extras.calendar.api import MEETING_LINK, EventDestination, RecentEvent, glyph, record
-from orc_extras.calendar.dal.interfaces import FeedService
+from orc_extras.calendar.dal.interfaces import FeedService, Meeting
 
 CONFIG = "orc_extras/calendar"
 GRAMMAR = """
@@ -61,7 +60,7 @@ class CalendarEvent:
     theme: str | None
 
     @staticmethod
-    def from_cal(cal: Any, feed: str, type: str, offset: timedelta, tz: Any, theme: str | None) -> CalendarEvent:
+    def from_cal(cal: Meeting, feed: str, type: str, offset: timedelta, tz: tzinfo, theme: str | None) -> CalendarEvent:
         return CalendarEvent(
             feed + " " + cal.uid.to_ical().decode() + " " + cal.start.astimezone(tz).isoformat() + " " + type,
             cal.summary.to_ical().decode("utf-8") if cal.summary else "(untitled)",
@@ -81,15 +80,15 @@ class CalendarJob:
     theme: str | None = None
 
 
-SERIALIZERS: dict[str, scalar | array] = {
+SERIALIZERS: dict[str, Kind] = {
     "setting": scalar(
-        Settings, types={"window_hours": cast.int, "max_events": cast.int, "warning_minutes": cast.int, "http_timeout": cast.int}
+        Settings, types={"window_hours": integer, "max_events": integer, "warning_minutes": integer, "http_timeout": integer}
     ),
     "feed": array(Feed),
 }
 
 
-def link(cal: Any, tz: Any) -> str:
+def link(cal: Meeting, tz: tzinfo) -> str:
     hits = (MEETING_LINK.search(str(cal.get(field, ""))) for field in _LINK_FIELDS)
     found = next((hit for hit in hits if hit), None)
     if found:
@@ -97,7 +96,7 @@ def link(cal: Any, tz: Any) -> str:
     return str(GOOGLE_DAY_URL / f"{cal.start.astimezone(tz):%Y/%m/%d}")
 
 
-def address(cal: Any) -> str:
+def address(cal: Meeting) -> str:
     location = str(cal.get("LOCATION", "")).strip()
     if _ADDRESS.match(location):
         return location
@@ -110,7 +109,9 @@ def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
 
 def schedule_events(payload: None, *, ctx: m.AppContext) -> None:
     calendar = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
-    _schedule(ctx.config.services_for(orc_extras.calendar.Services).feed, calendar.setting, calendar.feed, ctx=ctx)
+    settings: Settings = calendar.setting
+    feeds: list[Feed] = calendar.feed
+    _schedule(ctx.config.services_for(orc_extras.calendar.Services).feed, settings, feeds, ctx=ctx)
 
 
 def _schedule(backend: FeedService, settings: Settings, feeds: list[Feed], *, ctx: m.AppContext) -> None:

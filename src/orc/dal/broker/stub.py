@@ -2,10 +2,13 @@
 
 import json
 import threading
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, cast, override
+
+from orc_engine import model as em
 
 import orc
 from orc import model as m
@@ -20,7 +23,14 @@ if TYPE_CHECKING:
 warn_stub("broker")
 
 _ROOT = "hubitat/stub/devices/"
-_LIGHT: dict[str, Any] = {"switch": m.OFF, "level": 100, "hue": 0, "saturation": 0, "colorTemperature": 2700, "colorMode": m.ColorMode.CT}
+_LIGHT: dict[str, em.Value] = {
+    "switch": m.OFF,
+    "level": 100,
+    "hue": 0,
+    "saturation": 0,
+    "colorTemperature": 2700,
+    "colorMode": m.ColorMode.CT,
+}
 
 _devices: dict[str, _Device] = {}
 _lock = threading.RLock()
@@ -40,7 +50,7 @@ def start(on_message: OnMessage) -> None:
         adapter.start()
 
 
-def command(device: m.DeviceEnum, value: Any) -> None:
+def command(device: m.DeviceEnum, value: object) -> None:
     for message in broker.adapter_for(device).encode(device, value):
         publish(message)
 
@@ -60,14 +70,14 @@ def publish(message: m.Message) -> None:
         _change(id, _commanded(name, message.payload))
 
 
-def put(id: str, attributes: dict[str, Any]) -> None:
+def put(id: str, attributes: dict[str, em.Value]) -> None:
     name = _devices[id].name if id in _devices else id
     _devices[id] = _Device(name, attributes)
 
 
 def set_state(device: m.DeviceEnum, value: str | int | m.LightState) -> None:
     light = hubitat.light_state(device, value)
-    attributes = {**hubitat.hub_attributes(light), "colorMode": light.color_mode}
+    attributes: dict[str, em.Value] = {**hubitat.hub_attributes(light), "colorMode": light.color_mode}
     _change(device.value, {name: new for name, new in attributes.items() if new is not None})
 
 
@@ -84,7 +94,7 @@ def reset() -> None:
     _devices.clear()
 
 
-def _change(id: str, attributes: dict[str, Any]) -> None:
+def _change(id: str, attributes: dict[str, em.Value]) -> None:
     with _lock:
         before = _devices[id].attributes
         after = {**before, **attributes}
@@ -105,20 +115,20 @@ def _deliver(message: m.Message) -> None:
         ActiveTrigger.set(trigger)
 
 
-def _document(id: str) -> dict[str, Any]:
+def _document(id: str) -> dict[str, object]:
     device = _devices[id]
     attributes = [{"name": name, "value": str(value)} for name, value in device.attributes.items()]
     return {"id": id, "name": device.name, "attributes": attributes, "lastActivity": f"{device.last_activity:%Y-%m-%dT%H:%M:%S%z}"}
 
 
-def _commanded(name: str, payload: Any) -> dict[str, Any]:
+def _commanded(name: str, payload: object) -> dict[str, em.Value]:
     match name:
         case "setLevel":
-            return {"switch": m.ON, "level": int(payload)}
+            return {"switch": m.ON, "level": m.whole(payload)}
         case "setColor":
-            return {"switch": m.ON, **payload, "colorMode": m.ColorMode.RGB}
+            return {"switch": m.ON, **cast("dict[str, em.Value]", payload), "colorMode": m.ColorMode.RGB}
         case "setColorTemperature":
-            mireds = round(1_000_000 / int(payload))  # bulbs hold whole mireds
+            mireds = round(1_000_000 / m.whole(payload))  # bulbs hold whole mireds
             return {"switch": m.ON, "colorTemperature": round(1_000_000 / mireds), "colorMode": m.ColorMode.CT}
         case _:
             return {"switch": name}
@@ -127,23 +137,24 @@ def _commanded(name: str, payload: Any) -> dict[str, Any]:
 @dataclass(frozen=True)
 class _Device:
     name: str
-    attributes: dict[str, Any]
+    attributes: dict[str, em.Value]
     last_activity: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
-class _EveryDevice(dict[str, tuple[str, frozenset[m.Capability]]]):
+class _EveryDevice(Mapping[str, tuple[str, frozenset[m.Capability]]]):
     """Parses a config as if the hub had each device it names, under the name it uses."""
 
-    def __bool__(self) -> bool:
-        return True
-
     @override
-    def __contains__(self, target: object) -> bool:
-        return True
-
-    @override
-    def get(self, target: str, default: Any = None) -> Any:
+    def __getitem__(self, target: str) -> tuple[str, frozenset[m.Capability]]:
         return target, frozenset()
+
+    @override
+    def __iter__(self) -> Iterator[str]:
+        return iter(())
+
+    @override
+    def __len__(self) -> int:
+        return 0
 
 
 def _from_config() -> list[_Device]:
@@ -158,7 +169,7 @@ def _from_config() -> list[_Device]:
     return [*lights, *sensors, *buttons]
 
 
-def _sensor(name: str) -> dict[str, Any]:
+def _sensor(name: str) -> dict[str, em.Value]:
     if "TEMP" in name:
         return {"temperature": 72.5, "humidity": 45}
     elif "DOOR" in name or "CONTACT" in name:

@@ -10,7 +10,6 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
@@ -61,7 +60,7 @@ def secrets() -> None:
         "BWS_ACCESS_TOKEN is the Bitwarden machine token itself, not a URL.",
     )
     parser.add_argument("config", type=Path, help="config.ccfg, or the directory holding it")
-    path = parser.parse_args().config
+    path: Path = parser.parse_args().config
     os.environ["ORC_CONFIG_DIR"] = str(path.parent if path.is_file() else path)
     if token := os.environ.get("BWS_ACCESS_TOKEN"):
         os.environ["BWS_ACCESS_TOKEN"] = "data:," + quote(token, safe="")
@@ -140,7 +139,7 @@ def setup_scheduler(ctx: m.AppContext) -> None:
     ctx.scheduler.add_listener(oq.Event.SUCCEEDED, inbound.on_succeeded)
 
 
-def start_devices(ctx: m.AppContext, step: Callable[[str], AbstractContextManager[Any]] = nullcontext) -> None:
+def start_devices(ctx: m.AppContext, step: Callable[[str], AbstractContextManager[object]] = nullcontext) -> None:
     for hook in config.registry.setup_hooks:
         with step(f"{hook.__module__} setup"):
             hook(ctx)

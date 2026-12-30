@@ -115,7 +115,7 @@ def _server(
     ca_key: rsa.RSAPrivateKey | None = None,
 ) -> tuple[x509.Certificate, rsa.RSAPrivateKey]:
     key = _key()
-    issuer = _name(CN) if self_signed else ca_cert.subject  # type: ignore[union-attr]
+    issuer = _name(CN) if self_signed or ca_cert is None else ca_cert.subject
     signer = key if self_signed else ca_key
     cert = (
         _base(_name(CN), issuer, key.public_key())

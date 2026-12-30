@@ -2,20 +2,20 @@ import importlib
 import math
 import string
 import threading
-from collections.abc import Callable, ItemsView, Iterable
-from dataclasses import dataclass, field
+import typing
+from collections.abc import Callable, ItemsView, Iterable, Mapping
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta
 from enum import Enum, EnumType, StrEnum, auto
-from operator import eq
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, NewType, Protocol, Self, override
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, NewType, Protocol, Self, TypeIs, override
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from orc_engine import cast, engine
 from orc_engine import model as em
-from orc_queue import AnyJob, Event, Job, JobQueue
+from orc_queue import AnyJob, CronJob, Event, Job, JobQueue
 
 from orc.collections import LockedDict
 
@@ -30,8 +30,12 @@ if TYPE_CHECKING:
 
 
 type Listener = Callable[[Status], None]
-type DeviceCommand = em.Command[Any, Devices]
+type DeviceCommand = em.Command[em.Condition, Devices]
 type Commands = tuple[DeviceCommand, ...]
+type Dispatch = Callable[[AppContext, DeviceEnum, DeviceCommand], None]
+type StateProvider = Callable[[], list[DeviceStatus]]
+type PluginFunc = Callable[[AppContext, str | None], object]
+type HubDevices = Mapping[str, tuple[str, frozenset[Capability]]]  # by the name the hub gives each
 type ImmutableHashable = None | bool | int | float | str | datetime | UUID | tuple[ImmutableHashable, ...] | frozenset[ImmutableHashable]
 
 
@@ -125,21 +129,30 @@ class SceneButton(NamedTuple):
     stripe_to: time | None
 
 
-class Settings(NamedTuple):
-    """Core settings from ``setting`` config lines. None marks a required key
-    (enforced by loader.validate); the rest default here when the line is omitted."""
+_REQUIRED: Any = None
 
-    base_url: str | None = None
-    lan_domain: str | None = None
-    jobs_db: str | None = None
+
+class _FromFields[T](Protocol):
+    """A class built from fields named at run time, whose types were checked where they were read."""
+
+    def __call__(self, **fields: object) -> T: ...
+
+
+class Settings(NamedTuple):
+    """Core settings from ``setting`` config lines. loader.validate
+    refuses a config without the _REQUIRED ones; the rest default here when the line is omitted."""
+
+    base_url: str = _REQUIRED
+    lan_domain: str = _REQUIRED
+    jobs_db: str = _REQUIRED
     media_dir: str = ""
-    lat: float | None = None
-    long: float | None = None
-    broadlink_codes: str | None = None
-    mqtt_host: str | None = None
-    warning_device: DeviceEnum | None = None
-    attention_device: DeviceEnum | None = None
-    emergency_device: DeviceEnum | None = None
+    lat: float = _REQUIRED
+    long: float = _REQUIRED
+    broadlink_codes: str = _REQUIRED
+    mqtt_host: str = _REQUIRED
+    warning_device: DeviceEnum = _REQUIRED
+    attention_device: DeviceEnum = _REQUIRED
+    emergency_device: DeviceEnum = _REQUIRED
     tz: ZoneInfo = ZoneInfo("America/New_York")
     hubitat_url: str = "http://hubitat.example"
     http_timeout: int = 5
@@ -147,13 +160,13 @@ class Settings(NamedTuple):
     presence_hours: int = 9
     checkin_hours: int = 1
     sunset_lead_hours: int = 1
-    emergency_routine: str | None = None
+    emergency_routine: str = _REQUIRED
 
     @classmethod
-    def build(cls, **values: Any) -> Settings:
+    def build(cls, **values: object) -> Settings:
         if "tz" in values:
-            values["tz"] = ZoneInfo(values["tz"])
-        return cls(**values)
+            values["tz"] = ZoneInfo(str(values["tz"]))
+        return typing.cast("_FromFields[Settings]", cls)(**values)
 
 
 @dataclass(frozen=True)
@@ -167,7 +180,7 @@ class RetryStats:
 @dataclass(frozen=True)
 class DeviceStatus:
     name: str
-    details: dict[str, Any]
+    details: dict[str, object]
     label: str | None = None
     action: str | None = None
 
@@ -243,7 +256,7 @@ class Device:
 @dataclass(frozen=True)
 class DeviceState:
     device: Device
-    attributes: dict[str, Any]
+    attributes: dict[str, em.Value]
     last_activity: str | None
 
 
@@ -259,16 +272,21 @@ class Source(SourceEnum):
 class Status:
     device: Device
     attribute: str
-    old: Any
-    new: Any
+    old: em.Value
+    new: em.Value
     source: SourceEnum
 
 
 @dataclass(frozen=True)
 class Message:
     topic: str
-    payload: dict[str, Any] | str | None
+    payload: dict[str, object] | str | None
     retain: bool = False
+
+
+def whole(value: object) -> int:
+    """A device's number, which may come as an int, a float or text."""
+    return int(float(str(value)))
 
 
 class BatteryLevel(StrEnum):
@@ -282,8 +300,8 @@ class BatteryLevel(StrEnum):
         return self is BatteryLevel.CRITICAL
 
     @classmethod
-    def from_fraction(cls, value: Any, out_of: int) -> BatteryLevel:
-        pct = int(value) * 100 // out_of
+    def from_fraction(cls, value: object, out_of: int) -> BatteryLevel:
+        pct = whole(value) * 100 // out_of
         if pct <= 10:
             return cls.CRITICAL
         elif pct <= 25:
@@ -356,9 +374,9 @@ type LineAttr = Notified | Link | Skipped | Collapse
 @dataclass(init=False)
 class Text:
     template: str
-    values: dict[str, Any]
+    values: dict[str, object]
 
-    def __init__(self, template: str, /, **values: Any) -> None:
+    def __init__(self, template: str, /, **values: object) -> None:
         self.template = template
         self.values = values
 
@@ -468,6 +486,14 @@ class AcState:
     current_temperature: float | None = field(default=None, compare=False, kw_only=True)  # moves on its own
     temperature: float | None = None
 
+    def attributes(self) -> dict[str, em.Value]:
+        known: dict[str, em.Value] = asdict(self)
+        return known
+
+    @classmethod
+    def from_attributes(cls, attributes: Mapping[str, object]) -> AcState:
+        return typing.cast("_FromFields[AcState]", cls)(**attributes)
+
     @override
     def __str__(self) -> str:
         if self.power == OFF:
@@ -516,15 +542,17 @@ def fuzzy_eq(a: object, b: object) -> bool:
         case LightState(), LightState():
             if a.switch == OFF and b.switch == OFF:
                 return True
-            checks: tuple[tuple[Any, Any, Callable[[Any, Any], bool]], ...] = (
-                (a.switch, b.switch, eq),
-                (a.color_mode, b.color_mode, eq),
-                (a.level, b.level, eq),
-                (a.hue, b.hue, eq),
-                (a.saturation, b.saturation, eq),
-                (a.color_temperature, b.color_temperature, _within_a_mired),
+            fields = (
+                (a.switch, b.switch),
+                (a.color_mode, b.color_mode),
+                (a.level, b.level),
+                (a.hue, b.hue),
+                (a.saturation, b.saturation),
             )
-            return all(x is None or y is None or close(x, y) for x, y, close in checks)
+            if any(x is not None and y is not None and x != y for x, y in fields):
+                return False
+            x, y = a.color_temperature, b.color_temperature
+            return x is None or y is None or _within_a_mired(x, y)
         case _:
             return a == b
 
@@ -559,7 +587,7 @@ class Plugin:
 
 @dataclass
 class CallablePlugin(Plugin):
-    func: Callable[..., object] = field(kw_only=True)
+    func: PluginFunc = field(kw_only=True)
     section: str = "scene"
     delay: timedelta = field(default_factory=timedelta)
 
@@ -592,8 +620,31 @@ class Secrets:
     other: dict[str, str] = field(default_factory=dict)
 
 
-class JobFunc(Protocol):
-    def __call__(self, payload: Any, *, ctx: AppContext) -> Any: ...
+class JobFunc[T](Protocol):
+    def __call__(self, payload: T, *, ctx: AppContext) -> object: ...
+
+
+def run_at(job: AnyJob[object]) -> datetime:
+    return job.run_at
+
+
+def run_day(job: AnyJob[object]) -> date:
+    return job.run_at.date()
+
+
+_CRON_JOB: type[object] = CronJob
+
+
+def is_cron(job: AnyJob[object]) -> TypeIs[CronJob[object]]:
+    return isinstance(job, _CRON_JOB)
+
+
+class OnQueueEvent(Protocol):
+    def __call__(self, *, queue: JobQueue[object], job: AnyJob[object], ctx: AppContext) -> None: ...
+
+
+class OnFailed(Protocol):
+    def __call__(self, *, queue: JobQueue[object], job: AnyJob[object], error: Exception, ctx: AppContext) -> None: ...
 
 
 class Scheduler(Protocol):
@@ -601,31 +652,43 @@ class Scheduler(Protocol):
     def queue(self, name: QueueName, *, lane: Lane, persist: bool = False) -> None: ...
     def start(self, ctx: AppContext) -> None: ...
     def resume(self) -> None: ...
-    def once(
+    def once[T](
         self,
-        func: JobFunc,
+        func: JobFunc[T],
         when: datetime,
-        payload: Any = None,
+        payload: T | None = None,
         *,
         id: str | None = None,
         name: str | None = None,
         queue: QueueName = Queue.ADHOC,
-    ) -> AnyJob[Any]: ...
-    def now(self, func: JobFunc, payload: Any = None, *, name: str | None = None, queue: QueueName = Queue.ADHOC) -> AnyJob[Any]: ...
-    def cron(self, func: JobFunc, crontab: str, *, id: str, name: str, queue: QueueName = Queue.ADHOC) -> AnyJob[Any]: ...
-    def sync(self, wanted: Iterable[Job[Any]], queue: QueueName) -> None: ...
+    ) -> AnyJob[object]: ...
+    def now[T](
+        self, func: JobFunc[T], payload: T | None = None, *, name: str | None = None, queue: QueueName = Queue.ADHOC
+    ) -> AnyJob[object]: ...
+    def cron(self, func: JobFunc[None], crontab: str, *, id: str, name: str, queue: QueueName = Queue.ADHOC) -> AnyJob[object]: ...
+    def sync(self, wanted: Iterable[Job[object]], queue: QueueName) -> None: ...
     def cancel(self, id: str, queue: QueueName) -> bool: ...
     def pause_job(self, id: str, disable: bool, queue: QueueName) -> bool: ...
     def run_now(self, id: str, queue: QueueName, trigger: Trigger) -> bool: ...
-    def jobs(self, queue: QueueName) -> list[AnyJob[Any]]: ...
+    def jobs(self, queue: QueueName) -> list[AnyJob[object]]: ...
     def pause_queue(self, queue: QueueName) -> None: ...
     def release_queue(self, queue: QueueName) -> None: ...
-    def queues(self) -> dict[QueueName, JobQueue[Any]]: ...
-    def add_listener(self, event: Event, fn: Callable[..., None]) -> None: ...
+    def queues(self) -> dict[QueueName, JobQueue[object]]: ...
+    def add_listener(self, event: Event, fn: OnQueueEvent | OnFailed) -> None: ...
 
 
-def _import_api() -> Any:
-    return importlib.import_module("orc.api")
+class PluginConfigs(Protocol):
+    @property
+    def plugin_configs(self) -> Mapping[str, str]: ...
+
+
+def _import_api() -> Api:
+    return typing.cast("Api", importlib.import_module("orc.api"))
+
+
+def _import_config() -> OrcConfig:
+    config: OrcConfig = importlib.import_module("orc").config
+    return config
 
 
 def _log() -> Log:
@@ -678,9 +741,9 @@ class AppContext:
     scheduler: Scheduler
     engine: engine.Runtime[Devices]
     plugin_state: LockedDict[ModuleType, tuple[ImmutableHashable, ...]] = field(default_factory=LockedDict)
-    plugin_memory: dict[ModuleType, Any] = field(default_factory=dict)  # settings, and anything mutable
+    plugin_memory: dict[ModuleType, object] = field(default_factory=dict)  # settings, and anything mutable
     log: Log = field(default_factory=_log)
-    config: OrcConfig = field(default_factory=lambda: importlib.import_module("orc").config)
+    config: OrcConfig = field(default_factory=_import_config)
     api: Api = field(default_factory=_import_api)
     orc: ModuleType = field(default_factory=lambda: importlib.import_module("orc"))
 
@@ -688,17 +751,24 @@ class AppContext:
 class DeviceEnumMeta(EnumType):
     _sort: float = math.inf
 
-    def __sub__(cls, e: set[Any]) -> set[Any]:
+    def __sub__(cls, e: set[object]) -> set[object]:
         return set(cls) - e
 
 
 class DeviceEnum(Enum, metaclass=DeviceEnumMeta):
+    if TYPE_CHECKING:
+
+        @property
+        @override
+        def value(self) -> str: ...  # Enum's own says Any
+
+    _value_: str
     capabilities: frozenset[Capability]
     room: str
     label: str | None
 
     def __new__(
-        cls, value: Any, capabilities: frozenset[Capability] = frozenset(), room: str | None = None, label: str | None = None
+        cls, value: str, capabilities: frozenset[Capability] = frozenset(), room: str | None = None, label: str | None = None
     ) -> Self:
         obj = object.__new__(cls)
         obj._value_ = value
@@ -816,7 +886,7 @@ class DeviceNamespace:
     _KNOWN_DEVICE_TYPES: ClassVar[frozenset[str]] = frozenset({"Light", "Chromecast", "BroadLink", "AC", "USB", "Sensor"})
 
     def __init__(self, **enums: type[DeviceEnum]) -> None:
-        vars(self).update(enums)
+        self._enums().update(enums)
 
     def __getattr__(self, name: str) -> type[DeviceEnum]:
         if name not in self._KNOWN_DEVICE_TYPES:
@@ -824,17 +894,19 @@ class DeviceNamespace:
         return DeviceEnum(name, {}, module="orc")  # type: ignore[call-arg,arg-type,return-value]
 
     def __contains__(self, name: str) -> bool:
-        return name in vars(self)
+        return name in self._enums()
 
     def device(self, kind: str, name: str) -> DeviceEnum | None:
         try:
-            member: DeviceEnum = vars(self)[kind][name]
+            return self._enums()[kind][name]
         except KeyError:
             return None
-        return member
 
     def items(self) -> ItemsView[str, type[DeviceEnum]]:
-        return vars(self).items()
+        return self._enums().items()
+
+    def _enums(self) -> dict[str, type[DeviceEnum]]:
+        return typing.cast("dict[str, type[DeviceEnum]]", vars(self))
 
 
 @dataclass
@@ -844,19 +916,22 @@ class Registry:
     devices: DeviceNamespace
     device_icons: dict[str, str]
     controllable_devices: frozenset[str]
-    dispatch_handlers: dict[str, Callable[..., None]]
+    dispatch_handlers: dict[str, Dispatch]
     scripts: dict[str, Path]
     button_labels: dict[str, str]
-    state_providers: dict[str, Callable[[], Any]]
+    state_providers: dict[str, StateProvider]
     setup_hooks: list[Callable[[AppContext], object]]
     blueprints: list[tuple[str, str, Blueprint]] = field(default_factory=list)
-    secrets: dict[str, Callable[[str], Any]] = field(default_factory=dict)
+    secrets: dict[str, Callable[[str], object]] = field(default_factory=dict)
 
 
 class _PlainFormatter(string.Formatter):
     @override
-    def convert_field(self, value: Any, conversion: str | None) -> Any:
-        return value if conversion == "c" else super().convert_field(value, conversion)
+    def convert_field(self, value: object, conversion: str | None) -> object:
+        if conversion == "c":
+            return value
+        converted: object = super().convert_field(value, conversion)
+        return converted
 
 
 _PLAIN = _PlainFormatter()

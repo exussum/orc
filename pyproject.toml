@@ -78,9 +78,10 @@ known-third-party = ["orc_queue"]
 [tool.mypy]
 python_version = "3.14"
 files = ["src/orc", "extras/src/orc_extras"]
-mypy_path = ["extras/src"]
+mypy_path = ["extras/src", "stubs"]  # stubs: types for the libraries that ship none
 ignore_missing_imports = true
 strict = true
+disallow_any_expr = true
 disable_error_code = ["type-abstract"]
 enable_error_code = ["explicit-override"]
 

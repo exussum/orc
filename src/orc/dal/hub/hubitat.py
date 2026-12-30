@@ -13,10 +13,11 @@ import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
-from typing import Any
+from typing import NotRequired, TypedDict, cast
 from urllib.parse import urlparse
 
 import requests
+from orc_engine import model as em
 
 import orc
 from orc import model as m
@@ -61,7 +62,7 @@ def attach(publish: Callable[[m.Message], None]) -> None:
     pass
 
 
-def decode(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
+def decode(topic: str, doc: dict[str, object]) -> tuple[m.Status, ...]:
     global hub_id
     parts = topic.split("/")
     if len(parts) < 4 or parts[2] != "devices":
@@ -78,7 +79,7 @@ def decode(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
     return ()
 
 
-def encode(device: m.DeviceEnum, command: Any) -> tuple[m.Message, ...]:
+def encode(device: m.DeviceEnum, command: object) -> tuple[m.Message, ...]:
     if hub_id is None:
         raise RuntimeError(f"hub not yet seen; cannot command {device.name}")
     asked = light_state(device, command)
@@ -92,8 +93,12 @@ def encode(device: m.DeviceEnum, command: Any) -> tuple[m.Message, ...]:
     return messages
 
 
+def _id(state: m.DeviceState) -> str:
+    return state.device.id
+
+
 def snapshot() -> tuple[m.DeviceState, ...]:
-    return tuple(sorted(_devices.values(), key=lambda state: state.device.id))
+    return tuple(sorted(_devices.values(), key=_id))
 
 
 def start() -> None:
@@ -131,7 +136,8 @@ def fetch_retry_stats() -> tuple[m.RetryStats, ...]:
     failed: Counter[str] = Counter()
     retried: Counter[str] = Counter()
     changes: Counter[str] = Counter()
-    for line in resp.json():
+    lines: list[str] = resp.json()
+    for line in lines:
         fields = line.split("\t")
         parts = fields[-1].split("|", 3)
         if len(parts) != 4 or parts[0] != "dev" or not parts[1].isdigit():
@@ -151,19 +157,37 @@ def fetch_retry_stats() -> tuple[m.RetryStats, ...]:
     )
 
 
-def parse_document(doc: dict[str, Any]) -> m.DeviceState | None:
+class _Attribute(TypedDict):
+    name: str
+    value: em.Value
+
+
+class _HubDocument(TypedDict):
+    id: str | int
+    name: str
+    attributes: list[_Attribute]
+    lastActivity: NotRequired[str]
+
+
+class _ButtonEvent(TypedDict):
+    button: str | int
+    event_type: str
+
+
+def parse_document(doc: dict[str, object]) -> m.DeviceState | None:
+    known = cast("_HubDocument", doc)
     try:
         return m.DeviceState(
-            m.Device(str(doc["id"]), doc["name"], _SOURCE),
-            attributes={a["name"]: a["value"] for a in doc["attributes"]},
-            last_activity=doc.get("lastActivity"),
+            m.Device(str(known["id"]), known["name"], _SOURCE),
+            attributes={a["name"]: a["value"] for a in known["attributes"]},
+            last_activity=known.get("lastActivity"),
         )
     except ValueError, KeyError, TypeError:
         return None
 
 
 # First sightings and replays only fill the cache. A changed document yields every attribute, even unchanged ones.
-def _document(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
+def _document(topic: str, doc: dict[str, object]) -> tuple[m.Status, ...]:
     state = parse_document(doc)
     if state is None:
         _log.error("mqtt: bad device document on %s: %r", topic, doc)
@@ -187,9 +211,10 @@ def _document(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
     )
 
 
-def _button(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
+def _button(topic: str, doc: dict[str, object]) -> tuple[m.Status, ...]:
+    event = cast("_ButtonEvent", doc)
     try:
-        device_id, button, event_type = topic.split("/")[3], int(doc["button"]), doc["event_type"]
+        device_id, button, event_type = topic.split("/")[3], int(event["button"]), event["event_type"]
     except ValueError, KeyError, TypeError:
         _log.exception("mqtt: bad button event on %s", topic)
         return ()
@@ -205,13 +230,13 @@ def _echo(topic: str) -> None:
         sqlite.update_avg(topic, time.monotonic() - sent)
 
 
-def light_state(device: m.DeviceEnum, command: Any) -> m.LightState:
+def light_state(device: m.DeviceEnum, command: object) -> m.LightState:
     if isinstance(command, m.LightState):
         if command.color_mode and m.Capability.color not in device.capabilities:
             raise ValueError(f"{device.name} does not support colour; cannot set {command}")
         return command
     elif command in (m.ON, m.OFF):
-        return m.LightState(switch=command)
+        return m.LightState(switch=str(command))
     elif isinstance(command, int) and m.Capability.change_level in device.capabilities:
         return m.LightState(switch=m.ON, level=command) if command else m.LightState(switch=m.OFF)
     elif command in (0, 100):
@@ -230,21 +255,21 @@ def _hub_commands(hub_id: str, device_id: str, state: m.LightState) -> tuple[m.M
         return (m.Message(base + "setColor", {"hue": state.hue, "saturation": state.saturation}),)
     elif state.color_temperature is not None:
         temperature = (m.Message(base + "setColorTemperature", str(state.color_temperature)),)
-        return temperature + (m.Message(base + "setLevel", str(state.level)),) if state.level is not None else temperature
+        return (*temperature, m.Message(base + "setLevel", str(state.level))) if state.level is not None else temperature
     elif state.level is not None:
         return (m.Message(base + "setLevel", str(state.level)),)
     return (m.Message(base + (m.OFF if state.switch == m.OFF else m.ON), None),)
 
 
-def _explains(asked: m.LightState, attribute: str, reported: Any) -> bool:
+def _explains(asked: m.LightState, attribute: str, reported: object) -> bool:
     wanted = hub_attributes(asked).get(attribute)
     return wanted is not None and reported is not None and m.fuzzy_eq(_record({attribute: wanted}), _record({attribute: reported}))
 
 
-def _record(attributes: Mapping[str, Any]) -> m.LightState:
-    mode = attributes.get("colorMode")
+def _record(attributes: Mapping[str, object]) -> m.LightState:
+    mode, switch = attributes.get("colorMode"), attributes.get("switch")
     return m.LightState(
-        switch=attributes.get("switch"),
+        switch=switch if isinstance(switch, str) else None,
         level=_int(attributes.get("level")),
         hue=_int(attributes.get("hue")),
         saturation=_int(attributes.get("saturation")),
@@ -253,7 +278,7 @@ def _record(attributes: Mapping[str, Any]) -> m.LightState:
     )
 
 
-def hub_attributes(state: m.LightState) -> dict[str, Any]:
+def hub_attributes(state: m.LightState) -> dict[str, em.Value]:
     return {
         "switch": state.switch,
         "level": state.level,
@@ -263,5 +288,5 @@ def hub_attributes(state: m.LightState) -> dict[str, Any]:
     }
 
 
-def _int(value: Any) -> int | None:
-    return None if value is None else int(value)
+def _int(value: object) -> int | None:
+    return None if value is None else m.whole(value)

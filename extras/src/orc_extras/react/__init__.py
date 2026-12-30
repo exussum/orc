@@ -3,15 +3,16 @@ from datetime import timedelta
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Protocol, TypedDict
+from typing import cast as typed
 
-from command_cfg import each
 from orc_engine import model as em
 
 import orc_extras.react
 from orc.kernel import cast
 from orc.kernel.declarations import Declaration
-from orc.kernel.loader import ac_state, load_plugin_config
+from orc.kernel.grammar import each
+from orc.kernel.loader import DeviceTable, ac_state, load_plugin_config
 from orc.model import (
     OFF,
     ON,
@@ -50,10 +51,33 @@ react <name> <devices> if <condition>... set <target> <action> {_OPTIONS}
 """
 _ERR_BUILD = "react condition {!r}: {}"
 _ERR_CONDITION = "react condition {!r} is not a condition"
-_WHOLE_DEVICE: Mapping[str, Any] = {"Chromecast": CastSubject, "AC": AcSubject}
+_WHOLE_DEVICE: Mapping[str, Callable[[DeviceEnum], em.Subject]] = {"Chromecast": CastSubject, "AC": AcSubject}
 
 
-def declare(config: Any) -> Declaration:
+class _Objects(TypedDict):
+    device: DeviceTable
+    phrase: dict[str, str]
+    react: list[model.Reaction]
+
+
+class _PhraseLine(Protocol):
+    name: str
+    condition: list[str]
+
+
+class _ReactLine(Protocol):
+    name: str
+    devices: str
+    to: str | None
+    condition: list[str] | None
+    target: str | None
+    action: str
+    delay: int | None
+    pause: int | None
+    cooldown: int | None
+
+
+def declare(config: object) -> Declaration:
     return Declaration(setup=[setup], blueprints={"rules": react_bp}, scripts=[Path(__file__).parent / "static" / "react.js"])
 
 
@@ -67,18 +91,19 @@ def setup(ctx: AppContext) -> tuple[em.Watch[Devices], ...]:
             "react": each(_rule, default=list, types={"delay": int, "pause": int, "cooldown": int}),
         },
     )
-    watches = tuple(reaction.watch for reaction in cfg.react)
-    groups = _group(cfg.react)
+    reactions: list[model.Reaction] = cfg.react
+    watches = tuple(reaction.watch for reaction in reactions)
+    groups = _group(reactions)
     ctx.plugin_memory[orc_extras.react] = model.State(
         watches, groups, {watch: name for name, group in groups.items() for watch in group.watches}
     )
-    sources = {reaction.source.value: reaction.source for reaction in cfg.react}
+    sources = {reaction.source.value: reaction.source for reaction in reactions}
     ctx.api.add_listener(partial(plugins._on_event, ctx, sources))
     return watches
 
 
 def build_namespace(source: DeviceEnum, types: Mapping[str, type[DeviceEnum]]) -> _Namespace:
-    bound: dict[str, Any] = dict(VOCABULARY)
+    bound: dict[str, object] = dict(VOCABULARY)
     bound.update({name: _Type(name, enum) for name, enum in types.items()})
     bound["self"] = Devices(source)
     bound.update({name: _call(function) for name, function in FUNCTIONS.items()})
@@ -97,18 +122,18 @@ class _Type:
     def __init__(self, name: str, enum: type[DeviceEnum]) -> None:
         self.name, self.enum = name, enum
 
-    def __getattr__(self, member: str) -> Any:
+    def __getattr__(self, member: str) -> _Device | em.Subject:
         if (subject := _WHOLE_DEVICE.get(self.name)) is not None:
             return subject(self.enum[member])
         return _Device(self.enum[member])
 
 
-class _Namespace(dict[str, Any]):
-    def __init__(self, source: DeviceEnum, bound: Mapping[str, Any]) -> None:
+class _Namespace(dict[str, object]):
+    def __init__(self, source: DeviceEnum, bound: Mapping[str, object]) -> None:
         super().__init__(bound)
         self._source = source
 
-    def __missing__(self, name: str) -> Any:
+    def __missing__(self, name: str) -> MqttDeviceSubject:
         return MqttDeviceSubject(self._source, name)
 
 
@@ -141,13 +166,13 @@ def _cooldown(seconds: int | None) -> timedelta:
     return timedelta(seconds=seconds)
 
 
-def _phrase(objects: dict[str, Any], args: Any) -> None:
+def _phrase(objects: _Objects, args: _PhraseLine) -> None:
     if args.name in objects["phrase"]:
         raise ValueError(f"react phrase {args.name!r}: that name is already taken")
     objects["phrase"][args.name] = " ".join(args.condition)
 
 
-def _rule(objects: dict[str, Any], args: Any) -> None:
+def _rule(objects: _Objects, args: _ReactLine) -> None:
     types = objects["device"].enums
     target, action = _parse_target(args.target, cast.state(args.action), types)
     delay = timedelta(seconds=args.delay) if args.delay else timedelta()
@@ -161,10 +186,11 @@ def _rule(objects: dict[str, Any], args: Any) -> None:
         else:
             # A pending command is dropped the moment that attribute changes again, so a light
             # switched off by hand is not switched off again when the delay elapses.
+            to: em.Value = args.to
             if isinstance(source, types.get("AC", ())):
                 subject, to = MqttDeviceSubject(source, "state"), _ac_state(args.to)
             else:
-                subject, to = MqttDeviceSubject(source, _attribute(args.to)), args.to
+                subject = MqttDeviceSubject(source, _attribute(args.to))
             trigger = model.Transition(subject, to)
             cancel = em.Changed(subject)
         command = em.Command(target or Devices(source), action)
@@ -173,7 +199,7 @@ def _rule(objects: dict[str, Any], args: Any) -> None:
         objects["react"].append(model.Reaction(watch, pause, args.name, source))
 
 
-def _parse_target(target: str | None, action: Any, types: Mapping[str, type[DeviceEnum]]) -> tuple[Devices | None, Any]:
+def _parse_target(target: str | None, action: em.Value, types: Mapping[str, type[DeviceEnum]]) -> tuple[Devices | None, em.Value]:
     if target is None:
         if not isinstance(action, AcState):
             return None, action
@@ -205,9 +231,10 @@ def _build(source: DeviceEnum, text: str, types: Mapping[str, type[DeviceEnum]],
     return _eval(text, namespace)
 
 
-def _eval(text: str, namespace: _Namespace) -> em.Condition:
+def _eval(text: str, namespace: dict[str, object]) -> em.Condition:
+    bare: dict[str, dict[str, object]] = {"__builtins__": {}}
     try:
-        built = eval(text, {"__builtins__": {}}, namespace)  # noqa: S307  # nosemgrep: python.lang.security.audit.eval-detected.eval-detected
+        built: object = eval(text, bare, namespace)  # noqa: S307  # nosemgrep: python.lang.security.audit.eval-detected.eval-detected
     except Exception as exc:
         raise ValueError(_ERR_BUILD.format(text, exc)) from exc
     if not isinstance(built, em.Condition):
@@ -219,23 +246,28 @@ def _ac_is(subject: AcSubject, state: str) -> AcIs:
     return AcIs(subject, _ac_state(state))
 
 
-def _became(*args: Any) -> Transition:
+def _became(*args: object) -> Transition:
     match args:
         case (subject, state):
-            return Transition(subject, state)
+            return Transition(typed("MqttDeviceSubject", subject), state)
         case (state,) if state in TRIGGERS:
             raise ValueError(f"Became({state!r}) needs the attribute too; write Became(<attribute>, {state!r})")
     raise ValueError(f"Became{args!r}: expected Became(<attribute>, <state>)")
 
 
-def _call(function: Callable[..., float | None]) -> Callable[..., FormulaSubject]:
-    def make(*args: Any) -> FormulaSubject:
-        return FormulaSubject(function, tuple(_resolve(arg) for arg in args))
+class _Call(Protocol):
+    def __call__(self, *args: object) -> FormulaSubject: ...
+
+
+def _call(function: model.Formula) -> _Call:
+    def make(*args: object) -> FormulaSubject:
+        resolved = tuple(_resolve(arg) for arg in args)
+        return FormulaSubject(function, typed("tuple[Devices, str, str]", resolved))
 
     return make
 
 
-def _resolve(arg: Any) -> Any:
+def _resolve(arg: object) -> object:
     if isinstance(arg, _Device):
         return Devices(arg.device)
     elif isinstance(arg, _Type):
@@ -246,18 +278,31 @@ def _resolve(arg: Any) -> Any:
 
 
 def _dewpoint(ctx: AppContext, devices: Devices, temperature: str, humidity: str) -> float | None:
-    values = []
+    values: list[float] = []
     for device in devices.all():
         found = ctx.api.device_state(str(device.value))
         attributes = found.attributes if found else {}
         if temperature in attributes and humidity in attributes:
-            values.append(ctx.api.dewpoint(float(attributes[temperature]), float(attributes[humidity])))
+            values.append(ctx.api.dewpoint(float(str(attributes[temperature])), float(str(attributes[humidity]))))
     return sum(values) / len(values) if values else None
 
 
-FUNCTIONS: Mapping[str, Callable[..., float | None]] = {"dewpoint": _dewpoint}
+FUNCTIONS: Mapping[str, model.Formula] = {"dewpoint": _dewpoint}
 
-VOCABULARY: Mapping[str, Any] = {
+
+def _entered(subject: em.Subject, low: float, high: float) -> Range:
+    return Range(subject, low, high, edge=True)
+
+
+def _present(*names: str) -> Present:
+    return Present(names)
+
+
+def _playing(device: em.Subject) -> em.Eq:
+    return em.Eq(device, "playing")
+
+
+VOCABULARY: Mapping[str, object] = {
     "And": em.And,
     "Or": em.Or,
     "Not": em.Not,
@@ -267,13 +312,13 @@ VOCABULARY: Mapping[str, Any] = {
     "Never": em.Never,
     "Became": _became,
     "Range": Range,
-    "Entered": lambda subject, low, high: Range(subject, low, high, edge=True),
+    "Entered": _entered,
     "CrossedUp": CrossedUp,
     "CrossedDown": CrossedDown,
     "AcIs": _ac_is,
-    "Present": lambda *names: Present(tuple(names)),
+    "Present": _present,
     "Anyone": lambda: em.Eq(AnyoneSubject(), True),
     "Nobody": lambda: em.Eq(AnyoneSubject(), False),
-    "Playing": lambda device: em.Eq(device, "playing"),
+    "Playing": _playing,
     "Outside": SimpleNamespace(temperature=OutsideTemperatureSubject()),
 }

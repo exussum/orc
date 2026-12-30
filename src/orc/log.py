@@ -4,7 +4,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, NamedTuple
+from typing import NamedTuple
 from uuid import UUID, uuid4
 
 from orc_engine import cast
@@ -37,15 +37,15 @@ class ActiveTrigger:
         cls._state.trigger = cls.DEFAULT
 
     @classmethod
-    def update(cls, **changes: Any) -> m.Trigger:
-        return cls.set(replace(cls.get(), **changes))
+    def update(cls, *, log_source: m.LogSourceEnum) -> m.Trigger:
+        return cls.set(replace(cls.get(), log_source=log_source))
 
     @classmethod
     @contextlib.contextmanager
-    def scoped(cls, **changes: Any) -> Iterator[m.Trigger]:
+    def scoped(cls, *, log_source: m.LogSourceEnum | None = None) -> Iterator[m.Trigger]:
         previous = cls.get()
         try:
-            yield cls.update(**changes)
+            yield previous if log_source is None else cls.update(log_source=log_source)
         finally:
             cls.set(previous)
 
@@ -111,8 +111,13 @@ class LogContext(NamedTuple):
         return LogContext(trigger, self.thread)
 
 
-def on_running(queue: JobQueue[Any], job: AnyJob[Any]) -> None:
-    cast.instance(job.meta, LogContext).activate()
+def context_of(job: AnyJob[object]) -> LogContext:
+    meta: object = job.meta
+    return cast.instance(meta, LogContext)
+
+
+def on_running(queue: JobQueue[object], job: AnyJob[object]) -> None:
+    context_of(job).activate()
 
 
 class Message:

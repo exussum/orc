@@ -1,7 +1,7 @@
 import logging
 import sys
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from orc import model as m
 from orc.dal import broker
@@ -24,7 +24,7 @@ def start(on_message: OnMessage) -> None:
     paho.start(on_message)
 
 
-def command(device: m.DeviceEnum, value: Any) -> None:
+def command(device: m.DeviceEnum, value: object) -> None:
     adapter = broker.adapter_for(device)
     for message in adapter.encode(device, value):
         _drop(adapter, message)

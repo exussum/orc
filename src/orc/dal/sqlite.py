@@ -1,6 +1,7 @@
 import sqlite3
 from collections.abc import Iterable
 from datetime import date, datetime
+from typing import cast
 
 from orc import model as m
 from orc.decorators import connected
@@ -71,7 +72,8 @@ def delete_theme_override(conn: sqlite3.Connection) -> None:
 
 @connected
 def fetch_media_file(conn: sqlite3.Connection, name: str) -> m.MediaFile | None:
-    if (row := conn.execute(_SELECT_MEDIA, (name,)).fetchone()) is None:
+    row: tuple[str, str, str, str] | None = conn.execute(_SELECT_MEDIA, (name,)).fetchone()
+    if row is None:
         return None
     name, kind, title, created = row
     return m.MediaFile(name, m.MediaKind(kind), title, datetime.fromisoformat(created))
@@ -79,25 +81,26 @@ def fetch_media_file(conn: sqlite3.Connection, name: str) -> m.MediaFile | None:
 
 @connected
 def fetch_media_names(conn: sqlite3.Connection) -> set[str]:
-    return {name for (name,) in conn.execute(_SELECT_MEDIA_NAMES)}
+    return {name for (name,) in cast("Iterable[tuple[str]]", conn.execute(_SELECT_MEDIA_NAMES))}
 
 
 @connected
 def fetch_push_subscriptions(conn: sqlite3.Connection) -> list[m.PushSubscription]:
-    return [m.PushSubscription(*row) for row in conn.execute(_SELECT_PUSH)]
+    return [m.PushSubscription(*row) for row in cast("Iterable[tuple[str, str, str]]", conn.execute(_SELECT_PUSH))]
 
 
 @connected
 def fetch_tags(conn: sqlite3.Connection) -> list[m.Tag]:
+    rows = cast("Iterable[tuple[str, bytes, int, int | None, int | None]]", conn.execute(_SELECT_TAGS))
     return [
-        m.Tag(person, m.BleKey(bytes(eik), anchor), m.TagClock(offset, heard) if heard is not None else None)
-        for person, eik, anchor, offset, heard in conn.execute(_SELECT_TAGS)
+        m.Tag(person, m.BleKey(bytes(eik), anchor), m.TagClock(offset, heard) if offset is not None and heard is not None else None)
+        for person, eik, anchor, offset, heard in rows
     ]
 
 
 @connected
 def fetch_theme_override(conn: sqlite3.Connection) -> tuple[str, date, date] | None:
-    row = conn.execute(_SELECT_OVERRIDE).fetchone()
+    row: tuple[str, str, str] | None = conn.execute(_SELECT_OVERRIDE).fetchone()
     if not row:
         return None
     return (row[0], date.fromisoformat(row[1]), date.fromisoformat(row[2]))
@@ -113,7 +116,8 @@ def init_db(conn: sqlite3.Connection) -> None:
 def load_durations(conn: sqlite3.Connection) -> None:
     _pending.clear()
     _durations.clear()
-    _durations.update({name: (samples, avg) for name, samples, avg in conn.execute(_SELECT_DURATIONS)})
+    rows = cast("Iterable[tuple[str, int, float]]", conn.execute(_SELECT_DURATIONS))
+    _durations.update({name: (samples, avg) for name, samples, avg in rows})
 
 
 @connected

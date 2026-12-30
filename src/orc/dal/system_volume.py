@@ -1,7 +1,10 @@
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    import alsaaudio
 
 _ALSA_CONTROLS = ("Master", "PCM", "Speaker")
 
@@ -61,7 +64,7 @@ def _usb_serial(idx: int) -> str | None:
     return None
 
 
-def _alsa_mixer(serial: str) -> Any:
+def _alsa_mixer(serial: str) -> alsaaudio.Mixer:
     import alsaaudio
 
     idx = card_index_for_serial(serial)

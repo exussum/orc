@@ -27,9 +27,13 @@ BATCH = 500
 _RESPONSE = re.compile(rb"\d+ \(")
 
 
+type Mail = EmailMessage[object, object]
 type ImapItem = bytes | tuple[bytes, bytes] | None
 type ImapData = list[ImapItem]
 type ImapResult = tuple[str, ImapData]
+
+
+_POLICY: policy.Policy[Mail] = policy.default
 
 
 class ImapConnection(Protocol):
@@ -70,7 +74,8 @@ def session(address: str, password: str, timeout: int) -> Iterator[Mailbox]:
 
 def _label_names(raw: str) -> frozenset[str]:
     # Gmail returns system labels with a doubled backslash, e.g. \\Inbox, which must match \Inbox.
-    return frozenset(token.strip('"').replace("\\\\", "\\") for token in re.findall(r'"[^"]*"|\S+', raw))
+    tokens: list[str] = re.findall(r'"[^"]*"|\S+', raw)
+    return frozenset(token.strip('"').replace("\\\\", "\\") for token in tokens)
 
 
 def _match(pattern: str, text: str) -> str:
@@ -84,11 +89,11 @@ def _uid(prefix: str) -> str:
     return _match(r"\bUID (\d+)", prefix)
 
 
-def _excerpt(message: EmailMessage) -> str:
+def _excerpt(message: Mail) -> str:
     part = next((p for p in message.walk() if p.get_content_type() == "text/plain"), None)
     if part is None:
         return ""
-    text = part.get_payload(decode=True)
+    text: object = part.get_payload(decode=True)
     raw = text if isinstance(text, bytes) else b""
     return " ".join(raw.decode(part.get_content_charset() or "utf-8", errors="replace").split())
 
@@ -104,7 +109,7 @@ def _inbox_message(prefix: str) -> InboxMessage:
 
 
 def _head(body: bytes) -> Head:
-    message = email.message_from_bytes(body, policy=policy.default)
+    message = email.message_from_bytes(body, policy=_POLICY)
     return Head(str(message.get("From", "")), str(message.get("Subject", "")), _excerpt(message))
 
 
@@ -128,7 +133,7 @@ def _user_label_names(lines: Sequence[ImapItem]) -> list[str]:
         found = _LIST_LINE.search(line.decode(errors="replace"))
         if found is None or "\\Noselect" in found.group("flags"):
             continue
-        name = found.group("name")
+        name: str = found.group("name")
         if not name.startswith(SKIPPED_LABEL_PREFIXES):
             names.append(name)
     return names

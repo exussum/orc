@@ -9,16 +9,16 @@ example_bp = Blueprint("example", __name__)
 app = cast("OrcFlask", current_app)
 
 
-@example_bp.route("/", methods=["GET"])
-def index() -> dict:
+@example_bp.get("/")
+def index() -> dict[str, object]:
     raise NotImplementedError
 
 
-@example_bp.route("/", methods=["POST"])
-def create() -> tuple[dict, int]:
+@example_bp.post("/")
+def create() -> tuple[dict[str, object], int]:
     raise NotImplementedError
 
 
-@example_bp.route("/<jid>", methods=["DELETE"])
-def delete(jid: str) -> tuple[dict | str, int]:
+@example_bp.delete("/<jid>")
+def delete(jid: str) -> tuple[dict[str, str] | str, int]:
     raise NotImplementedError

@@ -11,7 +11,7 @@ def init_db(conn: sqlite3.Connection) -> None:
 
 @connected
 def fetch_client_key(conn: sqlite3.Connection, hostname: str) -> str | None:
-    row = conn.execute("SELECT client_key FROM orc_lg_tv WHERE hostname = ?", (hostname,)).fetchone()
+    row: tuple[str] | None = conn.execute("SELECT client_key FROM orc_lg_tv WHERE hostname = ?", (hostname,)).fetchone()
     return row[0] if row else None
 
 

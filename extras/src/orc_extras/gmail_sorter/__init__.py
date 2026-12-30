@@ -1,13 +1,10 @@
 from pathlib import Path
-from typing import Any
-
-from command_cfg import array, scalar
-from orc_engine import cast
 
 import orc_extras.gmail_sorter
 from orc.kernel.declarations import Declaration
+from orc.kernel.grammar import Kind, array, integer, scalar
 from orc.kernel.loader import load_plugin_config
-from orc.model import AppContext
+from orc.model import AppContext, PluginConfigs
 from orc_extras.gmail_sorter import plugins, sqlite
 from orc_extras.gmail_sorter.model import Account, Classify, Rule, Settings, State
 
@@ -18,16 +15,16 @@ account <name> <address> <password_secret>
 rule <account> <sender> <label>
 classify <account> <label>
 """
-SERIALIZERS: dict[str, scalar | array] = {
-    "setting": scalar(Settings, types={"archive_after_days": cast.int, "http_timeout": cast.int}),
+SERIALIZERS: dict[str, Kind] = {
+    "setting": scalar(Settings, types={"archive_after_days": integer, "http_timeout": integer}),
     "account": array(Account),
     "rule": array(Rule),
     "classify": array(Classify),
 }
 
 
-def declare(config: Any) -> Declaration:
-    accounts = load_plugin_config(CONFIG, config, GRAMMAR, SERIALIZERS).account
+def declare(config: PluginConfigs) -> Declaration:
+    accounts: list[Account] = load_plugin_config(CONFIG, config, GRAMMAR, SERIALIZERS).account
     return Declaration(
         setup=[setup],
         secrets={account.password_secret: str for account in accounts},
@@ -37,10 +34,14 @@ def declare(config: Any) -> Declaration:
 
 def setup(ctx: AppContext) -> None:
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
-    names = sorted(account.name for account in cfg.account)
-    for name in sorted({rule.account for rule in cfg.rule} | {line.account for line in cfg.classify}):
+    settings: Settings = cfg.setting
+    accounts: list[Account] = cfg.account
+    rules: list[Rule] = cfg.rule
+    classify: list[Classify] = cfg.classify
+    names = sorted(account.name for account in accounts)
+    for name in sorted({rule.account for rule in rules} | {line.account for line in classify}):
         if name not in names:
             raise ValueError(f"Unknown account {name!r}: expected one of {names}")
     sqlite.init_db()
-    ctx.plugin_memory[orc_extras.gmail_sorter] = State(cfg.setting, list(cfg.account), list(cfg.rule), list(cfg.classify))
-    plugins.schedule_cron(ctx, cfg.setting.cron)
+    ctx.plugin_memory[orc_extras.gmail_sorter] = State(settings, accounts, rules, classify)
+    plugins.schedule_cron(ctx, settings.cron)

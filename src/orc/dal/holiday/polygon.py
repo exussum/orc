@@ -1,10 +1,16 @@
 from datetime import date
-from functools import lru_cache
-from typing import Any
+from typing import TypedDict
 
 import requests
 
 import orc
+from orc.decorators import cached_last
+
+
+class _Holiday(TypedDict):
+    date: str
+    exchange: str
+    status: str
 
 
 def market_holiday(today: date) -> bool:
@@ -13,11 +19,11 @@ def market_holiday(today: date) -> bool:
     )
 
 
-@lru_cache(maxsize=2)
-def _fetch_holidays(year: int) -> Any:
+@cached_last(2)
+def _fetch_holidays(year: int) -> list[_Holiday]:
     response = requests.get(orc.config.secrets.market_holidays_url, timeout=orc.config.settings.http_timeout)
     response.raise_for_status()
-    result = response.json()
-    if "error" in result:
-        raise RuntimeError(result["error"])
+    result: list[_Holiday] | dict[str, str] = response.json()
+    if isinstance(result, dict):
+        raise RuntimeError(result.get("error", result))
     return result

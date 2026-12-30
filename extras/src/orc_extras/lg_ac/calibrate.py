@@ -11,7 +11,6 @@ plugin is running and the AC is provisioned:
 import json
 import threading
 import time
-from typing import Any
 
 import paho.mqtt.client as mqtt
 
@@ -82,10 +81,10 @@ def main() -> None:
     print(json.dumps(data, indent=2))
 
 
-def _on_message(client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
+def _on_message(client: mqtt.Client, userdata: object, msg: mqtt.MQTTMessage) -> None:
     global _detected_model
     try:
-        payload = json.loads(msg.payload.rstrip(b"\x00"))
+        payload: dict[str, str] = json.loads(msg.payload.rstrip(b"\x00"))
     except ValueError:
         return
     if msg.topic.startswith(_PROVISIONING_PREFIX) and payload.get("kind"):

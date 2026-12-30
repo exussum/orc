@@ -151,14 +151,14 @@ trigger time.
 ## Optional: give it a config file
 
 Call `load_plugin_config` from the package's setup hook with a grammar
-describing the file's commands and a `command_cfg` serializer — `scalar()`,
+describing the file's commands and an `orc.kernel.grammar` serializer — `scalar()`,
 `group()`, or `array()` — wrapping a factory per declared command:
 
 ```python
 from functools import partial
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
-from command_cfg import group, scalar
+from orc.kernel.grammar import group, integer, scalar
 from orc.kernel.loader import cast_device, load_plugin_config
 
 CONFIG = "orc_extras/entrance_sensor"
@@ -175,18 +175,18 @@ class Settings(NamedTuple):
     snapshot: int
 
 
-def _rule(ctx, **values: Any) -> str:
-    ctx.config.ad_hoc_routines[values["routine"]]
-    return values["routine"]
+def _rule(ctx: AppContext, routine: str) -> str:
+    ctx.config.ad_hoc_routines[routine]
+    return routine
 
 
-def setup(ctx):
-    sensor = load_plugin_config(
+def setup(ctx: AppContext) -> None:
+    cfg = load_plugin_config(
         CONFIG,
         ctx.config,
         GRAMMAR,
         serializers={
-            "setting": scalar(Settings, types={"entrance": cast_device, "snapshot": engine_cast.int}),
+            "setting": scalar(Settings, types={"entrance": cast_device, "snapshot": integer}),
             "message": scalar(Messages),
             "rules": group(partial(_rule, ctx)),
             "timed": group(partial(_timed, ctx)),
@@ -211,13 +211,13 @@ ids, `<start>`/`<stop>` parsed into times) does that conversion itself, as
 - **`scalar(...)` commands** (`setting`, `message`) take exactly two
   placeholders. Their key/value pairs accumulate across the file (a repeated
   key is an error) and the factory is called once at the end with them as
-  keyword arguments: `sensor.setting.entrance`. A `NamedTuple` factory
+  keyword arguments: `cfg.setting.entrance`. A `NamedTuple` factory
   makes every field required, so a missing setting fails at load.
 - **`group(...)` commands** (`rules`, `timed`) call their factory once per
   line with the line's fields as keyword arguments; rows collect in dicts of
-  lists keyed by the first placeholder: `sensor.rules["present"]`. This
+  lists keyed by the first placeholder: `cfg.rules["present"]`. This
   plugin narrows the open-keyed dict right after loading —
-  `Rules(**sensor.rules)` — so a missing or misspelled trigger also fails at
+  `Rules(**cfg.rules)` — so a missing or misspelled trigger also fails at
   load.
 
 Each `rules` line names an ad_hoc by id from the main `config.ccfg`, run exactly

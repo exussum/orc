@@ -12,11 +12,12 @@ nothing here cares whether a shape is a rectangle.
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sized
 from enum import StrEnum
-from functools import cache
 from itertools import count
-from typing import Any, NamedTuple
+from typing import NamedTuple, cast
 
 import dlx
+
+from orc.decorators import cached
 
 type _Cells = frozenset[tuple[int, int]]
 
@@ -84,8 +85,8 @@ class Box(NamedTuple):
     height: int
 
 
-def where[V](items: Mapping[str, V], **kwargs: Any) -> dict[str, V]:
-    return {k: v for k, v in items.items() if all(getattr(v, attr) == val for attr, val in kwargs.items())}
+def where[V](items: Mapping[str, V], **kwargs: object) -> dict[str, V]:
+    return {k: v for k, v in items.items() if all(cast("object", getattr(v, attr)) == val for attr, val in kwargs.items())}
 
 
 def of_type[T](items: Iterable[object], cls: type[T]) -> Iterator[T]:
@@ -104,7 +105,8 @@ def pack[K](width: int, items: Mapping[K, Sized]) -> list[tuple[K, _Cells]]:
         constraints = [(i, dlx.DLX.PRIMARY) for i in range(len(sizes))]
         constraints += [(c, dlx.DLX.SECONDARY) for c in range(len(sizes), len(sizes) + height * width)]
 
-        problem, choices = dlx.DLX(constraints), {}
+        problem = dlx.DLX(constraints)
+        choices: dict[int, tuple[int, _Cells]] = {}
         for i, n in enumerate(sizes):
             for shape in _shapes(n):
                 w, h = _dimensions(shape)
@@ -117,7 +119,7 @@ def pack[K](width: int, items: Mapping[K, Sized]) -> list[tuple[K, _Cells]]:
 
         solution = next(problem.solve(columnselector=_biggest_first, columnselectoruserdata=sizes), None)
         if solution:
-            return [(keys[i], xy_cells) for i, xy_cells in sorted((choices[row] for row in solution), key=lambda chosen: chosen[0])]
+            return [(keys[i], xy_cells) for i, xy_cells in sorted((choices[row] for row in solution), key=_piece)]
     raise ValueError(f"grid: no packing for {sizes} in {width} columns")
 
 
@@ -146,6 +148,10 @@ def concave_corners(cells: _Cells) -> list[ConcaveCorner]:
     ]
 
 
+def _piece(choice: tuple[int, _Cells]) -> int:
+    return choice[0]
+
+
 def _biggest_first(problem: dlx.DLX, sizes: list[int]) -> int:
     """Knuth branches on the fewest candidates alone, which ranks a rigid 1x1 above a
     big piece carrying many shapes and strands the big one in leftover space."""
@@ -160,7 +166,7 @@ def _biggest_first(problem: dlx.DLX, sizes: list[int]) -> int:
     return best
 
 
-@cache
+@cached
 def _shapes(n: int) -> tuple[_Cells, ...]:
     """Every fixed polyomino of n cells as offsets from its top-left corner, squarest
     first, then the least empty space in its bounding box. Rotations and reflections

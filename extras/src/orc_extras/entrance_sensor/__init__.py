@@ -1,16 +1,15 @@
-from datetime import time
 from functools import partial
-from typing import Any, NamedTuple
 
-from command_cfg import group, scalar
 from orc_engine import cast as engine_cast
 from orc_engine import model as em
 
 import orc_extras.entrance_sensor
 from orc.kernel.declarations import Declaration
+from orc.kernel.grammar import group, integer, scalar
 from orc.kernel.loader import cast_device, load_plugin_config
-from orc.model import AppContext, Commands, DeviceEnum, Routine
+from orc.model import AppContext, Commands, Routine
 from orc_extras.entrance_sensor import plugins
+from orc_extras.entrance_sensor.model import Messages, Rules, Sensor, Settings, Timed
 
 # Presence is paused and purged at the door event, so cleanup only counts tags
 # heard after it.
@@ -24,43 +23,12 @@ timed <name> <start> <stop> <routine>
 """
 
 
-class Settings(NamedTuple):
-    cleanup_delay_minutes: int
-    entrance: DeviceEnum
-    patio_door: DeviceEnum
-    active_event: str
-    inactive_event: str
-    snapshot: int
-    listener: str
-
-
-class Messages(NamedTuple):
-    log_present: str
-    log_door_open: str
-    log_absent: str
-    log_shutdown: str
-    log_nobody: str
-
-
-class Rules(NamedTuple):
-    inside: str
-    present: str
-    absent: str
-    shutdown: str
-
-
-class Timed(NamedTuple):
-    start: time
-    stop: time
-    commands: Commands
-
-
-def declare(config: Any) -> Declaration:
+def declare(config: object) -> Declaration:
     return Declaration(setup=[setup])
 
 
 def setup(ctx: AppContext) -> None:
-    sensor = load_plugin_config(
+    cfg = load_plugin_config(
         CONFIG,
         ctx.config,
         GRAMMAR,
@@ -68,10 +36,10 @@ def setup(ctx: AppContext) -> None:
             "setting": scalar(
                 Settings,
                 types={
-                    "cleanup_delay_minutes": engine_cast.int,
+                    "cleanup_delay_minutes": integer,
                     "entrance": cast_device,
                     "patio_door": cast_device,
-                    "snapshot": engine_cast.int,
+                    "snapshot": integer,
                 },
             ),
             "message": scalar(Messages),
@@ -79,8 +47,11 @@ def setup(ctx: AppContext) -> None:
             "timed": group(partial(_timed, ctx)),
         },
     )
-    sensor.rules = Rules(**{trigger: rows[0] for trigger, rows in sensor.rules.items()})
-    sensor.timed = _windows(sensor.timed)
+    settings: Settings = cfg.setting
+    messages: Messages = cfg.message
+    rules: dict[str, list[str]] = cfg.rules
+    timed: dict[str, list[Timed]] = cfg.timed
+    sensor = Sensor(settings, messages, Rules(**{trigger: rows[0] for trigger, rows in rules.items()}), _windows(timed))
     names = tuple(person.name for person in ctx.config.people)
     if sensor.setting.listener not in names:
         raise ValueError(f"unknown listener {sensor.setting.listener!r} — expected one of {names}")
@@ -101,15 +72,13 @@ def _routine_commands(ctx: AppContext, name: str) -> Commands:
     raise ValueError(f"unknown routine {name!r} — expected an ad_hoc name or routine id")
 
 
-def _rule(ctx: AppContext, **values: Any) -> str:
-    routine: str = values["routine"]
+def _rule(ctx: AppContext, routine: str) -> str:
     ctx.config.ad_hoc_routines[routine]
     return routine
 
 
-def _timed(ctx: AppContext, **values: Any) -> Timed:
-    start, stop = engine_cast.clock(values["start"]), engine_cast.clock(values["stop"])
-    return Timed(start=start, stop=stop, commands=_routine_commands(ctx, values["routine"]))
+def _timed(ctx: AppContext, start: str, stop: str, routine: str) -> Timed:
+    return Timed(engine_cast.clock(start), engine_cast.clock(stop), _routine_commands(ctx, routine))
 
 
 def _windows(timed: dict[str, list[Timed]]) -> tuple[Routine, ...]:

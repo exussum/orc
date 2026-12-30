@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU General Public License along with
 # orc. If not, see <https://www.gnu.org/licenses/>.
 
-from typing import Any
+from typing import Protocol, cast
 from uuid import uuid4
 
 import gpsoauth
@@ -52,7 +52,7 @@ _SCALARS = {
 }
 
 
-def _messages() -> dict[str, Any]:
+def _messages() -> dict[str, type[object]]:
     file = descriptor_pb2.FileDescriptorProto(name="nova.proto", package="nova", syntax="proto3")
     for name, fields in _SCHEMA.items():
         message = file.message_type.add(name=name)
@@ -69,6 +69,42 @@ def _messages() -> dict[str, Any]:
 
 
 _MESSAGES = _messages()
+
+
+# The parts of _SCHEMA's messages that are read.
+class _Request(Protocol):
+    def SerializeToString(self) -> bytes: ...
+
+
+class _NewRequest(Protocol):
+    def __call__(self, *, deviceListRequestPayload: dict[str, int | str]) -> _Request: ...
+
+
+class _UserSecrets(Protocol):
+    encryptedIdentityKey: bytes
+
+
+class _Registration(Protocol):
+    encryptedUserSecrets: _UserSecrets
+    fastPairModelId: str
+    pairDate: int
+
+
+class _Information(Protocol):
+    deviceRegistration: _Registration
+
+
+class _Metadata(Protocol):
+    information: _Information
+    userDefinedDeviceName: str
+
+
+class _Devices(Protocol):
+    deviceMetadata: list[_Metadata]
+
+
+class _DevicesReader(Protocol):
+    def FromString(self, data: bytes) -> _Devices: ...
 
 
 def identity_key(device: str) -> m.BleKey:
@@ -93,14 +129,14 @@ def devices_list() -> bytes:
         "Accept-Language": "en-US",
         "User-Agent": "fmd/20006320; gzip",
     }
-    request = _MESSAGES["DevicesListRequest"](deviceListRequestPayload={"type": _SPOT_DEVICE, "id": uuid4().hex})
+    request = cast("_NewRequest", _MESSAGES["DevicesListRequest"])(deviceListRequestPayload={"type": _SPOT_DEVICE, "id": uuid4().hex})
     reply = requests.post(_NOVA_URL, data=request.SerializeToString(), headers=headers, timeout=orc.config.settings.http_timeout)
     reply.raise_for_status()
     return reply.content
 
 
 def registration(device: str, devices_list: bytes, owner_key: bytes) -> m.BleKey:
-    devices = _MESSAGES["DevicesList"].FromString(devices_list)
+    devices = cast("_DevicesReader", _MESSAGES["DevicesList"]).FromString(devices_list)
     for metadata in devices.deviceMetadata:
         if metadata.userDefinedDeviceName != device:
             continue

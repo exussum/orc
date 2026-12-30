@@ -30,8 +30,6 @@ import base64
 import logging
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import asdict
-from typing import Any
 
 from orc import model as om
 from orc.collections import LockedDict
@@ -55,7 +53,7 @@ class Thinq:
     topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
-    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:
+    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, object]], None] | None = None) -> None:
         self._names = names
         self._tap = tap
         self._publish: Callable[[om.Message], None] | None = None
@@ -70,10 +68,10 @@ class Thinq:
     def attach(self, publish: Callable[[om.Message], None]) -> None:
         self._publish = publish
 
-    def decode(self, topic: str, doc: dict[str, Any]) -> tuple[om.Status, ...]:
+    def decode(self, topic: str, doc: dict[str, object]) -> tuple[om.Status, ...]:
         if self._tap is not None:
             self._tap(topic, doc)
-        model = doc.get("kind")
+        model = str(doc.get("kind") or "")
         if model and model != self._models.get(device_id := topic.rsplit("/", 1)[-1]):
             self._models.update(device_id, lambda cur: model)
             if api.load_fieldmap(model) is None:
@@ -84,7 +82,7 @@ class Thinq:
             self._provisioning(topic[len(_PROVISIONING_PREFIX) :], doc)
         return ()
 
-    def encode(self, device: om.DeviceEnum, value: Any) -> tuple[om.Message, ...]:
+    def encode(self, device: om.DeviceEnum, value: object) -> tuple[om.Message, ...]:
         device_id = str(device.value)
         if self._raw.get(device_id) is None:
             return ()  # unknown/stale clip id: command nothing rather than the wrong AC
@@ -100,7 +98,9 @@ class Thinq:
         return (self._packet(device_id, api.build_command(fm, _wire(value))),)
 
     def snapshot(self) -> tuple[om.DeviceState, ...]:
-        return tuple(om.DeviceState(self._device(device_id), asdict(self.fetch_state(device_id)), None) for device_id in self._raw.copy())
+        return tuple(
+            om.DeviceState(self._device(device_id), self.fetch_state(device_id).attributes(), None) for device_id in self._raw.copy()
+        )
 
     # Retained so a unit that reconnects after an orc restart is prompted on its next
     # subscribe, instead of sitting idle (invisible to devices()/commands) until a manual
@@ -132,14 +132,14 @@ class Thinq:
     def _seen(self, device_id: str) -> None:
         self._raw.update(device_id, lambda cur: cur if cur is not None else {})
 
-    def _message(self, device_id: str, doc: dict[str, Any]) -> tuple[om.Status, ...]:
+    def _message(self, device_id: str, doc: dict[str, object]) -> tuple[om.Status, ...]:
         cmd = doc.get("cmd")
         if cmd == "completeProvisioning_ack":
             self._seen(device_id)
             self._send(self._packet(device_id, api.build_query(api.Query.CAPABILITIES)))
             self._send(self._packet(device_id, api.build_query(api.Query.VALUES)))
         elif cmd == "device_packet":
-            fm, pkt = self._fieldmap(device_id), api.frame_tlv(bytes.fromhex(doc.get("data", "")))
+            fm, pkt = self._fieldmap(device_id), api.frame_tlv(bytes.fromhex(str(doc.get("data", ""))))
             if fm is None or pkt is None:
                 return ()  # an unknown model (enable capture to log its raw frames for calibration) or not a TLV frame
             values = {f.type_id: f.value for f in pkt.fields}
@@ -160,8 +160,8 @@ class Thinq:
             self._send(om.Message(_DOWNSTREAM_PREFIX + device_id, _envelope(device_id, "resp_timesync", 1, base64.b64encode(buf).decode())))
         return ()
 
-    def _provisioning(self, device_id: str, doc: dict[str, Any]) -> None:
-        device_cmd = doc.get("cmd")
+    def _provisioning(self, device_id: str, doc: dict[str, object]) -> None:
+        device_cmd = str(doc.get("cmd"))
         if device_cmd not in ("preDeploy", "deploy"):
             return  # ignore our own completeProvisioning response echoed back
         self._seen(device_id)
@@ -183,5 +183,5 @@ def _wire(state: om.AcState) -> dict[str, object]:
     return {name: v for name, v in values.items() if v is not None}
 
 
-def _envelope(device_id: str, cmd: str, type_: int, data: str) -> dict[str, Any]:
+def _envelope(device_id: str, cmd: str, type_: int, data: str) -> dict[str, object]:
     return {"did": device_id, "mid": int(time.time() * 1000), "cmd": cmd, "type": type_, "data": data}

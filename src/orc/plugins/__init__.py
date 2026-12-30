@@ -6,6 +6,7 @@ from datetime import timedelta
 from orc_engine import model as em
 
 from orc import model as m
+from orc.decorators import cached as cached
 from orc.decorators import connected as connected
 from orc.log import Message
 

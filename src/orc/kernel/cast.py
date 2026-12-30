@@ -1,10 +1,10 @@
 import builtins
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import time
-from typing import Any
 
 from orc_engine import cast as engine_cast
+from orc_engine import model as em
 
 from orc import model as m
 
@@ -24,7 +24,7 @@ _ERR_AC_COMMAND = (
 _ERR_YOUTUBE_ID = "Invalid YouTube ID {!r}: expected 11 characters of letters, digits, '_' or '-'"
 
 
-def state(value: str) -> Any:
+def state(value: str) -> em.Value:
     if value in (m.ON, m.OFF, m.STOP, m.PAUSE, m.RESUME):
         return value
     elif value.isdigit():
@@ -57,9 +57,14 @@ def section(value: str | None) -> str | None:
     raise ValueError(_ERR_PARAMS.format("section", value))
 
 
+type _Named = m.DeviceEnum | type[m.DeviceEnum] | Iterable[m.DeviceEnum] | m.Devices  # what an expression can name
+
+
 def resolve_device(value: str, devices: Mapping[str, type[m.DeviceEnum]]) -> m.Devices:
     try:
-        return m.Devices(eval(value, dict(devices)))  # nosemgrep: python.lang.security.audit.eval-detected.eval-detected
+        named: dict[str, object] = dict(devices)
+        found: _Named = eval(value, named)  # nosemgrep: python.lang.security.audit.eval-detected.eval-detected
+        return m.Devices(found)
     except NameError as exc:
         raise ValueError(f"{exc} — device types must be defined and sealed first") from None
     except AttributeError:

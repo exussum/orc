@@ -72,4 +72,8 @@ def record(event: RecentEvent) -> None:
 
 
 def fetch_recent(now: float) -> list[RecentEvent]:
-    return sorted((e for e in _events if e.fired >= now - RETENTION), key=lambda e: e.fired, reverse=True)
+    return sorted((e for e in _events if e.fired >= now - RETENTION), key=_fired, reverse=True)
+
+
+def _fired(event: RecentEvent) -> float:
+    return event.fired

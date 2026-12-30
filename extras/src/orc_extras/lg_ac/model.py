@@ -43,7 +43,7 @@ class TLVField:
         if self.length == 0:
             return bytes([byte0, byte1 | (self.value & 0x0F)])
         byte1 |= self.length << 4
-        return bytes([byte0, byte1, *self.value.to_bytes(self.length, "big")])
+        return bytes([byte0, byte1]) + self.value.to_bytes(self.length, "big")
 
     @classmethod
     def of(cls, type_id: int, value: int) -> TLVField:

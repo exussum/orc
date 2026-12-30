@@ -9,10 +9,10 @@ from concurrent.futures import ThreadPoolExecutor as Pool
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from datetime import time as dt_time
-from functools import cache, lru_cache, partial
+from functools import partial
 from importlib import resources  # nosemgrep: python37-compatibility-importlib2
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
+from typing import TYPE_CHECKING, NamedTuple, TypedDict, assert_never, cast
 
 from orc_engine import cast as engine_cast
 from orc_engine import engine
@@ -30,10 +30,14 @@ from orc.dal.sqlite import durations as _durations
 from orc.dal.sqlite import init_db as init_db
 from orc.dal.sqlite import load_durations as load_durations
 from orc.dal.sqlite import update_avg as update_avg
+from orc.decorators import cached, cached_last
 from orc.kernel.declarations import Declaration
 from orc.log import ActiveThread, ActiveTrigger, LogContext, Message
 
 if TYPE_CHECKING:
+    from skyfield.almanac import _Twilight
+    from skyfield.api import _Timescale
+
     from orc.dal.interfaces import Adapter
 
 DEFAULT_ALERT_PATH = str((Path(__file__).parent / "static" / "alert.wav").resolve())
@@ -52,7 +56,24 @@ _retry_stats: tuple[m.RetryStats, ...] = ()
 last_seen = net.presence.seen
 
 
-type _Job = tuple[Callable[..., None], m.DeviceEnum, em.Command[Any]]
+type _Job = tuple[m.Dispatch, m.DeviceEnum, m.DeviceCommand]
+
+
+class Timing(TypedDict):
+    avg: float
+    samples: int
+    delay: str
+
+
+class RoutineTiming(Timing):
+    name: str | None
+
+
+class Actions(TypedDict):
+    rooms: dict[str, Timing]
+    routines: dict[str, RoutineTiming]
+    plugins: dict[str, Timing]
+    people: list[str]
 
 
 def set_ctx(ctx: m.AppContext) -> None:
@@ -73,10 +94,10 @@ def fetch_durations() -> dict[str, int]:
     return {name: math.ceil(avg) for name, (_, avg) in duration_stats().items()}
 
 
-def actions() -> dict[str, Any]:
+def actions() -> Actions:
     delays, stats = action_delays(), duration_stats()
 
-    def timing(name: str) -> dict[str, Any]:
+    def timing(name: str) -> Timing:
         samples, avg = stats.get(name, (0, 0.0))
         return {"avg": round(avg, 3), "samples": samples, "delay": str(delays.get(name, timedelta()))}
 
@@ -108,8 +129,8 @@ def cancel_job(id: str, queue: m.QueueName) -> bool:
     return context().scheduler.cancel(id, queue)
 
 
-def fetch_jobs(queue: m.QueueName, where: Callable[[Any], bool] = lambda _: True) -> list[AnyJob[Any]]:
-    return [job for job in context().scheduler.jobs(queue) if where(job.payload)]
+def fetch_jobs(queue: m.QueueName, where: Callable[[object], bool] | None = None) -> list[AnyJob[object]]:
+    return [job for job in context().scheduler.jobs(queue) if where is None or where(job.payload)]
 
 
 def local_now() -> datetime:
@@ -175,11 +196,12 @@ def capture_lights() -> m.Commands:
     found = {state.device.id: state.attributes for state in broker.snapshot()}
 
     def state(light: m.DeviceEnum) -> int | str:
-        attrs = found.get(light.value)
-        if attrs is None:
-            return m.OFF
-        switch = attrs.get("switch", m.OFF)
-        return int(attrs["level"]) if ("level" in attrs and switch == m.ON) else switch
+        match found.get(light.value):
+            case {"switch": m.ON, "level": int() | float() | str() as level}:
+                return int(level)
+            case {"switch": str() as switch}:
+                return switch
+        return m.OFF
 
     return tuple(em.Command(m.Devices(light), state(light)) for light in config.devices.Light)
 
@@ -210,7 +232,7 @@ def sound_states() -> tuple[m.SoundState, ...]:
 
 
 def capture_sounds() -> m.Commands:
-    def restore(sound: m.SoundState) -> tuple[Any, ...]:
+    def restore(sound: m.SoundState) -> tuple[int | str, ...]:
         return (sound.volume, m.RESUME) if sound.playback == m.Playback.PLAYING else (sound.volume,)
 
     casts = [s for s in sound_states() if s.what.kind == "Chromecast" and (s.volume or s.content)]
@@ -230,8 +252,21 @@ def capture_acs() -> tuple[m.AcStatus, ...]:
     return tuple(m.AcStatus(w, ac_state(w)) for w in config.devices.AC)
 
 
+class _AcFields(TypedDict, total=False):
+    power: str
+    mode: str
+    fan_mode: str
+    current_temperature: float
+    temperature: float
+
+
+def _given(state: m.AcState) -> _AcFields:
+    known = cast("dict[str, object]", vars(state))
+    return cast("_AcFields", {name: value for name, value in known.items() if value is not None})
+
+
 def ac_command(device: m.DeviceEnum, asked: m.AcState) -> m.AcState:
-    whole = replace(ac_state(device) or m.AcState(), **{name: v for name, v in vars(asked).items() if v is not None})
+    whole = replace(ac_state(device) or m.AcState(), **_given(asked))
     return replace(whole, mode="cool") if whole.power == m.ON and whole.mode is None else whole
 
 
@@ -239,7 +274,7 @@ def ac_state(device: m.DeviceEnum) -> m.AcState | None:
     found = device_state(str(device.value))
     if found is None or found.attributes.get("power") is None:
         return None
-    return m.AcState(**found.attributes)
+    return m.AcState.from_attributes(found.attributes)
 
 
 def capture_sensors() -> list[m.DeviceStatus]:
@@ -260,7 +295,7 @@ def dewpoint(temp_f: float, humidity: float) -> float:
     return dewpoint_c * 9 / 5 + 32
 
 
-def add_state_provider(title: str, provider: Callable[[], Any]) -> None:
+def add_state_provider(title: str, provider: m.StateProvider) -> None:
     config.registry.state_providers[title] = provider
 
 
@@ -294,17 +329,18 @@ def run_action(
         action = _RunAction(lambda: _run_rule(rule, {person.name for person in config.people}, force=True), rule.name)
     elif id in config.ad_hoc_routines:
         routine = config.ad_hoc_routines[id]
+        name = routine.name or id
         active = ctx.engine.snapshot_active(ORC_SYSTEM_SNAPSHOT)
         if isinstance(trigger, m.Button) and routine.snapshot and not active:
             end = local_now() + routine.snapshot
             commands = _pause_not_stop(routine.commands)
-            action = _RunAction(lambda: override_scene(ORC_SYSTEM_SNAPSHOT, commands, end, routine.name), routine.name)
+            action = _RunAction(lambda: override_scene(ORC_SYSTEM_SNAPSHOT, commands, end, name), name)
         else:
             base = config.reset_config.commands if routine.reset else ()
             commands = (*base, *routine.commands)
             if routine.snapshot and active:
                 commands = _pause_not_stop(commands)
-            action = _RunAction(lambda: dispatch(commands, force=True), routine.name, routine.delay)
+            action = _RunAction(lambda: dispatch(commands, force=True), name, routine.delay)
     else:
         return False
 
@@ -574,9 +610,9 @@ def squish(
     commands: Iterable[m.DeviceCommand],
     *,
     log_conflicts: bool = False,
-    state_override: Any = None,
+    state_override: em.Value = None,
 ) -> m.Commands:
-    grouped: defaultdict[Any, list[m.DeviceCommand]] = defaultdict(list)
+    grouped: defaultdict[m.DeviceEnum, list[m.DeviceCommand]] = defaultdict(list)
     for command in commands:
         value = command.value if state_override is None else state_override
         for e in command.subject.all():
@@ -613,7 +649,7 @@ def reader(present: set[str] | None = None, now: datetime | None = None) -> em.R
     pnames = present_names() if present is None else present
     when = local_now() if now is None else now
 
-    @cache
+    @cached
     def read(subject: em.Subject) -> em.Value:
         match subject:
             case m.PersonSubject(name):
@@ -637,7 +673,7 @@ def runtime() -> engine.Runtime[m.Devices]:
 def rebuild_iot_schedule() -> None:
     ctx = context()
     now = local_now()
-    jobs = [
+    jobs: list[Job[object]] = [
         Job(
             aware(run_at),
             None,
@@ -653,8 +689,12 @@ def rebuild_iot_schedule() -> None:
     ctx.scheduler.sync(jobs, m.Queue.IOT)
 
 
+def _starts(entry: tuple[datetime, m.ThemeEntry]) -> datetime:
+    return entry[0]
+
+
 def replay_day(now: datetime) -> None:
-    jobs = sorted(get_schedule(), key=lambda x: x[0])
+    jobs = sorted(get_schedule(), key=_starts)
     present = present_names()
     matched = [
         c for when, e in jobs if when <= now and m.SKIP_REPLAY_TAG not in e.routine.tags for c in _matching_items(e.routine, now, present)
@@ -711,8 +751,8 @@ def _op_cmp(k: m.DeviceCommand) -> tuple[float, int]:
 
 def _squish(items: list[m.DeviceCommand]) -> tuple[m.DeviceCommand, ...]:
     last = items[-1]
-    preceding = (lambda c: c.value == m.STOP) if isinstance(last.value, int) else (lambda c: isinstance(c.value, int))
-    match = next((item for item in reversed(items[:-1]) if preceding(item)), None)
+    is_level = isinstance(last.value, int)
+    match = next((c for c in reversed(items[:-1]) if (c.value == m.STOP if is_level else isinstance(c.value, int))), None)
     return (match, last) if match else (last,)
 
 
@@ -746,8 +786,8 @@ def _entry_time(when: dt_time | str, sunrise: datetime, sunset: datetime, now: d
     return now.replace(hour=clock.hour, minute=clock.minute, second=0)
 
 
-@lru_cache(maxsize=1)
-def _almanac(lat: float, long: float) -> tuple[Any, Any]:
+@cached_last(1)
+def _almanac(lat: float, long: float) -> tuple[_Timescale, _Twilight]:
     ephemeris = load_file(str(resources.files("orc_data") / "de421.bsp"))
     return load.timescale(), almanac.dark_twilight_day(ephemeris, wgs84.latlon(lat, long))
 
@@ -755,9 +795,9 @@ def _almanac(lat: float, long: float) -> tuple[Any, Any]:
 def _sun_times(midnight: datetime, lat: float, long: float, sunset_lead_hours: int) -> tuple[datetime, datetime]:
     ts, twilight = _almanac(lat, long)
     start, end = ts.from_datetime(midnight), ts.from_datetime(midnight + timedelta(days=1))
-    prev, sunrise, sunset = int(twilight(start).item()), None, None
-    for t, curr in zip(*almanac.find_discrete(start, end, twilight), strict=True):
-        curr = int(curr)
+    prev, sunrise, sunset = twilight(start).item(), None, None
+    times, phases = almanac.find_discrete(start, end, twilight)
+    for t, curr in zip(times, map(int, phases), strict=True):
         if (prev, curr) == (3, 4):
             sunrise = t.astimezone(midnight.tzinfo)
         elif (prev, curr) == (4, 3):
@@ -811,11 +851,11 @@ def _fetch_weather(now: datetime) -> frozenset[m.WeatherCondition]:
     return config.providers.weather.fetch_weather(now, config.settings.lat, config.settings.long)
 
 
-def _dispatch_light(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
+def _dispatch_light(ctx: m.AppContext, w: m.DeviceEnum, command: m.DeviceCommand) -> None:
     config.providers.broker.command(w, command.value)
 
 
-def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
+def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: m.DeviceCommand) -> None:
     match command.value:
         case int():
             config.providers.chromecast.set_volume(w, command.value)
@@ -835,7 +875,7 @@ def _dispatch_chromecast(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command
             raise ValueError(f"Unsupported Chromecast state: {command.value!r}")
 
 
-def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
+def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: m.DeviceCommand) -> None:
     match command.value:
         case int():
             config.providers.audio.set_volume(w, command.value)
@@ -847,13 +887,13 @@ def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) 
             config.providers.audio.alert(w, engine_cast.instance(command.value, str))
 
 
-def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
+def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: m.DeviceCommand) -> None:
     if not isinstance(command.value, m.AcState):
         raise ValueError(f"AC devices don't support state {command.value!r}")
     config.providers.broker.command(w, command.value)
 
 
-def _dispatch_presence(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
+def _dispatch_presence(ctx: m.AppContext, w: m.DeviceEnum, command: m.DeviceCommand) -> None:
     # A Presence device's value is its person name. Minutes stamp the check-in that far ahead, so an entrance delete keeps it,
     # and a timer forces the expire then. A new number replaces the pending timer.
     person = w.value

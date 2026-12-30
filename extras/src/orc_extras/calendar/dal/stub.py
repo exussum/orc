@@ -1,11 +1,13 @@
 from collections.abc import Iterator
 from datetime import datetime, timedelta
-from typing import Any
+from typing import cast
 
 import icalendar
 
+from orc_extras.calendar.dal.interfaces import Meeting
 
-def fetch_ical(start: datetime, end: datetime | timedelta, url: str, timeout: int) -> Iterator[Any]:
+
+def fetch_ical(start: datetime, end: datetime | timedelta, url: str, timeout: int) -> Iterator[Meeting]:
     meeting = icalendar.Event()
     meeting.add("uid", "stub-meeting")
     meeting.add("summary", "Stub Meeting")
@@ -18,4 +20,4 @@ def fetch_ical(start: datetime, end: datetime | timedelta, url: str, timeout: in
     visit.add("dtstart", start + timedelta(hours=3))
     visit.add("dtend", start + timedelta(hours=4))
     visit.add("location", "1 Main St, Springfield, IL 62701")
-    return iter([meeting, visit])
+    return iter(cast("list[Meeting]", [meeting, visit]))

@@ -1,5 +1,4 @@
 from collections.abc import Callable, Sequence
-from typing import Any
 
 from orc import model as m
 
@@ -11,11 +10,11 @@ def attach(publish: Callable[[m.Message], None]) -> None:
     pass
 
 
-def decode(topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
+def decode(topic: str, doc: dict[str, object]) -> tuple[m.Status, ...]:
     return ()
 
 
-def encode(device: m.DeviceEnum, command: Any) -> tuple[m.Message, ...]:
+def encode(device: m.DeviceEnum, command: object) -> tuple[m.Message, ...]:
     return ()
 
 

@@ -1,6 +1,5 @@
 import socket
-from dataclasses import asdict
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from flask import Blueprint, current_app, request
 from orc_engine import model as em
@@ -19,23 +18,34 @@ lg_ac_bp = Blueprint("lg_ac", __name__)
 app = cast("OrcFlask", current_app)
 
 
+class _SigningRequest(TypedDict):
+    csr: str
+
+
+class _Command(TypedDict, total=False):
+    device: str
+    mode: str
+    fan_mode: str
+    temperature: float
+
+
 @lg_ac_bp.get("/route")
-def route() -> dict[str, Any] | list[Any]:
-    s = app.orc.plugin_memory[lg_ac].settings
+def route() -> dict[str, object] | list[object]:
+    s = cast("lg_ac.State", app.orc.plugin_memory[lg_ac]).settings
     mqtt_ip = socket.gethostbyname(s.fqdn)  # the device connects to the broker by IP
     return api.route(s.hostname, s.https_advertise, mqtt_ip, s.mqtts_advertise)
 
 
 @lg_ac_bp.get("/route/certificate")
-def route_certificate() -> dict[str, Any] | list[Any]:
+def route_certificate() -> dict[str, object] | list[object]:
     if request.args.get("name"):
         return api.cert_response(api.ca().cert_pem)
     return {"resultCode": "0000", "result": ["common-server", "aws-iot"]}
 
 
 @lg_ac_bp.post("/device/<device_id>/certificate")
-def device_certificate(device_id: str) -> dict[str, Any] | list[Any]:
-    body = request.get_json(force=True)
+def device_certificate(device_id: str) -> dict[str, object] | list[object]:
+    body: _SigningRequest = request.get_json(force=True)
     signed = api.sign_device_csr(body["csr"].encode(), device_id)
     ActiveTrigger.set(m.Broker(name=device_id, origin=SOURCE, log_source=LogSource.LG_AC))
     app.orc.log.write(m.Text("AC {id}: paired", id=device_id[:8]))
@@ -43,29 +53,29 @@ def device_certificate(device_id: str) -> dict[str, Any] | list[Any]:
 
 
 @lg_ac_bp.get("/devices")
-def devices() -> dict[str, Any] | list[Any]:
+def devices() -> dict[str, object] | list[object]:
     return list(_units())
 
 
 @lg_ac_bp.get("/capture")
-def capture_dump() -> dict[str, Any] | list[Any]:
-    return list(app.orc.plugin_memory[lg_ac].frames)
+def capture_dump() -> dict[str, object] | list[object]:
+    return list(cast("lg_ac.State", app.orc.plugin_memory[lg_ac]).frames)
 
 
 @lg_ac_bp.get("/state")
-def state() -> dict[str, Any] | list[Any]:
+def state() -> dict[str, object] | list[object]:
     units = _units()
     device_id: str | None = request.args.get("device") or next(reversed(units), None)
     if device_id is None:
         return {"error": "no device"}
-    return asdict(units.get(device_id, m.AcState()))
+    return {**units.get(device_id, m.AcState()).attributes()}
 
 
 @lg_ac_bp.post("/command")
-def command() -> dict[str, Any] | list[Any]:
+def command() -> dict[str, object] | list[object]:
     units = _units()
-    body = dict(request.get_json(force=True))
-    device_id: str | None = body.pop("device", None) or next(reversed(units), None)
+    body: _Command = request.get_json(force=True)
+    device_id = body.get("device") or next(reversed(units), None)
     unit = next((d for d in app.orc.config.devices.AC if str(d.value) == device_id), None)
     if device_id is None or unit is None:
         return {"error": "no device"}
@@ -88,4 +98,8 @@ def command() -> dict[str, Any] | list[Any]:
 
 def _units() -> dict[str, m.AcState]:
     # in the order they first reported, so the last one is the default
-    return {state.device.id: m.AcState(**state.attributes) for state in app.orc.api.device_states() if state.device.source == SOURCE}
+    return {
+        state.device.id: m.AcState.from_attributes(state.attributes)
+        for state in app.orc.api.device_states()
+        if state.device.source == SOURCE
+    }

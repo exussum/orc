@@ -11,8 +11,8 @@ def init_db(conn: sqlite3.Connection) -> None:
 
 @connected
 def fetch_geocode(conn: sqlite3.Connection, address: str) -> tuple[float, float] | None:
-    row = conn.execute("SELECT lat, lon FROM orc_travel_places WHERE address = ?", (address,)).fetchone()
-    return (row[0], row[1]) if row else None
+    row: tuple[float, float] | None = conn.execute("SELECT lat, lon FROM orc_travel_places WHERE address = ?", (address,)).fetchone()
+    return row
 
 
 @connected

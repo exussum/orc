@@ -1,15 +1,16 @@
 import os
 import re
+import typing
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, replace
-from datetime import timedelta
+from dataclasses import dataclass, field, replace
+from datetime import time, timedelta
 from functools import partial
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import NamedTuple, Protocol, TypedDict
 
 import command_cfg
-from command_cfg import ConfigError, array, each, group, raw, scalar
+from command_cfg import ConfigError
 from orc_engine import cast as engine_cast
 from orc_engine import model as em
 
@@ -19,6 +20,7 @@ from orc.dal import interfaces
 from orc.dal.push import webpush
 from orc.kernel import cast
 from orc.kernel.declarations import Declaration
+from orc.kernel.grammar import Kind, array, each, group, integer, module, number, scalar
 
 _POLAR_LATITUDE = 65.7
 
@@ -68,12 +70,165 @@ version <number>
 """
 
 
-def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = None) -> SimpleNamespace:
-    serializers: dict[str, scalar | group | array | raw | each] = {
+class DeviceRow(NamedTuple):
+    name: str
+    target: str
+    room: str | None
+    label: str
+
+
+@dataclass
+class DeviceTable:
+    members: dict[str, list[DeviceRow]] = field(default_factory=dict)
+    enums: dict[str, type[m.DeviceEnum]] = field(default_factory=dict)
+    sorts: dict[str, int | None] = field(default_factory=dict)
+    virtual_devices: set[m.DeviceEnum] = field(default_factory=set)
+
+
+class Objects(TypedDict):
+    """What the config's lines have parsed to so far, by the line's first word."""
+
+    person: dict[str, list[m.Host]]
+    device: DeviceTable
+    command: dict[str, m.Commands]
+    room: dict[str, em.Action[m.Devices]]
+    ad_hoc: dict[str, m.AdhocAction]
+    remote: tuple[m.Remote, ...]
+    routine: dict[str, m.Routine]
+    group: tuple[m.ButtonGroup, ...]
+    button: tuple[m.SceneButton, ...]
+    theme: dict[str, m.Theme]
+    plugin: list[m.Plugin]
+    provider: dict[str, dict[str, ModuleType]]
+    setting: m.Settings | None
+    tag: tuple[m.BleTag, ...]
+    version: dict[str, int]
+
+
+@dataclass
+class Parsed:
+    ad_hoc: dict[str, m.AdhocAction]
+    enums: dict[str, type[m.DeviceEnum]]
+    virtual_devices: set[m.DeviceEnum]
+    button: tuple[m.SceneButton, ...]
+    group: tuple[m.ButtonGroup, ...]
+    person: tuple[m.Person, ...]
+    plugin_modules: list[ModuleType]
+    plugins: tuple[m.Plugin, ...]
+    providers: dict[str, dict[str, ModuleType]]
+    remote: tuple[m.Remote, ...]
+    room: dict[str, em.Action[m.Devices]]
+    routine: dict[str, m.Routine]
+    setting: m.Settings
+    tag: tuple[m.BleTag, ...]
+    theme: dict[str, m.Theme]
+    version: int | None
+    services: dict[type[object], object] = field(default_factory=dict)
+
+
+# The fields each line fills, named as in GRAMMAR.
+class _RoomLine(Protocol):
+    devices: str
+    state: str
+    name: str
+
+
+class _CommandLine(Protocol):
+    devices: str
+    state: str
+    define: bool
+    name: str
+
+
+class _RoutineLine(Protocol):
+    devices: str
+    state: str
+    define: bool
+    include: bool
+    id: str
+    name: str
+    command: str
+    skip_replay: bool
+    trigger_person: str | None
+    trigger_weather: str | None
+
+
+class _AdHocLine(Protocol):
+    define: bool
+    include: bool
+    id: str
+    name: str
+    command: str
+    snapshot: int | None
+    delay: int | None
+    section: str | None
+    no_reset: bool
+    devices: str | None
+    state: str | None
+
+
+class _DeviceLine(Protocol):
+    define: bool
+    only: bool
+    seal: bool
+    type: str
+    id: str
+    target: str
+    room: str | None
+    name: str | None
+    sort: int | None
+
+
+class _RemoteLine(Protocol):
+    device: str
+    button: int
+    event: str
+    action: str
+
+
+class _GroupLine(Protocol):
+    id: str
+    title: str
+
+
+class _ButtonLine(Protocol):
+    id: str
+    group: str
+    stripe_from: time | None
+    stripe_to: time | None
+
+
+class _PluginLine(Protocol):
+    name: str
+    module: ModuleType
+    function: str | None
+    section: str | None
+    icon: str | None
+
+
+class _ProviderLine(Protocol):
+    owner: str
+    service: str
+    module: ModuleType
+
+
+class _ThemeLine(Protocol):
+    name: str
+    routine: str
+    time: time | str
+
+
+class _VersionLine(Protocol):
+    number: int
+
+
+def parse_config(text: str, zigbee_config: m.HubDevices | None = None) -> Parsed:
+    hub: m.HubDevices = {} if zigbee_config is None else zigbee_config
+    serializers: dict[str, Kind] = {
         "person": group(m.Host),
         "device": each(
-            partial(_device, zigbee_config or {}),
-            default=lambda: SimpleNamespace(members={}, enums={}, sorts={}, virtual_devices=set()),
+            partial(_device, hub),
+            default=DeviceTable,
             types={"sort": int},
         ),
         "command": each(_named_command, default=dict),
@@ -84,18 +239,18 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         "group": each(_group, default=tuple),
         "button": each(_button, default=tuple, types={"stripe_from": engine_cast.clock, "stripe_to": engine_cast.clock}),
         "theme": each(_theme, default=dict, types={"time": cast.when}),
-        "plugin": each(_plugin, default=list, types={"module": engine_cast.module}),
-        "provider": each(_provider, default=dict, types={"module": engine_cast.module}),
+        "plugin": each(_plugin, default=list, types={"module": module}),
+        "provider": each(_provider, default=dict, types={"module": module}),
         "setting": scalar(
             m.Settings.build,
             types={
-                "lat": engine_cast.float,
-                "long": engine_cast.float,
-                "http_timeout": engine_cast.int,
-                "port": engine_cast.int,
-                "presence_hours": engine_cast.int,
-                "checkin_hours": engine_cast.int,
-                "sunset_lead_hours": engine_cast.int,
+                "lat": number,
+                "long": number,
+                "http_timeout": integer,
+                "port": integer,
+                "presence_hours": integer,
+                "checkin_hours": integer,
+                "sunset_lead_hours": integer,
                 "warning_device": cast_device,
                 "attention_device": cast_device,
                 "emergency_device": cast_device,
@@ -104,10 +259,10 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
         "tag": array(m.BleTag),
         "version": each(_version, default=dict, types={"number": int}),
     }
-    objects = command_cfg.load(text, GRAMMAR, serializers, variables=os.environ, define="let")
+    objects = typing.cast("Objects", command_cfg.load(text, GRAMMAR, serializers, variables=os.environ, define="let"))
     if unsealed := objects["device"].members.keys() - objects["device"].enums.keys():
         raise ConfigError(f"Device types defined but never sealed: {sorted(unsealed)}")
-    return SimpleNamespace(
+    return Parsed(
         ad_hoc=objects["ad_hoc"],
         enums=objects["device"].enums,
         virtual_devices=objects["device"].virtual_devices,
@@ -127,8 +282,8 @@ def parse_config(text: str, zigbee_config: dict[Any, tuple[Any, ...]] | None = N
     )
 
 
-def pick_services(declarations: Mapping[str, Declaration], overrides: dict[str, dict[str, ModuleType]]) -> dict[type[Any], Any]:
-    picked: dict[str, Any] = {owner: declaration.services() for owner, declaration in declarations.items() if declaration.services}
+def pick_services(declarations: Mapping[str, Declaration], overrides: dict[str, dict[str, ModuleType]]) -> dict[type[object], object]:
+    picked: dict[str, NamedTuple] = {owner: declaration.services() for owner, declaration in declarations.items() if declaration.services}
     for owner, modules in overrides.items():
         if owner not in picked:
             raise ConfigError(f"No plugin line loads {owner!r}, or it has no services: expected one of {tuple(picked)}")
@@ -140,7 +295,7 @@ def pick_services(declarations: Mapping[str, Declaration], overrides: dict[str, 
     return {type(services): services for services in picked.values()}
 
 
-def validate(config: SimpleNamespace) -> None:
+def validate(config: Parsed) -> None:
     if config.version is None:
         raise ConfigError(f"Missing required line: version {CONFIG_VERSION}")
     for label, present, required in (
@@ -172,14 +327,14 @@ def validate(config: SimpleNamespace) -> None:
     for member in config.enums.get("Presence", ()):
         if member.value not in names:
             raise ConfigError(f"Unknown person {member.value!r} for Presence device {member.name!r}: expected one of {names}")
-    if config.services[interfaces.Services].push is webpush and not config.setting.base_url.startswith("https://"):
+    push = typing.cast("interfaces.Services", config.services[interfaces.Services]).push
+    if push is webpush and not config.setting.base_url.startswith("https://"):
         raise ConfigError(f"Web Push signs with base_url as its contact claim, which needs https://, got {config.setting.base_url!r}")
 
 
-def check_secrets(secrets: m.Secrets, needs: Mapping[str, Callable[[str], Any]]) -> dict[str, str]:
-    values = asdict(secrets)
-    values |= values.pop("other")
-    problems = {}
+def check_secrets(secrets: m.Secrets, needs: Mapping[str, Callable[[str], object]]) -> dict[str, str]:
+    values = typing.cast("dict[str, str]", vars(secrets)) | secrets.other
+    problems: dict[str, str] = {}
     for name, shape in needs.items():
         value = values.get(name, "")
         if not value:
@@ -192,7 +347,7 @@ def check_secrets(secrets: m.Secrets, needs: Mapping[str, Callable[[str], Any]])
     return problems
 
 
-def ac_state(members: tuple[m.DeviceEnum, ...], state: Any, enums: Mapping[str, type[m.DeviceEnum]], *, source: str) -> Any:
+def ac_state(members: tuple[m.DeviceEnum, ...], state: em.Value, enums: Mapping[str, type[m.DeviceEnum]], *, source: str) -> em.Value:
     ac_cls = enums.get("AC")
     acs = tuple(of_type(members, ac_cls)) if ac_cls else ()
     if acs and len(acs) != len(members):
@@ -206,33 +361,34 @@ def ac_state(members: tuple[m.DeviceEnum, ...], state: Any, enums: Mapping[str, 
     return state
 
 
-def cast_device(value: str, objects: Mapping[str, Any]) -> m.DeviceEnum:
-    return cast.resolve_device(value, objects["device"].enums).one()
+def cast_device(value: str, objects: Mapping[str, object]) -> m.DeviceEnum:
+    return cast.resolve_device(value, typing.cast("DeviceTable", objects["device"]).enums).one()
 
 
 def load_plugin_config(
     name: str,
-    config: Any,
+    config: m.PluginConfigs,
     grammar: str,
-    serializers: Mapping[str, scalar | group | array | raw | each],
+    serializers: Mapping[str, Kind],
 ) -> SimpleNamespace:
     text = config.plugin_configs[name]
     # Seed the parse with the sealed device registry so device names resolve
     # in plugin configs the same way they do in the main config; a parse
     # from declare() runs before the registry exists and gets no devices.
-    registry = getattr(config, "registry", None)
-    devices = SimpleNamespace(enums=dict(registry.devices.items()) if registry else {})
-    return SimpleNamespace(**command_cfg.load(text, grammar, serializers, variables=os.environ, define="let", ctx={"device": devices}))
+    registry: m.Registry | None = getattr(config, "registry", None)
+    known: dict[str, object] = {"device": DeviceTable(enums=dict(registry.devices.items()) if registry else {})}
+    parsed: dict[str, object] = command_cfg.load(text, grammar, serializers, variables=os.environ, define="let", ctx=known)
+    return SimpleNamespace(**parsed)
 
 
-def _command(objects: dict[str, Any], args: SimpleNamespace, tag: em.Condition | None = None) -> em.Command[em.Condition, m.Devices]:
+def _command(objects: Objects, on: str, state: str, tag: em.Condition | None = None) -> m.DeviceCommand:
     enums = objects["device"].enums
-    devices = cast.resolve_device(args.devices, enums)
-    state = ac_state(devices.all(), cast.state(args.state), enums, source=args.devices)
-    return em.Command[em.Condition, m.Devices](devices, state, tag=tag)
+    devices = cast.resolve_device(on, enums)
+    value = ac_state(devices.all(), cast.state(state), enums, source=on)
+    return em.Command[em.Condition, m.Devices](devices, value, tag=tag)
 
 
-def _condition(objects: dict[str, Any], args: SimpleNamespace) -> em.Condition:
+def _condition(objects: Objects, args: _RoutineLine) -> em.Condition:
     person, weather = args.trigger_person, args.trigger_weather
     if person and weather:
         raise ValueError("A routine line takes --trigger-person or --trigger-weather, not both")
@@ -250,10 +406,9 @@ def _condition(objects: dict[str, Any], args: SimpleNamespace) -> em.Condition:
         raise ValueError(f"Unknown person {person!r}: expected one of {('SYSTEM', 'ANYONE', *objects['person'])}")
 
 
-def _build_enum(objects: dict[str, Any], type_name: str, zigbee_config: dict[Any, tuple[Any, ...]]) -> type[m.DeviceEnum]:
+def _build_enum(objects: Objects, type_name: str, zigbee_config: m.HubDevices) -> type[m.DeviceEnum]:
     rows = objects["device"].members[type_name]
-    for label, idx in (("names", 0), ("device id", 1)):
-        vals = [r[idx] for r in rows]
+    for label, vals in (("names", [r.name for r in rows]), ("device id", [r.target for r in rows])):
         if duplicates := {v for v in vals if vals.count(v) > 1}:
             raise ValueError(f"Duplicate {label} in '{type_name}': {duplicates}")
     hub = type_name in ("Light", "Button", "Sensor")
@@ -270,7 +425,7 @@ def _build_enum(objects: dict[str, Any], type_name: str, zigbee_config: dict[Any
     return enum
 
 
-def _device(zigbee_config: dict[Any, tuple[Any, ...]], objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _device(zigbee_config: m.HubDevices, objects: Objects, args: _DeviceLine) -> None:
     members = objects["device"].members
     enums = objects["device"].enums
     if args.type in enums:
@@ -279,7 +434,7 @@ def _device(zigbee_config: dict[Any, tuple[Any, ...]], objects: dict[str, Any], 
         members[args.type] = []
         objects["device"].sorts[args.type] = args.sort
     elif args.only:
-        members[args.type] = [(args.id, args.target, args.room, args.name or args.id)] if args.id else []
+        members[args.type] = [DeviceRow(args.id, args.target, args.room, args.name or args.id)] if args.id else []
         objects["device"].sorts[args.type] = args.sort
         enums[args.type] = _build_enum(objects, args.type, zigbee_config)
     elif args.type not in members:
@@ -287,10 +442,10 @@ def _device(zigbee_config: dict[Any, tuple[Any, ...]], objects: dict[str, Any], 
     elif args.seal:
         enums[args.type] = _build_enum(objects, args.type, zigbee_config)
     else:
-        members[args.type].append((args.id, args.target, args.room, args.name or args.id))
+        members[args.type].append(DeviceRow(args.id, args.target, args.room, args.name or args.id))
 
 
-def _version(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _version(objects: Objects, args: _VersionLine) -> None:
     if "number" in objects["version"]:
         raise ValueError("Config version is already set")
     if args.number != CONFIG_VERSION:
@@ -298,7 +453,7 @@ def _version(objects: dict[str, Any], args: SimpleNamespace) -> None:
     objects["version"]["number"] = args.number
 
 
-def _named_command(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _named_command(objects: Objects, args: _CommandLine) -> None:
     named = objects["command"]
     if args.define:
         if not re.fullmatch(r"\w+", args.name):
@@ -309,14 +464,14 @@ def _named_command(objects: dict[str, Any], args: SimpleNamespace) -> None:
     elif args.name not in named:
         raise ValueError(f"Unknown command {args.name!r}: expected one of {tuple(named)}")
     else:
-        named[args.name] = (*named[args.name], _command(objects, args))
+        named[args.name] = (*named[args.name], _command(objects, args.devices, args.state))
 
 
-def _include(objects: dict[str, Any], spec: str) -> tuple[em.Command[em.Condition, m.Devices], ...]:
+def _include(objects: Objects, spec: str) -> m.Commands:
     if (match := _INCLUDE.fullmatch(spec.strip())) is None:
         raise ValueError(f"Invalid include {spec!r}: expected NAME or NAME - <devices>")
     name, minus = match.groups()
-    named: dict[str, tuple[em.Command[em.Condition, m.Devices], ...]] = objects["command"]
+    named = objects["command"]
     if (commands := named.get(name)) is None:
         raise ValueError(f"Unknown command {name!r}: expected one of {tuple(named)}")
     if minus:
@@ -328,16 +483,16 @@ def _include(objects: dict[str, Any], spec: str) -> tuple[em.Command[em.Conditio
     return commands
 
 
-def _room(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _room(objects: Objects, args: _RoomLine) -> None:
     rooms = objects["room"]
     base = rooms.get(args.name, em.Action())
-    command = _command(objects, args)
+    command = _command(objects, args.devices, args.state)
     if others := sorted({d.kind for d in command.subject.all() if d.kind != "Light"}):
         raise ValueError(f"Room {args.name!r} takes only Light devices, got {others} in {args.devices!r}")
     rooms[args.name] = replace(base, commands=(*base.commands, command))
 
 
-def _ad_hoc(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _ad_hoc(objects: Objects, args: _AdHocLine) -> None:
     ad_hoc_routines = objects["ad_hoc"]
     if args.define:
         if args.id in ad_hoc_routines:
@@ -349,47 +504,49 @@ def _ad_hoc(objects: dict[str, Any], args: SimpleNamespace) -> None:
             section=cast.section(args.section),
             reset=not args.no_reset,
         )
-    elif (config := ad_hoc_routines.get(args.id)) is None:
+    elif args.id in ad_hoc_routines:
+        config = ad_hoc_routines[args.id]
+    else:
         raise ValueError(f"Unknown ad-hoc routine {args.id!r}: expected one of {tuple(ad_hoc_routines)}")
     if args.include:
         config = replace(config, commands=(*config.commands, *_include(objects, args.command)))
-    elif args.devices is not None:
-        config = replace(config, commands=(*config.commands, _command(objects, args)))
+    elif args.devices is not None and args.state is not None:
+        config = replace(config, commands=(*config.commands, _command(objects, args.devices, args.state)))
     ad_hoc_routines[args.id] = config
 
 
-def _remote(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _remote(objects: Objects, args: _RemoteLine) -> None:
     if args.event not in m.ButtonEvent:
         raise ValueError(f"Invalid button event {args.event!r}: expected one of {sorted(m.ButtonEvent)}")
     objects["remote"] = (*objects["remote"], m.Remote(cast_device(args.device, objects), args.button, args.event, args.action))
 
 
-def _group(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _group(objects: Objects, args: _GroupLine) -> None:
     objects["group"] = (*objects["group"], m.ButtonGroup(args.id, args.title))
 
 
-def _button(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _button(objects: Objects, args: _ButtonLine) -> None:
     if (args.stripe_from is None) != (args.stripe_to is None):
         raise ValueError(f"Button {args.id!r} needs both --stripe-from and --stripe-to, or neither")
     objects["button"] = (*objects["button"], m.SceneButton(args.id, args.group, args.stripe_from, args.stripe_to))
 
 
-def _plugin(objects: dict[str, Any], args: SimpleNamespace) -> None:
-    params = {key: value for key, value in (("section", args.section), ("icon", args.icon)) if value is not None}
-    if "section" in params:
-        params["section"] = cast.section(params["section"])
+def _plugin(objects: Objects, args: _PluginLine) -> None:
+    section, icon = cast.section(args.section), m.Plugin.icon if args.icon is None else args.icon
     if args.function:
-        func = engine_cast.resolve_function(f"{args.module.__name__}.{args.function}")
-        objects["plugin"].append(m.CallablePlugin(name=args.name, module=args.module, func=func, **params))
+        func = typing.cast("m.PluginFunc", engine_cast.resolve_function(f"{args.module.__name__}.{args.function}"))
+        objects["plugin"].append(
+            m.CallablePlugin(name=args.name, module=args.module, func=func, section=section or m.CallablePlugin.section, icon=icon)
+        )
     else:
-        objects["plugin"].append(m.Plugin(name=args.name, module=args.module, **params))
+        objects["plugin"].append(m.Plugin(name=args.name, module=args.module, section=section, icon=icon))
 
 
-def _provider(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _provider(objects: Objects, args: _ProviderLine) -> None:
     objects["provider"].setdefault(args.owner, {})[args.service] = args.module
 
 
-def _routine(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _routine(objects: Objects, args: _RoutineLine) -> None:
     routines = objects["routine"]
     if args.define:
         if args.id in routines:
@@ -403,11 +560,11 @@ def _routine(objects: dict[str, Any], args: SimpleNamespace) -> None:
         if args.include:
             steps = tuple(em.Step(condition, replace(command, tag=condition)) for command in _include(objects, args.command))
         else:
-            steps = (em.Step(condition, _command(objects, args, condition)),)
+            steps = (em.Step(condition, _command(objects, args.devices, args.state, condition)),)
         routines[args.id] = replace(routine, steps=(*routine.steps, *steps))
 
 
-def _theme(objects: dict[str, Any], args: SimpleNamespace) -> None:
+def _theme(objects: Objects, args: _ThemeLine) -> None:
     if (rule := objects["routine"].get(args.routine)) is None:
         raise ValueError(f"Unknown routine {args.routine!r}: expected one of {tuple(objects['routine'])}")
     theme = objects["theme"].setdefault(args.name, m.Theme(args.name))

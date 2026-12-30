@@ -1,8 +1,7 @@
 import threading
 from datetime import datetime
-from typing import Any
 
-import orc_queue as oq
+from orc_queue import AnyJob, JobQueue
 
 from orc import api, config
 from orc import model as m
@@ -19,13 +18,13 @@ def on_heard(person: str, when: datetime) -> None:
     api.mark_present([person], when)
 
 
-def on_expired(*, queue: Any, job: Any, ctx: m.AppContext) -> None:
+def on_expired(*, queue: JobQueue[object], job: AnyJob[object], ctx: m.AppContext) -> None:
     with ActiveThread.fresh():
         ActiveTrigger.set(m.Trigger("expired", log_source=m.LogSource.SYSTEM))
         ctx.log.write(m.Text(Message.TASK_EXPIRED, id=job.name or job.id))
 
 
-def on_cancelled(*, queue: Any, job: Any, ctx: m.AppContext) -> None:
+def on_cancelled(*, queue: JobQueue[object], job: AnyJob[object], ctx: m.AppContext) -> None:
     with ActiveThread.fresh():
         if job.id in config.ad_hoc_routines:
             ctx.log.write(m.Text(Message.TASK_CANCELLED, id=job.name or job.id))
@@ -36,11 +35,11 @@ _failing: set[str] = set()
 _failing_lock = threading.Lock()  # the queue's lanes run on worker threads
 
 
-def _repeat_key(job: Any) -> str | None:
-    return (job.name or job.id) if isinstance(job, oq.CronJob) else None
+def _repeat_key(job: AnyJob[object]) -> str | None:
+    return (job.name or job.id) if m.is_cron(job) else None
 
 
-def on_failed(*, queue: Any, job: Any, error: Exception, ctx: m.AppContext) -> None:
+def on_failed(*, queue: JobQueue[object], job: AnyJob[object], error: Exception, ctx: m.AppContext) -> None:
     key = _repeat_key(job)
     if key is not None:
         with _failing_lock:
@@ -55,7 +54,7 @@ def on_failed(*, queue: Any, job: Any, error: Exception, ctx: m.AppContext) -> N
         ActiveTrigger.set(previous)
 
 
-def on_succeeded(*, job: Any, **_: Any) -> None:
+def on_succeeded(*, job: AnyJob[object], **_: object) -> None:
     key = _repeat_key(job)
     if key is not None:
         with _failing_lock:

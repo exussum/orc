@@ -27,10 +27,11 @@ def public_key() -> str:
 
 
 def send(subscription: m.PushSubscription, title: str, body: str, notification: m.Notification) -> None:
+    message: dict[str, str] = {"title": title, "body": body, "tag": ":".join(notification.tag), "url": notification.url}
     try:
         webpush(
             {"endpoint": subscription.endpoint, "keys": {"p256dh": subscription.public_key, "auth": subscription.auth_secret}},
-            data=json.dumps({"title": title, "body": body, "tag": ":".join(notification.tag), "url": notification.url}),
+            data=json.dumps(message),
             vapid_private_key=Vapid.from_string(orc.config.secrets.vapid_private_key),
             vapid_claims={"sub": orc.config.settings.base_url},
             timeout=orc.config.settings.http_timeout,

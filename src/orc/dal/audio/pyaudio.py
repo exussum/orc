@@ -1,7 +1,6 @@
 import wave
 from collections.abc import Iterable
-from functools import cache
-from typing import Any
+from typing import TYPE_CHECKING
 
 import audioop
 import pyaudio
@@ -9,7 +8,10 @@ import pyaudio
 from orc import model as m
 from orc.dal import system_volume
 from orc.dal.audio import voice
-from orc.decorators import audio_lock
+from orc.decorators import audio_lock, cached
+
+if TYPE_CHECKING:
+    from pyaudio import _DeviceInfo
 
 
 def alert(device: m.DeviceEnum, path: str) -> None:
@@ -51,8 +53,8 @@ def list_devices_cli() -> None:
         print(f"card {dev.card_index:<2} serial={dev.serial or '(none)':<20} alsa={dev.card:<15} portaudio={pa_name}")
 
 
-@cache
-def _find_output_device(serial: str) -> tuple[int, Any]:
+@cached
+def _find_output_device(serial: str) -> tuple[int, _DeviceInfo]:
     card_idx = system_volume.card_index_for_serial(serial)
     marker = f"(hw:{card_idx},"
     pa = pyaudio.PyAudio()

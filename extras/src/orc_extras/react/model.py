@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, ClassVar, NamedTuple, override
+from typing import ClassVar, NamedTuple, override
 
 from orc_engine import model as em
 
@@ -68,8 +68,8 @@ class Group(NamedTuple):
 class State:
     watches: tuple[em.Watch[m.Devices], ...]
     groups: dict[str, Group]
-    name_of: dict[em.Watch[Any], str]
-    delayed: dict[em.Watch[Any], datetime] = field(default_factory=dict)
+    name_of: dict[em.Watch[m.Devices], str]
+    delayed: dict[em.Watch[m.Devices], datetime] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -82,10 +82,13 @@ class AcIs(em.Condition):
         return m.fuzzy_eq(self.state, world.read(self.subject))
 
 
+type Formula = Callable[[m.AppContext, m.Devices, str, str], float | None]
+
+
 @dataclass(frozen=True)
 class FormulaSubject(em.Subject):
-    function: Callable[..., float | None]
-    args: tuple[Any, ...]
+    function: Formula
+    args: tuple[m.Devices, str, str]
 
 
 @dataclass(frozen=True)
@@ -105,12 +108,12 @@ class Range(em.Condition):
         old, new = change
         return self._inside(new) and not self._inside(old)
 
-    def _inside(self, value: Any) -> bool:
+    def _inside(self, value: em.Value) -> bool:
         number = _number(value)
         return number is not None and self.low <= number < self.high
 
 
-def _number(value: Any) -> float | None:
+def _number(value: em.Value) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         return None
     try:

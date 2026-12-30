@@ -1,6 +1,7 @@
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, cast
+from typing import cast
 
 from orc_engine import model as em
 
@@ -19,8 +20,12 @@ AWAKE = "{name!c} awake"
 JOB_ID = "react"
 
 
+def state_of(ctx: m.AppContext) -> State:
+    return cast("State", ctx.plugin_memory[orc_extras.react])
+
+
 def sleep(ctx: m.AppContext, name: str) -> datetime:
-    state: State = ctx.plugin_memory[orc_extras.react]
+    state = state_of(ctx)
     until = ctx.api.local_now() + state.groups[name].pause
     ctx.plugin_state.update(orc_extras.react, lambda old: (*_others(old, name), (name, until)))
     for watch in state.watches:
@@ -80,16 +85,16 @@ def _on_event(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Sta
 
 def _run_event(payload: tuple[dict[str, m.DeviceEnum], m.Status], *, ctx: m.AppContext) -> None:
     sources, status = payload
-    _react(ctx, sources, status, ctx.plugin_memory[orc_extras.react].watches)
+    _react(ctx, sources, status, state_of(ctx).watches)
 
 
-def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status, watches: list[em.Watch[m.Devices]]) -> None:
+def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status, watches: Iterable[em.Watch[m.Devices]]) -> None:
     device, attribute, old, new = status.device, status.attribute, status.old, status.new
     source = sources.get(device.id)
     if source is None:
         return
     changes = (em.Change(MqttDeviceSubject(source, attribute), old, new), em.Change(Device(source), old, new))
-    state = ctx.plugin_memory[orc_extras.react]
+    state = state_of(ctx)
     asleep = sleeping(ctx)
 
     awake, paused = partition(watches, lambda watch: state.name_of.get(watch) in asleep)
@@ -127,7 +132,7 @@ def _others(old: tuple[m.ImmutableHashable, ...] | None, name: str) -> Sleeping:
     return tuple(rule for rule in cast("Sleeping", old or ()) if rule[0] != name)
 
 
-def _job(watch: em.Watch[Any]) -> str:
+def _job(watch: em.Watch[m.Devices]) -> str:
     return f"{JOB_ID}-{hash(watch)}"
 
 
@@ -142,7 +147,7 @@ def _log(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> None:
 
 
 def _line(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> m.Text:
-    return m.Text(RUNNING, name=ctx.plugin_memory[orc_extras.react].name_of[watch])
+    return m.Text(RUNNING, name=state_of(ctx).name_of[watch])
 
 
 def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
@@ -151,7 +156,7 @@ def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
 
 
 def _run_react(payload: em.Defer[m.Devices], *, ctx: m.AppContext) -> None:
-    ctx.plugin_memory[orc_extras.react].delayed.pop(payload.watch, None)
+    state_of(ctx).delayed.pop(payload.watch, None)
     match ctx.engine.evaluate((payload,), read=_reader(ctx)):
         case (em.Report(em.Watch() as watch, commands),) if commands:
             _dispatch(ctx, watch)

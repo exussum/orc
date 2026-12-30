@@ -1,7 +1,7 @@
 import logging
 from functools import partial
 from types import ModuleType
-from typing import Any, NamedTuple
+from typing import NamedTuple, cast
 
 import orc_extras.yolink
 from orc.kernel.declarations import Declaration
@@ -23,11 +23,12 @@ def setup(ctx: AppContext) -> None:
     if not len(ctx.config.devices.Leak):
         _log.info("yolink: no Leak devices in config.ccfg, skipping")
         return
-    ctx.api.register_adapter(ctx.config.services_for(Services).cloud.YoLink(ctx, partial(plugins._on_connection, ctx)))
+    adapter = cast("type[yosmart.YoLink]", ctx.config.services_for(Services).cloud.YoLink)
+    ctx.api.register_adapter(adapter(ctx, partial(plugins._on_connection, ctx)))
     ctx.api.add_listener(partial(plugins._on_event, ctx))
 
 
-def declare(config: Any) -> Declaration:
+def declare(config: object) -> Declaration:
     return Declaration(
         services=Services,
         setup=[setup],

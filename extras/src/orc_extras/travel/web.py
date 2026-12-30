@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from flask import Blueprint, current_app, request
 
@@ -13,9 +13,19 @@ travel_bp = Blueprint("travel", __name__)
 app = cast("OrcFlask", current_app)
 
 
+class _Request(TypedDict, total=False):
+    target: str | None
+    arrive: str | None
+    extras: list[str]
+
+
+def _arrive(trip: tuple[str, TravelJob]) -> datetime:
+    return trip[1].arrive
+
+
 @travel_bp.get("/")
-def upcoming() -> dict[str, Any]:
-    trips = sorted(((j.id, cast(TravelJob, j.payload)) for j in app.orc.scheduler.jobs(plugins.QUEUE)), key=lambda t: t[1].arrive)
+def upcoming() -> dict[str, object]:
+    trips = sorted(((j.id, cast(TravelJob, j.payload)) for j in app.orc.scheduler.jobs(plugins.QUEUE)), key=_arrive)
     return {
         "jobs": [
             {
@@ -35,17 +45,19 @@ def upcoming() -> dict[str, Any]:
 
 
 @travel_bp.post("/")
-def create() -> tuple[dict[str, Any], int]:
+def create() -> tuple[dict[str, object], int]:
     ctx = app.orc
-    data = request.get_json(silent=True) or {}
+    sent: _Request | None = request.get_json(silent=True)
+    data: _Request = sent or {}
     target = (data.get("target") or "").strip()
     if plugins.is_flight(target):
         flight, destination = target.replace(" ", "").upper(), None
     else:
         flight, destination = None, (target or None)
+    arrive = data.get("arrive")
     sub = Submission(
         plugins.resolve_place(ctx, destination),
-        datetime.fromisoformat(data["arrive"]) if data.get("arrive") else None,
+        datetime.fromisoformat(arrive) if arrive else None,
         flight,
         data.get("extras", []),
         destination,

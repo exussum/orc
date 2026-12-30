@@ -1,19 +1,25 @@
 from collections.abc import Iterator
 from datetime import datetime, timedelta
-from typing import Any
+from typing import cast
 
 import icalendar
 import recurring_ical_events
 import requests
 
+from orc_extras.calendar.dal.interfaces import Meeting
 
-def fetch_ical(start: datetime, end: datetime | timedelta, url: str, timeout: int) -> Iterator[Any]:
+_CALENDAR: type[icalendar.Calendar] = icalendar.Calendar
+
+
+def fetch_ical(start: datetime, end: datetime | timedelta, url: str, timeout: int) -> Iterator[Meeting]:
     ical_string = requests.get(url, timeout=timeout).content
-    a_calendar = icalendar.Calendar.from_ical(ical_string)
+    a_calendar = _CALENDAR.from_ical(ical_string)
     for event in recurring_ical_events.of(a_calendar).between(start, end):
-        if type(event.start) is not datetime:
+        begins = event.start
+        if not isinstance(begins, datetime):
             continue
-        if event.start.tzinfo is None:
-            event.start, event.end = event.start.replace(tzinfo=start.tzinfo), event.end.replace(tzinfo=start.tzinfo)
-        if event.start >= start:
-            yield event
+        if begins.tzinfo is None:
+            begins, ends = begins.replace(tzinfo=start.tzinfo), cast("datetime", event.end)
+            event.start, event.end = begins, ends.replace(tzinfo=start.tzinfo)
+        if begins >= start:
+            yield cast("Meeting", event)

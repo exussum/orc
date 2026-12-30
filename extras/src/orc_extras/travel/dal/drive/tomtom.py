@@ -1,3 +1,5 @@
+from typing import TypedDict
+
 import requests
 from yarl import URL
 
@@ -5,6 +7,31 @@ from orc_extras.travel.dal import sqlite
 
 ROUTING = URL("https://api.tomtom.com/routing/1/calculateRoute")
 SEARCH = URL("https://api.tomtom.com/search/2/search")
+
+
+class _Summary(TypedDict):
+    travelTimeInSeconds: int
+
+
+class _Route(TypedDict):
+    summary: _Summary
+
+
+class _Routes(TypedDict):
+    routes: list[_Route]
+
+
+class _Position(TypedDict):
+    lat: float
+    lon: float
+
+
+class _Place(TypedDict):
+    position: _Position
+
+
+class _Places(TypedDict):
+    results: list[_Place]
 
 
 def drive_minutes(key: str, origin: str, dest: str, timeout: int) -> int:
@@ -17,14 +44,11 @@ def drive_minutes(key: str, origin: str, dest: str, timeout: int) -> int:
         params={"key": key, "traffic": "true"},
         timeout=timeout,
     )
-    try:
-        response.raise_for_status()
-    except requests.HTTPError:
-        if response.status_code == 400:
-            sqlite.delete_geocode(dest)
-        raise
-    seconds: int = response.json()["routes"][0]["summary"]["travelTimeInSeconds"]
-    return round(seconds / 60)
+    if response.status_code == 400:
+        sqlite.delete_geocode(dest)
+    response.raise_for_status()
+    found: _Routes = response.json()
+    return round(found["routes"][0]["summary"]["travelTimeInSeconds"] / 60)
 
 
 def _lookup(key: str, address: str, timeout: int) -> tuple[float, float] | None:
@@ -36,9 +60,9 @@ def _lookup(key: str, address: str, timeout: int) -> tuple[float, float] | None:
         timeout=timeout,
     )
     response.raise_for_status()
-    results = response.json()["results"]
-    if not results:
+    found: _Places = response.json()
+    if not found["results"]:
         return None
-    pos = results[0]["position"]
+    pos = found["results"][0]["position"]
     sqlite.insert_geocode(address, pos["lat"], pos["lon"])
     return pos["lat"], pos["lon"]

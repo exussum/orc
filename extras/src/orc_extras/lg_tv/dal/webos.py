@@ -2,7 +2,6 @@ import asyncio
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from typing import Any
 
 from aiowebostv import WebOsClient
 
@@ -53,7 +52,7 @@ async def _power_off(host: str, client_key: str) -> None:
 
 
 @asynccontextmanager
-async def _webos_client(host: str, client_key: str) -> AsyncIterator[Any]:
+async def _webos_client(host: str, client_key: str) -> AsyncIterator[WebOsClient]:
     client = WebOsClient(host, client_key)
     await client.connect()
     try:
@@ -65,7 +64,8 @@ async def _webos_client(host: str, client_key: str) -> AsyncIterator[Any]:
 
 async def _is_port_open(host: str, port: int, timeout: float) -> bool:
     try:
-        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+        streams = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+        writer = streams[1]
         writer.close()
         await writer.wait_closed()
         return True

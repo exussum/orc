@@ -3,7 +3,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import NamedTuple
+from typing import cast as typed
 
 from command_cfg import ConfigError
 from flask import Blueprint
@@ -11,21 +12,21 @@ from orc_engine import cast
 
 from orc import plugins as core_plugins
 from orc.dal.interfaces import Services
-from orc.model import AppContext, DeviceEnum, DeviceNamespace, Registry
+from orc.model import AppContext, DeviceEnum, DeviceNamespace, Dispatch, Registry, StateProvider
 
 
 @dataclass(frozen=True, kw_only=True)
 class Declaration:
     controllable: Iterable[str] = ()
     icons: Mapping[str, str] = field(default_factory=dict)
-    dispatch: Mapping[str, Callable[..., None]] = field(default_factory=dict)
-    state_providers: Mapping[str, Callable[[], Any]] = field(default_factory=dict)
+    dispatch: Mapping[str, Dispatch] = field(default_factory=dict)
+    state_providers: Mapping[str, StateProvider] = field(default_factory=dict)
     setup: Iterable[Callable[[AppContext], object]] = ()
     scripts: Iterable[Path] = ()
     button_labels: Mapping[str, str] = field(default_factory=dict)
     blueprints: Mapping[str, Blueprint] = field(default_factory=dict)
-    secrets: Mapping[str, Callable[[str], Any]] = field(default_factory=dict)
-    services: type[Any] | None = None
+    secrets: Mapping[str, Callable[[str], object]] = field(default_factory=dict)
+    services: Callable[[], NamedTuple] | None = None
 
 
 _ORC = Declaration(
@@ -48,7 +49,8 @@ def collect_declarations(modules: Iterable[ModuleType], plugin_configs: Mapping[
         if module is core_plugins or module.__name__ in declarations:
             continue
         _check_contract(module)
-        declarations[module.__name__] = module.declare(config)
+        declared: Declaration = module.declare(config)
+        declarations[module.__name__] = declared
     return declarations
 
 
@@ -77,7 +79,8 @@ def _check_contract(module: ModuleType) -> None:
 
     banned = tuple(obj for obj in (orc, orc.config, sys.modules.get("orc.api")) if obj)
     package = [module] + [mod for name, mod in sys.modules.items() if name.startswith(module.__name__ + ".") and mod]
-    offenders = [f"{mod.__name__}.{name}" for mod in package for name, val in vars(mod).items() if any(val is b for b in banned)]
+    held = [(f"{mod.__name__}.{name}", value) for mod in package for name, value in typed("dict[str, object]", vars(mod)).items()]
+    offenders = [name for name, value in held if any(value is b for b in banned)]
     if offenders:
         raise ConfigError(
             f"Plugin {module.__name__!r} holds orc runtime globals; reach them through the AppContext: " + ", ".join(offenders)

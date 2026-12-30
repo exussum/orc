@@ -4,15 +4,14 @@ from collections import deque
 from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 import psutil
-from command_cfg import scalar
 from flask import Blueprint, current_app
-from orc_engine import cast as engine_cast
 
 import orc_extras.memleak
 from orc.kernel.declarations import Declaration
+from orc.kernel.grammar import Kind, integer, number, scalar
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
 
@@ -59,35 +58,44 @@ class State(NamedTuple):
     history: deque[Sample]
 
 
-_SERIALIZERS = {"setting": scalar(Settings, types={"threshold_kb": engine_cast.float, "snapshot_minute": engine_cast.int})}
+_SERIALIZERS: dict[str, Kind] = {"setting": scalar(Settings, types={"threshold_kb": number, "snapshot_minute": integer})}
 
 
-def declare(config: Any) -> Declaration:
+def declare(config: object) -> Declaration:
     return Declaration(setup=[setup], blueprints={"memory": bp}, scripts=[Path(__file__).parent / "static" / "memleak.js"])
 
 
 def setup(ctx: AppContext) -> None:
     if not tracemalloc.is_tracing():
         tracemalloc.start()
-    settings = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS).setting
+    settings: Settings = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS).setting
     state = State(settings, deque([sample(ctx.api.local_now())], maxlen=HISTORY))
     ctx.plugin_memory[orc_extras.memleak] = state
     ctx.scheduler.cron(_snapshot, f"{settings.snapshot_minute} * * * *", id=CRON_ID, name="Memory Cron")
 
 
 @bp.get("/")
-def memory() -> dict[str, Any]:
+def memory() -> dict[str, object]:
     now = app.orc.api.local_now()
-    state = app.orc.plugin_memory[orc_extras.memleak]
+    state = cast("State", app.orc.plugin_memory[orc_extras.memleak])
     history = list(state.history)
     return {
         "since": history[0].taken.isoformat(),
         "samples": len(history),
         "threshold_kb": state.settings.threshold_kb,
         "next_snapshot": _next_snapshot(now, state.settings.snapshot_minute).isoformat(),
-        "totals": {name: _total(history, name) for name in ("rss", "heap", "tracer")},
-        "rows": [row._asdict() for row in rank(history, state.settings.threshold_kb)],
+        "totals": {
+            "rss": _total([s.rss for s in history]),
+            "heap": _total([s.heap for s in history]),
+            "tracer": _total([s.tracer for s in history]),
+        },
+        "rows": [_fields(row) for row in rank(history, state.settings.threshold_kb)],
     }
+
+
+def _fields(row: Row) -> dict[str, object]:
+    fields: dict[str, object] = row._asdict()
+    return fields
 
 
 def sample(now: datetime) -> Sample:
@@ -107,19 +115,23 @@ def sample(now: datetime) -> Sample:
 def rank(history: list[Sample], threshold_kb: float) -> list[Row]:
     first, last = history[0], history[-1]
     hours = max((last.taken - first.taken).total_seconds() / 3600, 1)
-    rows = []
+    rows: list[Row] = []
     for key, size in last.sizes.items():
         since_boot = size - first.sizes.get(key, 0)
         if since_boot < threshold_kb * 1024:
             continue
         grown = sum(1 for a, b in pairwise(history) if b.sizes.get(key, 0) > a.sizes.get(key, 0))
         rows.append(Row(key, size / 1024, since_boot / 1024 / hours, grown, len(history) - 1, since_boot / 1024))
-    rows.sort(key=lambda r: (r.grown, r.kb_per_hour), reverse=True)
+    rows.sort(key=_growth, reverse=True)
     return rows[:ROWS]
 
 
-def _total(history: list[Sample], name: str) -> dict[str, float]:
-    first, last = getattr(history[0], name), getattr(history[-1], name)
+def _growth(row: Row) -> tuple[int, float]:
+    return row.grown, row.kb_per_hour
+
+
+def _total(sizes: list[int]) -> dict[str, float]:
+    first, last = sizes[0], sizes[-1]
     return {"mb": last / 1024 / 1024, "since_boot_mb": (last - first) / 1024 / 1024}
 
 
@@ -131,7 +143,7 @@ def _next_snapshot(now: datetime, minute: int) -> datetime:
 
 
 def _snapshot(payload: None, *, ctx: AppContext) -> None:
-    ctx.plugin_memory[orc_extras.memleak].history.append(sample(ctx.api.local_now()))
+    cast("State", ctx.plugin_memory[orc_extras.memleak]).history.append(sample(ctx.api.local_now()))
 
 
 def _location(frame: tracemalloc.Frame) -> str:

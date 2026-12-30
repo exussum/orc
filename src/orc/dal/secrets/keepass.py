@@ -15,7 +15,7 @@ def fetch_secrets() -> m.Secrets:
         entries = PyKeePass(path, password=getpass("Secrets password: ")).entries
     except CredentialsError:
         raise ConfigError("secrets: the password does not open the database") from None
-    secrets = {entry.title: entry.password or "" for entry in entries}
+    secrets: dict[str, str] = {entry.title: entry.password or "" for entry in entries}
     return m.Secrets(
         market_holidays_url=secrets.pop("MARKET_HOLIDAYS_URL", ""),
         mqtt_user=secrets.pop("MQTT_USER", ""),

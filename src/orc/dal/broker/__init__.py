@@ -2,7 +2,7 @@ import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from orc import model as m
 from orc.log import ActiveThread, ActiveTrigger
@@ -56,17 +56,17 @@ def receive(topic: str, payload: bytes) -> None:
             _fire(status_listeners, topic, status)
 
 
-def parse(payload: bytes) -> dict[str, Any]:
+def parse(payload: bytes) -> dict[str, object]:
     try:
-        doc = json.loads(payload.rstrip(b"\x00")) if payload else {}
+        doc: object = json.loads(payload.rstrip(b"\x00") or b"{}")
     except ValueError:
         return {}
-    return doc if isinstance(doc, dict) else {}
+    return cast("dict[str, object]", doc) if isinstance(doc, dict) else {}
 
 
-def _fire(listeners: Sequence[Callable[..., None]], topic: str, *args: Any) -> None:
+def _fire(listeners: Sequence[m.Listener], topic: str, status: m.Status) -> None:
     for listener in list(listeners):
         try:
-            listener(*args)
+            listener(status)
         except Exception:
             _log.exception("mqtt: listener failed for %s", topic)

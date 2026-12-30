@@ -1,7 +1,6 @@
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, replace
-from typing import Any
+from typing import cast
 
 from orc import model as m
 
@@ -11,9 +10,12 @@ _publish: Callable[[m.Message], None] = lambda message: None  # noqa: E731
 
 def set_state(device: m.DeviceEnum, value: m.AcState, source: m.Source = m.Source.EXTERNAL) -> None:
     old = _states[device.value]
-    new = _states[device.value] = replace(old, **{name: given for name, given in asdict(value).items() if given is not None})
+    new = _states[device.value] = m.AcState.from_attributes(
+        old.attributes() | {name: given for name, given in value.attributes().items() if given is not None}
+    )
     if not m.fuzzy_eq(old, new):
-        _publish(m.Message(f"clip/{device.value}", {"old": asdict(old), "new": asdict(new), "source": source}))
+        report: dict[str, object] = {"old": old.attributes(), "new": new.attributes(), "source": source}
+        _publish(m.Message(f"clip/{device.value}", report))
 
 
 def reset() -> None:
@@ -24,7 +26,7 @@ class Thinq:
     topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
-    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:
+    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, object]], None] | None = None) -> None:
         self._names = names
 
     def attach(self, publish: Callable[[m.Message], None]) -> None:
@@ -40,12 +42,13 @@ class Thinq:
         set_state(device, value, m.Source.ORC)
         return ()
 
-    def decode(self, topic: str, doc: dict[str, Any]) -> tuple[m.Status, ...]:
+    def decode(self, topic: str, doc: dict[str, object]) -> tuple[m.Status, ...]:
         device = self._device(topic.partition("/")[2])
-        return (m.Status(device, "state", m.AcState(**doc["old"]), m.AcState(**doc["new"]), m.Source(doc["source"])),)
+        old, new = (m.AcState.from_attributes(cast("dict[str, object]", doc[when])) for when in ("old", "new"))
+        return (m.Status(device, "state", old, new, m.Source(str(doc["source"]))),)
 
     def snapshot(self) -> tuple[m.DeviceState, ...]:
-        return tuple(m.DeviceState(self._device(id), asdict(_states[id]), None) for id in self._names)
+        return tuple(m.DeviceState(self._device(id), _states[id].attributes(), None) for id in self._names)
 
     def fetch_state(self, device_id: str) -> m.AcState:
         return _states.get(device_id, m.AcState())

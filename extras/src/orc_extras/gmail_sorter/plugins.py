@@ -22,7 +22,7 @@ def schedule_cron(ctx: m.AppContext, crontab: str) -> None:
 
 
 def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
-    state: State = ctx.plugin_memory[orc_extras.gmail_sorter]
+    state = cast("State", ctx.plugin_memory[orc_extras.gmail_sorter])
     cutoff = ctx.api.local_now() - timedelta(days=state.settings.archive_after_days)
     for account in state.accounts:
         ActiveTrigger.set(m.Trigger(account.name, log_source=Log.GMAIL))

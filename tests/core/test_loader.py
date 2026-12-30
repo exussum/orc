@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from datetime import UTC, time, timedelta
 from functools import cache
 from types import SimpleNamespace
@@ -108,7 +109,7 @@ def services(case):
 
 
 def parse_with_services(case):
-    return SimpleNamespace(**vars(parse(case)), services=services(case))
+    return replace(parse(case), services=services(case))
 
 
 def test_devs_build_enums_with_rooms():
@@ -333,6 +334,11 @@ def test_plugin_cmd_imports_callable():
     assert plugin.section == "device"
     assert plugin.icon == "tv"
     assert plugin.delay == timedelta()
+
+
+def test_function_plugin_defaults_to_scene():
+    (plugin,) = parse("plugin_function").plugins
+    assert (plugin.func.__name__, plugin.section) == ("light_test", "scene")
 
 
 def test_include_copies_steps_before_def():

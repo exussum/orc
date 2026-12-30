@@ -6,14 +6,14 @@ import time
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, tzinfo
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
 from bleak import BleakScanner
 from bleak.backends.device import BLEDevice
-from bleak.backends.scanner import AdvertisementData
 from scapy.layers.dns import DNS, DNSQR
 from scapy.layers.inet import IP, UDP
 from scapy.layers.l2 import ARP, Ether
+from scapy.packet import Packet
 from scapy.sendrecv import AsyncSniffer, sendp
 
 from orc import model as m
@@ -31,6 +31,15 @@ _BLE_SEARCH_WINDOWS = 200
 _BLE_CLOCK_TRUST_SECONDS = 3 * FMDN_ROTATION_SECONDS
 
 _log = logging.getLogger(__name__)
+
+
+_ARP: type[Packet] = ARP
+_IP: type[Packet] = IP
+
+
+class _Advertisement(Protocol):  # the part of bleak's AdvertisementData that is read
+    @property
+    def service_data(self) -> Mapping[str, bytes]: ...
 
 
 class Presence:
@@ -128,7 +137,7 @@ class Presence:
             async with BleakScanner(self._seen, bluez={"filters": {"DuplicateData": True}}):
                 await _wait(stop, _BLE_INDEX_REFRESH_SECONDS)
 
-    def _seen(self, device: BLEDevice, data: AdvertisementData) -> None:
+    def _seen(self, device: BLEDevice, data: _Advertisement) -> None:
         frame = data.service_data.get(FMDN_SERVICE_UUID)
         eid = fmdn_parse(frame) if frame else None
         if eid and (hit := self._index.get(eid)):
@@ -151,6 +160,15 @@ class Presence:
 
 
 presence = Presence()
+
+
+class _ArpReply(Protocol):
+    op: int
+    psrc: str
+
+
+class _IpReply(Protocol):
+    src: str
 
 
 class _Target(NamedTuple):
@@ -198,7 +216,7 @@ def _probe_lan(targets: list[_Target]) -> set[str]:
     if not targets:
         return set()
     # A sleeping phone ignores broadcast ARP but wakes for unicast; an iPhone may only answer mDNS. Replies get lost, so repeat.
-    probes: list[Any] = [Ether(dst=t.mac) / ARP(pdst=t.ip, hwdst=t.mac) for t in targets]
+    probes: list[Packet] = [Ether(dst=t.mac) / ARP(pdst=t.ip, hwdst=t.mac) for t in targets]
     probes.append(
         Ether(dst="01:00:5e:00:00:fb")
         / IP(dst="224.0.0.251", ttl=255)
@@ -217,10 +235,12 @@ def _probe_lan(targets: list[_Target]) -> set[str]:
     sniffer.stop()
     responded: set[str] = set()
     for p in sniffer.results or []:
-        if ARP in p and p[ARP].op == 2:
-            responded.add(p[ARP].psrc)
-        elif IP in p:
-            responded.add(p[IP].src)
+        if p.haslayer(_ARP):
+            reply = cast("_ArpReply", p[_ARP])
+            if reply.op == 2:
+                responded.add(reply.psrc)
+        elif p.haslayer(_IP):
+            responded.add(cast("_IpReply", p[_IP]).src)
     return {t.name for t in targets if t.ip in responded}
 
 

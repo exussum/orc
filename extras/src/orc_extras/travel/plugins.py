@@ -1,6 +1,6 @@
 import re
-from datetime import datetime, time, timedelta
-from typing import Any
+from datetime import datetime, time, timedelta, tzinfo
+from typing import cast
 
 import orc_extras.travel
 from orc import model as m
@@ -18,7 +18,7 @@ QUEUE = m.QueueName("travel")
 
 
 def runtime(ctx: AppContext) -> Runtime:
-    config: Config = ctx.plugin_memory[orc_extras.travel]
+    config = cast("Config", ctx.plugin_memory[orc_extras.travel])
     services = ctx.config.services_for(orc_extras.travel.Services)
     return Runtime(
         drive=services.drive,
@@ -75,7 +75,7 @@ def next_run(rt: Runtime, job: TravelJob, now: datetime, arrival: Arrival | None
         return Schedule(leave_at, leave_at - _REFRESH_HORIZON)
 
 
-def evaluate(ctx: AppContext, job: TravelJob, tz: Any, now: datetime) -> tuple[Arrival | None, Schedule]:
+def evaluate(ctx: AppContext, job: TravelJob, tz: tzinfo, now: datetime) -> tuple[Arrival | None, Schedule]:
     """Looks the trip up now so a bad flight or destination fails here. Flight data only exists on the day of arrival."""
     rt = runtime(ctx)
     if job.iata and now.date() != job.arrive.astimezone(tz).date():
@@ -110,14 +110,14 @@ def run_job(payload: TravelJob, *, ctx: AppContext) -> None:
         _alert(ctx, payload, arrival, sched, tz)
 
 
-def _alert(ctx: AppContext, job: TravelJob, arrival: Arrival, sched: Schedule, tz: Any) -> None:
+def _alert(ctx: AppContext, job: TravelJob, arrival: Arrival, sched: Schedule, tz: tzinfo) -> None:
     message = _leave_message(job, arrival, sched, tz)
     ActiveTrigger.set(m.Trigger(job.summary, log_source=Log.TRAVEL))
     ctx.log.write(message)
     ctx.api.alert(Alarm.WARNING, text=message)
 
 
-def _leave_message(job: TravelJob, arrival: Arrival, sched: Schedule, tz: Any) -> m.Text:
+def _leave_message(job: TravelJob, arrival: Arrival, sched: Schedule, tz: tzinfo) -> m.Text:
     target = _target(job, arrival)
     if job.late and sched.eta:
         return m.Text(LATE, target=target, eta=sched.eta.astimezone(tz))
@@ -130,7 +130,7 @@ def _target(job: TravelJob, arrival: Arrival) -> str:
     return job.place or job.destination
 
 
-def _arrival(rt: Runtime, job: TravelJob, tz: Any) -> Arrival:
+def _arrival(rt: Runtime, job: TravelJob, tz: tzinfo) -> Arrival:
     if job.iata:
         when = (job.arrive if job.arrive.tzinfo else job.arrive.replace(tzinfo=tz)).astimezone(tz)
         arrive, where, terminal = rt.flight.arrival(rt.aerodatabox_key, job.iata, when, job.airport, rt.settings.http_timeout)

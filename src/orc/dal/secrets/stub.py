@@ -1,6 +1,5 @@
 import base64
 import datetime
-import functools
 import hashlib
 from typing import override
 
@@ -11,6 +10,7 @@ from cryptography.x509.oid import NameOID
 
 from orc import model as m
 from orc.dal import warn_stub
+from orc.decorators import cached
 
 _VAPID_PRIVATE_KEY = base64.urlsafe_b64encode(hashlib.sha256(b"orc stub vapid").digest()).rstrip(b"=").decode()
 
@@ -40,7 +40,7 @@ class _StubSecrets(dict[str, str]):
         return f"secret_{key}"
 
 
-@functools.cache
+@cached
 def _cert_pair(stem: str) -> tuple[str, str]:
     key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"stub {stem}")])

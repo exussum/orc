@@ -27,7 +27,8 @@ def _train(box: Mailbox, labels: Sequence[str], pending: Collection[str]) -> Pip
     from sklearn.pipeline import Pipeline
 
     examples = {label: [uid for uid in box.list_label(label, TRAINING_CAP) if uid not in pending] for label in labels}
-    texts = box.heads(list(dict.fromkeys(uid for uids in examples.values() for uid in uids)))
+    wanted: dict[str, None] = dict.fromkeys(uid for uids in examples.values() for uid in uids)
+    texts = box.heads(list(wanted))
     pairs = [(_text(texts[uid]), label) for label, uids in examples.items() for uid in uids if uid in texts]
     if len({label for _, label in pairs}) < MIN_CLASSES:
         return None

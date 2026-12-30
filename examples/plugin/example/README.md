@@ -42,7 +42,7 @@ state providers, scheduled jobs, plugin-line functions. Bound with
 `partial(fn, ctx, ...)` from `setup()`.
 
 **`model.py`** — types shared by two modules. Inline in `__init__.py` only when
-`setup()` alone uses them (`calendar`, `entrance_sensor`). Never a shared type in
+`setup()` alone uses them. Never a shared type in
 `__init__.py`: importing it runs the package's `declare`/`setup`.
 
 **`web.py`** — the Flask blueprint, mounted at `/api/<plugin>/<namespace>` by
@@ -79,7 +79,7 @@ provider example foo example.dal.foo.stub
 ## Value coercion
 
 By an explicit `types=` mapping (field name to callable) passed to the
-`command_cfg` serializer — not the field annotation, and not automatic on
+`orc.kernel.grammar` serializer — not the field annotation, and not automatic on
 all-digit strings. `widget <name> <value>` gives `Widget(name, value=int)`
 because `example` passes `array(Widget, types={"value": int})`. A field left
 out of `types=` stays a

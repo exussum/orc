@@ -4,9 +4,11 @@ import logging
 import time
 from collections.abc import Callable, Sequence
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import paho.mqtt.client as mqtt
+from paho.mqtt.properties import Properties
+from paho.mqtt.reasoncodes import ReasonCode
 
 import orc
 from orc import model as m
@@ -19,6 +21,9 @@ _log = logging.getLogger(__name__)
 
 
 _MQTT_PORT = 1883
+
+type _OnConnect = Callable[[mqtt.Client, object, mqtt.ConnectFlags, ReasonCode, Properties | None], None]
+type _OnMessage = Callable[[mqtt.Client, object, mqtt.MQTTMessage], None]
 
 _client: mqtt.Client | None = None
 
@@ -46,7 +51,7 @@ def _connected[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
 
 
 @_connected
-def command(device: m.DeviceEnum, value: Any) -> None:
+def command(device: m.DeviceEnum, value: object) -> None:
     adapter = broker.adapter_for(device)
     for message in adapter.encode(device, value):
         _publish(adapter, message)
@@ -57,11 +62,12 @@ def discover(adapter: Adapter, secrets: m.Secrets, timeout: float = 3.0) -> dict
         return adapter.discover(())
     messages: list[m.Message] = []
 
-    def on_message(client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
+    def on_message(client: mqtt.Client, userdata: object, msg: mqtt.MQTTMessage) -> None:
         if msg.topic.split("/", 1)[0] in adapter.topic_roots:
             messages.append(m.Message(msg.topic, broker.parse(msg.payload), msg.retain))
 
-    client = _new_client(secrets, partial(_on_connect, [adapter]), on_message, timeout)
+    only: list[Adapter] = [adapter]
+    client = _new_client(secrets, partial(_on_connect, only), on_message, timeout)
     client.loop_stop()
     client.disconnect()
     return adapter.discover(messages)
@@ -77,10 +83,10 @@ def _publish(adapter: Adapter, message: m.Message) -> None:
         raise ConnectionError(f"mqtt: publish on {message.topic} failed: {mqtt.error_string(info.rc)}")
 
 
-def _new_client(secrets: m.Secrets, on_connect: Callable[..., None], on_message: Callable[..., None], timeout: float) -> mqtt.Client:
+def _new_client(secrets: m.Secrets, on_connect: _OnConnect, on_message: _OnMessage, timeout: float) -> mqtt.Client:
     received = 0
 
-    def counting(client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
+    def counting(client: mqtt.Client, userdata: object, msg: mqtt.MQTTMessage) -> None:
         nonlocal received
         received += msg.retain
         on_message(client, userdata, msg)
@@ -98,7 +104,14 @@ def _new_client(secrets: m.Secrets, on_connect: Callable[..., None], on_message:
     return client
 
 
-def _on_connect(adapters: Sequence[Adapter], client: mqtt.Client, userdata: Any, flags: Any, rc: Any, *args: Any) -> None:
+def _on_connect(
+    adapters: Sequence[Adapter],
+    client: mqtt.Client,
+    userdata: object,
+    flags: mqtt.ConnectFlags,
+    rc: ReasonCode,
+    *args: object,
+) -> None:
     if rc != 0:
         raise ConnectionRefusedError(f"mqtt: connect refused: {rc}")
     for adapter in adapters:
@@ -118,5 +131,5 @@ def _wait_settled(count: Callable[[], int], timeout: float) -> bool:
     return False
 
 
-def _on_message(on_message: OnMessage, client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
+def _on_message(on_message: OnMessage, client: mqtt.Client, userdata: object, msg: mqtt.MQTTMessage) -> None:
     on_message(msg.topic, msg.payload)

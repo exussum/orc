@@ -1,8 +1,5 @@
 from pathlib import Path
-from typing import Any, NamedTuple
-
-from command_cfg import array, group, scalar
-from orc_engine import cast
+from typing import NamedTuple
 
 import example
 from example import plugins
@@ -13,8 +10,9 @@ from example.dal.interfaces import BarService, FooService
 from example.model import Config, Settings, Widget, Zone
 from example.web import example_bp
 from orc.kernel.declarations import Declaration
+from orc.kernel.grammar import Kind, array, group, integer, scalar
 from orc.kernel.loader import load_plugin_config
-from orc.model import AppContext
+from orc.model import AppContext, PluginConfigs
 
 CONFIG = "example"
 GRAMMAR = """
@@ -24,8 +22,8 @@ zone <group> <name> <value>
 """
 
 
-_SERIALIZERS = {
-    "setting": scalar(Settings, types={"window_hours": cast.int, "http_timeout": cast.int}),
+_SERIALIZERS: dict[str, Kind] = {
+    "setting": scalar(Settings, types={"window_hours": integer, "http_timeout": integer}),
     "widget": array(Widget, types={"value": int}),
     "zone": group(Zone),
 }
@@ -36,8 +34,8 @@ class Services(NamedTuple):
     bar: BarService = globex
 
 
-def declare(config: Any) -> Declaration:
-    s = load_plugin_config(CONFIG, config, GRAMMAR, _SERIALIZERS).setting
+def declare(config: PluginConfigs) -> Declaration:
+    s: Settings = load_plugin_config(CONFIG, config, GRAMMAR, _SERIALIZERS).setting
     return Declaration(
         controllable=["Example"],
         icons={"Example": "beaker"},
@@ -55,4 +53,7 @@ def declare(config: Any) -> Declaration:
 def setup(ctx: AppContext) -> None:
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS)
     sqlite.init_db()
-    ctx.plugin_memory[example] = Config(cfg.setting, cfg.widget, [z for zs in cfg.zone.values() for z in zs])
+    settings: Settings = cfg.setting
+    widgets: list[Widget] = cfg.widget
+    zones: dict[str, list[Zone]] = cfg.zone
+    ctx.plugin_memory[example] = Config(settings, widgets, [z for zs in zones.values() for z in zs])

@@ -1,8 +1,7 @@
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from flask import Blueprint, abort, current_app, request
 
-import orc_extras.react
 from orc_extras.react import plugins
 
 if TYPE_CHECKING:
@@ -13,9 +12,9 @@ app = cast("OrcFlask", current_app)
 
 
 @react_bp.get("/")
-def rules() -> dict[str, Any]:
+def rules() -> dict[str, object]:
     ctx = app.orc
-    state = ctx.plugin_memory[orc_extras.react]
+    state = plugins.state_of(ctx)
     asleep, now = plugins.sleeping(ctx), ctx.api.local_now()
     return {
         "rules": [
@@ -39,6 +38,6 @@ def sleep(name: str) -> dict[str, str | None]:
 
 
 def _known(name: str) -> str:
-    if name not in app.orc.plugin_memory[orc_extras.react].groups:
+    if name not in plugins.state_of(app.orc).groups:
         abort(404)
     return name
