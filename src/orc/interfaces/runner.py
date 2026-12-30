@@ -15,7 +15,6 @@ from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import orc_queue as oq
-from flask import Flask
 from granian import Granian
 from granian.constants import Interfaces
 from granian.log import LogLevels
@@ -25,7 +24,7 @@ from orc import model as m
 from orc.dal import net
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
-from orc.interfaces.web import bp, start_request
+from orc.interfaces.web import OrcFlask, bp, start_request
 from orc.kernel.loader import check_secrets
 from orc.log import ActiveThread, ActiveTrigger, Log, Message
 
@@ -82,7 +81,7 @@ def web() -> None:
     _split_stderr()
     boot = Boot()
     try:
-        app, ctx = _build_app(boot)
+        app = _build_app(boot)
     except Exception:
         traceback.print_exc()
         sys.exit(4)
@@ -95,7 +94,7 @@ def web() -> None:
         port=config.settings.port,
         blocking_threads=1,
         log_level=LogLevels.warning,
-    ).serve(target_loader=partial(_load, app, ctx, boot), wrap_loader=False)
+    ).serve(target_loader=partial(_load, app, boot), wrap_loader=False)
 
 
 def _split_stderr() -> None:
@@ -106,8 +105,8 @@ def _split_stderr() -> None:
     sys.stderr = os.fdopen(saved, "w", buffering=1)
 
 
-def _load(app: Flask, ctx: m.AppContext, boot: Boot) -> Flask:
-    _start_services(ctx, boot)
+def _load(app: OrcFlask, boot: Boot) -> OrcFlask:
+    _start_services(app.orc, boot)
     return app
 
 
@@ -178,7 +177,7 @@ def _start_services(ctx: m.AppContext, boot: Boot) -> None:
     print(f"{api.local_now().isoformat()}: ORC Started", file=sys.stderr, flush=True)
 
 
-def _build_app(boot: Boot) -> tuple[Flask, m.AppContext]:
+def _build_app(boot: Boot) -> OrcFlask:
     step = partial(_step, boot)
     with step("config load"):
         config.load()
@@ -192,15 +191,16 @@ def _build_app(boot: Boot) -> tuple[Flask, m.AppContext]:
     scheduler = Scheduler(settings.jobs_db, settings.tz)
     ctx = m.AppContext(scheduler, api.runtime(), log=boot.log)
     api.set_ctx(ctx)
-    return _build_flask(ctx), ctx
+    return _build_flask(ctx)
 
 
-def _build_flask(ctx: m.AppContext) -> Flask:
-    app = Flask("orc")
+def _build_flask(ctx: m.AppContext) -> OrcFlask:
+    app = OrcFlask("orc")
     app.config["TEMPLATES_AUTO_RELOAD"] = True
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
+    app.orc = ctx
     app.jinja_env.globals.update(build_sha=_build.SHA, build_time=_build.BUILD_TIME)
-    app.before_request(partial(start_request, ctx))
+    app.before_request(start_request)
     app.register_blueprint(bp)
     for plugin, namespace, plugin_bp in config.registry.blueprints:
         app.register_blueprint(plugin_bp, url_prefix=f"/api/{plugin}/{namespace}")

@@ -2,12 +2,13 @@ import socket
 from dataclasses import asdict
 from typing import Any
 
-from flask import Blueprint, g, request
+from flask import Blueprint, request
 from orc_engine import cast
 from orc_engine import model as em
 
 import orc_extras.lg_ac as lg_ac
 from orc import model as m
+from orc.interfaces.web import context
 from orc.log import ActiveTrigger
 from orc_extras.lg_ac import api
 from orc_extras.lg_ac.dal import capture
@@ -36,7 +37,7 @@ def device_certificate(device_id: str) -> dict[str, Any] | list[Any]:
     body = request.get_json(force=True)
     signed = api.sign_device_csr(body["csr"].encode(), device_id)
     ActiveTrigger.set(m.Broker(name=device_id, origin=SOURCE, log_source=LogSource.LG_AC))
-    g.orc.log.write(m.Text("AC {id}: paired", id=device_id[:8]))
+    context().log.write(m.Text("AC {id}: paired", id=device_id[:8]))
     return api.cert_response(signed)
 
 
@@ -62,7 +63,7 @@ def state() -> dict[str, Any] | list[Any]:
 def command() -> dict[str, Any] | list[Any]:
     body = dict(request.get_json(force=True))
     device_id = body.pop("device", None)
-    unit = next((d for d in g.orc.config.devices.AC if str(d.value) == device_id), None)
+    unit = next((d for d in context().config.devices.AC if str(d.value) == device_id), None)
     if unit is None:
         return {"error": "no device"}
     current = _units().get(device_id, m.AcState())
@@ -77,14 +78,14 @@ def command() -> dict[str, Any] | list[Any]:
         )
         if asked.fan_mode is None or asked.temperature is None:
             return {"error": "a setpoint needs fan_mode and temperature"}
-    g.orc.log.write(m.Text("AC {id}: {asked}", id=device_id[:8], asked=asked))
-    g.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
+    context().log.write(m.Text("AC {id}: {asked}", id=device_id[:8], asked=asked))
+    context().api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
     return {"status": "sent", "device": device_id, "command": str(asked)}
 
 
 def _state() -> State:
-    return cast.instance(g.orc.plugin_state[lg_ac], State)
+    return cast.instance(context().plugin_state[lg_ac], State)
 
 
 def _units() -> dict[str, m.AcState]:
-    return {state.device.id: m.AcState(**state.attributes) for state in g.orc.api.device_states() if state.device.source == SOURCE}
+    return {state.device.id: m.AcState(**state.attributes) for state in context().api.device_states() if state.device.source == SOURCE}
