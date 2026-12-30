@@ -23,7 +23,8 @@ def drive_minutes(key: str, origin: str, dest: str, timeout: int) -> int:
         if response.status_code == 400:
             sqlite.delete_geocode(dest)
         raise
-    return round(response.json()["routes"][0]["summary"]["travelTimeInSeconds"] / 60)
+    seconds: int = response.json()["routes"][0]["summary"]["travelTimeInSeconds"]
+    return round(seconds / 60)
 
 
 def _lookup(key: str, address: str, timeout: int) -> tuple[float, float] | None:

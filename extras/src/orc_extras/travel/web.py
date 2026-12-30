@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from flask import Blueprint, current_app, request
 
@@ -14,7 +14,7 @@ app = cast("OrcFlask", current_app)
 
 
 @travel_bp.get("/")
-def upcoming() -> dict:
+def upcoming() -> dict[str, Any]:
     trips = sorted(((j.id, cast(TravelJob, j.payload)) for j in app.orc.scheduler.jobs(plugins.QUEUE)), key=lambda t: t[1].arrive)
     return {
         "jobs": [
@@ -35,7 +35,7 @@ def upcoming() -> dict:
 
 
 @travel_bp.post("/")
-def create() -> tuple[dict, int]:
+def create() -> tuple[dict[str, Any], int]:
     ctx = app.orc
     data = request.get_json(silent=True) or {}
     target = (data.get("target") or "").strip()
@@ -68,7 +68,7 @@ def create() -> tuple[dict, int]:
 
 
 @travel_bp.delete("/<jid>")
-def delete(jid: str) -> tuple[dict | str, int]:
+def delete(jid: str) -> tuple[dict[str, str] | str, int]:
     if not app.orc.scheduler.cancel(jid, plugins.QUEUE):
         return {"error": "not found"}, 404
     return "", 204

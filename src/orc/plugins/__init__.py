@@ -6,7 +6,7 @@ from datetime import timedelta
 from orc_engine import model as em
 
 from orc import model as m
-from orc.decorators import connected  # noqa: F401
+from orc.decorators import connected as connected
 from orc.log import Message
 
 _LIGHT_TEST_WINDOW = timedelta(minutes=10)

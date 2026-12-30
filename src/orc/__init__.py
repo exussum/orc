@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from command_cfg import ConfigError
+from orc_engine import model as em
 
 from orc import model as m
 from orc.collections import of_type
@@ -26,6 +27,10 @@ class ConfigNotLoadedError(AttributeError):
 
 
 class Config:
+    providers: Services
+    routines: dict[str, em.Rule[m.Devices]]
+    themes: dict[str, m.Theme]
+
     def __init__(self) -> None:
         globals()["config"] = self
 
@@ -69,7 +74,8 @@ class Config:
         return tuple(p for p in self.plugins if p.section == section)
 
     def services_for[S](self, services: type[S]) -> S:
-        return self.services[services]
+        chosen: S = self.services[services]
+        return chosen
 
     def _check_secrets(self, secrets: m.Secrets) -> None:
         if self.providers.secrets is secrets_stub:

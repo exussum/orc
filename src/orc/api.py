@@ -27,7 +27,9 @@ from orc import model as m
 from orc.collections import of_type
 from orc.dal import broker, net, push, sqlite
 from orc.dal.sqlite import durations as _durations
-from orc.dal.sqlite import init_db, load_durations, update_avg  # noqa: F401
+from orc.dal.sqlite import init_db as init_db
+from orc.dal.sqlite import load_durations as load_durations
+from orc.dal.sqlite import update_avg as update_avg
 from orc.kernel.declarations import Declaration
 from orc.log import ActiveThread, ActiveTrigger, LogContext, Message
 
@@ -842,7 +844,7 @@ def _dispatch_usb(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) 
         case m.ON | m.OFF | m.STOP | m.PAUSE | m.RESUME:
             raise ValueError(f"USB devices don't support state {command.value!r}")
         case _:
-            config.providers.audio.alert(w, command.value)
+            config.providers.audio.alert(w, engine_cast.instance(command.value, str))
 
 
 def _dispatch_ac(ctx: m.AppContext, w: m.DeviceEnum, command: em.Command[Any]) -> None:
@@ -892,6 +894,7 @@ def log_external(status: m.Status) -> None:
 
 
 def _alarm_device(severity: m.Alarm) -> m.DeviceEnum:
+    device: m.DeviceEnum | None
     match severity:
         case m.Alarm.WARNING:
             device = config.settings.warning_device

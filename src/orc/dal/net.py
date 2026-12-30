@@ -6,7 +6,7 @@ import time
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, tzinfo
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from bleak import BleakScanner
 from bleak.backends.device import BLEDevice
@@ -198,7 +198,7 @@ def _probe_lan(targets: list[_Target]) -> set[str]:
     if not targets:
         return set()
     # A sleeping phone ignores broadcast ARP but wakes for unicast; an iPhone may only answer mDNS. Replies get lost, so repeat.
-    probes: list = [Ether(dst=t.mac) / ARP(pdst=t.ip, hwdst=t.mac) for t in targets]
+    probes: list[Any] = [Ether(dst=t.mac) / ARP(pdst=t.ip, hwdst=t.mac) for t in targets]
     probes.append(
         Ether(dst="01:00:5e:00:00:fb")
         / IP(dst="224.0.0.251", ttl=255)

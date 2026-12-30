@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from flask import Blueprint, abort, current_app, request
 
@@ -13,7 +13,7 @@ app = cast("OrcFlask", current_app)
 
 
 @react_bp.get("/")
-def rules() -> dict:
+def rules() -> dict[str, Any]:
     ctx = app.orc
     state = ctx.plugin_memory[orc_extras.react]
     asleep, now = plugins.sleeping(ctx), ctx.api.local_now()
@@ -31,7 +31,7 @@ def rules() -> dict:
 
 
 @react_bp.get("/<path:name>/sleep")
-def sleep(name: str) -> dict:
+def sleep(name: str) -> dict[str, str | None]:
     if request.args.get("sleeping") == "1":
         return {"sleeping_until": plugins.sleep(app.orc, _known(name)).isoformat()}
     plugins.wake(app.orc, _known(name))

@@ -153,7 +153,8 @@ def _biggest_first(problem: dlx.DLX, sizes: list[int]) -> int:
     def rank(constraint: int) -> tuple[int, int]:
         return -sizes[problem.N[constraint]], problem.S[constraint]
 
-    best = node = problem.R[problem.header]
+    best: int = problem.R[problem.header]
+    node = best
     while (node := problem.R[node]) != problem.header:
         best = min(best, node, key=rank)
     return best

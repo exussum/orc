@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 import requests
 from yarl import URL
@@ -21,6 +22,6 @@ def arrival(key: str, iata: str, when: datetime, airport: str | None, timeout: i
     return _time(a), a["airport"]["name"], a.get("terminal")
 
 
-def _time(point: dict) -> datetime:
+def _time(point: dict[str, Any]) -> datetime:
     t = point.get("revisedTime") or point.get("predictedTime") or point["scheduledTime"]
     return datetime.fromisoformat(t["utc"].replace(" ", "T"))

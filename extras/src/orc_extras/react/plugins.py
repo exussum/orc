@@ -20,7 +20,7 @@ JOB_ID = "react"
 
 
 def sleep(ctx: m.AppContext, name: str) -> datetime:
-    state = ctx.plugin_memory[orc_extras.react]
+    state: State = ctx.plugin_memory[orc_extras.react]
     until = ctx.api.local_now() + state.groups[name].pause
     ctx.plugin_state.update(orc_extras.react, lambda old: (*_others(old, name), (name, until)))
     for watch in state.watches:

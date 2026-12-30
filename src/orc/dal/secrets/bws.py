@@ -109,4 +109,5 @@ def _api_post(url: str, token: str, body: dict[str, Any]) -> Any:
 
 def _get_url_value(url: str) -> str:
     with urlopen(url, timeout=orc.config.settings.http_timeout) as response:  # nosemgrep: dynamic-urllib-use-detected
-        return response.readline().decode("utf-8").strip()
+        line: bytes = response.readline()
+    return line.decode("utf-8").strip()

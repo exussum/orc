@@ -102,8 +102,9 @@ def _routine_commands(ctx: AppContext, name: str) -> Commands:
 
 
 def _rule(ctx: AppContext, **values: Any) -> str:
-    ctx.config.ad_hoc_routines[values["routine"]]
-    return values["routine"]
+    routine: str = values["routine"]
+    ctx.config.ad_hoc_routines[routine]
+    return routine
 
 
 def _timed(ctx: AppContext, **values: Any) -> Timed:

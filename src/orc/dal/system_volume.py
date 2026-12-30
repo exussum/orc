@@ -27,7 +27,7 @@ def get_volume(serial: str) -> int:
     if _platform() == "darwin":
         out = subprocess.run(["osascript", "-e", "output volume of (get volume settings)"], check=True, capture_output=True, text=True)
         return int(out.stdout.strip())
-    return _alsa_mixer(serial).getvolume()[0]
+    return int(_alsa_mixer(serial).getvolume()[0])
 
 
 def list_usb_audio_devices() -> list[UsbAudioDevice]:

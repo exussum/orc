@@ -41,7 +41,8 @@ def fetch_state(device: m.DeviceEnum) -> m.SoundState:
 def download_youtube(id: str, path: Path) -> str:
     with yt_dlp.YoutubeDL({**_YDL_OPTS, "outtmpl": str(path)}) as ydl:
         info = ydl.extract_info(id, download=True)
-    return info.get("title", "Audio Stream")
+    title: str = info.get("title", "Audio Stream")
+    return title
 
 
 def speak(device: m.DeviceEnum, text: str) -> None:

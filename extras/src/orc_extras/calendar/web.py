@@ -8,7 +8,7 @@ from yarl import URL
 from orc import model as m
 from orc_extras.calendar import api, plugins
 from orc_extras.calendar.api import EventDestination
-from orc_extras.calendar.plugins import ALARM
+from orc_extras.calendar.plugins import ALARM, CalendarJob
 
 if TYPE_CHECKING:
     from orc.interfaces.web import OrcFlask
@@ -25,7 +25,7 @@ def index() -> str:
     last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(app.orc.api.local_now().timestamp())]
     alarms = sorted(app.orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
     days = [
-        (f"{day:%A, %B %-d}", [_card(j.payload.destination) for j in day_jobs])
+        (f"{day:%A, %B %-d}", [_card(cast(CalendarJob, j.payload).destination) for j in day_jobs])
         for day, day_jobs in groupby(alarms, key=lambda j: j.run_at.date())
     ]
     if last_hour:

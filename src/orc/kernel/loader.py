@@ -316,7 +316,7 @@ def _include(objects: dict[str, Any], spec: str) -> tuple[em.Command[em.Conditio
     if (match := _INCLUDE.fullmatch(spec.strip())) is None:
         raise ValueError(f"Invalid include {spec!r}: expected NAME or NAME - <devices>")
     name, minus = match.groups()
-    named = objects["command"]
+    named: dict[str, tuple[em.Command[em.Condition, m.Devices], ...]] = objects["command"]
     if (commands := named.get(name)) is None:
         raise ValueError(f"Unknown command {name!r}: expected one of {tuple(named)}")
     if minus:

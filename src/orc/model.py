@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from flask import Blueprint
 
     from orc import Config as OrcConfig
+    from orc import api as _api
     from orc.log import Log
 
 
@@ -623,9 +624,49 @@ class Scheduler(Protocol):
     def add_listener(self, event: Event, fn: Callable[..., None]) -> None: ...
 
 
+def _import_api() -> Any:
+    return importlib.import_module("orc.api")
+
+
 def _log() -> Log:
-    api, log = importlib.import_module("orc.api"), importlib.import_module("orc.log")
-    return log.Log(api.local_now, api.notify)
+    api = _import_api()
+    log: Log = importlib.import_module("orc.log").Log(api.local_now, api.notify)
+    return log
+
+
+if TYPE_CHECKING:
+
+    class Api:  # what plugins use of orc.api: as a plain module, mypy would check none of it
+        DEFAULT_ALERT_PATH: str
+        add_listener = staticmethod(_api.add_listener)
+        add_state_provider = staticmethod(_api.add_state_provider)
+        alert = staticmethod(_api.alert)
+        calculate_theme = staticmethod(_api.calculate_theme)
+        capture_acs = staticmethod(_api.capture_acs)
+        capture_lights = staticmethod(_api.capture_lights)
+        check_presence = staticmethod(_api.check_presence)
+        delete_all_presence = staticmethod(_api.delete_all_presence)
+        device_state = staticmethod(_api.device_state)
+        device_states = staticmethod(_api.device_states)
+        dewpoint = staticmethod(_api.dewpoint)
+        dispatch = staticmethod(_api.dispatch)
+        fetch_jobs = staticmethod(_api.fetch_jobs)
+        local_now = staticmethod(_api.local_now)
+        notify = staticmethod(_api.notify)
+        override_scene = staticmethod(_api.override_scene)
+        pause_presence = staticmethod(_api.pause_presence)
+        present_names = staticmethod(_api.present_names)
+        reader = staticmethod(_api.reader)
+        rebuild_iot_schedule = staticmethod(_api.rebuild_iot_schedule)
+        receive_mqtt = staticmethod(_api.receive_mqtt)
+        register_adapter = staticmethod(_api.register_adapter)
+        replay_day = staticmethod(_api.replay_day)
+        restore_scene = staticmethod(_api.restore_scene)
+        resume_presence = staticmethod(_api.resume_presence)
+        run_action = staticmethod(_api.run_action)
+        sound_states = staticmethod(_api.sound_states)
+        squish = staticmethod(_api.squish)
+        tv_toggle = staticmethod(_api.tv_toggle)
 
 
 @dataclass
@@ -640,7 +681,7 @@ class AppContext:
     plugin_memory: dict[ModuleType, Any] = field(default_factory=dict)  # settings, and anything mutable
     log: Log = field(default_factory=_log)
     config: OrcConfig = field(default_factory=lambda: importlib.import_module("orc").config)
-    api: ModuleType = field(default_factory=lambda: importlib.import_module("orc.api"))
+    api: Api = field(default_factory=_import_api)
     orc: ModuleType = field(default_factory=lambda: importlib.import_module("orc"))
 
 
@@ -787,9 +828,10 @@ class DeviceNamespace:
 
     def device(self, kind: str, name: str) -> DeviceEnum | None:
         try:
-            return vars(self)[kind][name]
+            member: DeviceEnum = vars(self)[kind][name]
         except KeyError:
             return None
+        return member
 
     def items(self) -> ItemsView[str, type[DeviceEnum]]:
         return vars(self).items()

@@ -80,11 +80,13 @@ python_version = "3.14"
 files = ["src/orc", "extras/src/orc_extras"]
 mypy_path = ["extras/src"]
 ignore_missing_imports = true
-warn_unused_ignores = true
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
+strict = true
 disable_error_code = ["type-abstract"]
 enable_error_code = ["explicit-override"]
+
+[[tool.mypy.overrides]]
+module = ["command_cfg.*", "paho.*"]  # they don't mark what they export
+implicit_reexport = true
 
 [tool.pytest.ini_options]
 minversion = "9.0"
