@@ -1,7 +1,7 @@
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any, NamedTuple
-from uuid import UUID, uuid4
+from uuid import UUID, uuid7
 
 from orc_engine import cast
 from orc_engine import model as em
@@ -38,8 +38,7 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
         # the scheduler's coordinator; None grace so a busy coordinator delays, never drops.
 
         previous = _state(ctx).visit
-        visit = previous or Visit(uuid4(), frozenset(ctx.api.present_names()))
-        ctx.plugin_state[orc_extras.entrance_sensor] = State(visit)
+        ctx.plugin_state[orc_extras.entrance_sensor] = State(visit := previous or Visit(uuid7(), frozenset(ctx.api.present_names())))
         ActiveTrigger.update(log_source=Log.ENTRANCE)
         ActiveThread.set(visit.thread)
         if not previous:
