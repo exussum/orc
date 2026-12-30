@@ -10,7 +10,7 @@ import orc_extras.entrance_sensor
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import cast_device, load_plugin_config
 from orc.model import AppContext, Commands, DeviceEnum, Routine
-from orc_extras.entrance_sensor import plugins
+from orc_extras.entrance_sensor import api
 
 # Presence is paused and purged at the door event, so cleanup only counts tags
 # heard after it.
@@ -86,8 +86,8 @@ def setup(ctx: AppContext) -> None:
         raise ValueError(f"unknown listener {sensor.setting.listener!r} — expected one of {names}")
     if ctx.config.tags and sensor.setting.cleanup_delay_minutes < MIN_BLE_CLEANUP_MINUTES:
         raise ValueError(f"cleanup_delay_minutes {sensor.setting.cleanup_delay_minutes} — BLE tags need at least {MIN_BLE_CLEANUP_MINUTES}")
-    ctx.plugin_state[orc_extras.entrance_sensor] = plugins.State()
-    ctx.api.add_listener(partial(plugins._on_event, ctx, sensor))
+    ctx.plugin_state[orc_extras.entrance_sensor] = api.State()
+    ctx.api.add_listener(partial(api._on_event, ctx, sensor))
 
 
 def _routine_commands(ctx: AppContext, name: str) -> Commands:

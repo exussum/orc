@@ -9,8 +9,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from orc_extras import lg_ac
+from orc_extras.lg_ac import api, web
 from orc_extras.lg_ac import model as m
-from orc_extras.lg_ac import plugins, web
 from orc_extras.lg_ac.dal import protocol
 from orc_extras.lg_ac.dal.mqtt import stub
 from orc_extras.lg_ac.dal.mqtt.thinq import Thinq
@@ -453,7 +453,7 @@ def test_ac_status_rows_decode_per_dev():
     unit = SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label="Living Room AC")
     stub.set_state(unit, AcState("on", "cool", "low", 72, current_temperature=77))
     ctx = _orc(unit)
-    assert plugins.ac_status(stub.Thinq({}, _untapped), ctx) == [
+    assert api.ac_status(stub.Thinq({}, _untapped), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label="Living Room AC",
@@ -464,7 +464,7 @@ def test_ac_status_rows_decode_per_dev():
 
 def test_ac_status_disconnected_dev_blank():
     ctx = _orc(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label=None))
-    assert plugins.ac_status(stub.Thinq({}, _untapped), ctx) == [
+    assert api.ac_status(stub.Thinq({}, _untapped), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label=None,
@@ -503,7 +503,7 @@ def test_stub_ac_already_as_asked_says_nothing(ac_statuses):
 
 
 def test_capture_endpoint_dumps_recorded_frames(flask_client, web_ctx):
-    lg_ac.plugins.record_frame(web_ctx, "clip/topic", {"cmd": "device_packet", "data": "0102"})
+    lg_ac.api.record_frame(web_ctx, "clip/topic", {"cmd": "device_packet", "data": "0102"})
     frames = flask_client.get("/capture").get_json()
     assert frames[-1]["topic"] == "clip/topic"
     assert frames[-1]["payload"] == {"cmd": "device_packet", "data": "0102"}

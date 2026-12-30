@@ -22,7 +22,7 @@ from orc.model import (
     Devices,
     OutsideTemperatureSubject,
 )
-from orc_extras.react import model, plugins
+from orc_extras.react import api, model
 from orc_extras.react.model import (
     TRIGGERS,
     AcIs,
@@ -70,7 +70,7 @@ def setup(ctx: AppContext) -> tuple[em.Watch[Devices], ...]:
     watches = tuple(reaction.watch for reaction in cfg.react)
     ctx.plugin_state[orc_extras.react] = model.State(watches, _group(cfg.react))
     sources = {reaction.source.value: reaction.source for reaction in cfg.react}
-    ctx.api.add_listener(partial(plugins._on_event, ctx, sources))
+    ctx.api.add_listener(partial(api._on_event, ctx, sources))
     return watches
 
 

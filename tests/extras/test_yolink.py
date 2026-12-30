@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 from orc_extras import yolink
-from orc_extras.yolink import plugins
+from orc_extras.yolink import api
+from orc_extras.yolink.api import STATE_DRY, STATE_WET
 from orc_extras.yolink.dal import stub, yosmart
 from orc_extras.yolink.dal.yosmart import report
-from orc_extras.yolink.plugins import STATE_DRY, STATE_WET
 
 import orc
 from orc import model as m
@@ -28,12 +28,12 @@ def leak_registry(harness_registry, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def adapter(ctx, leak_registry):
-    ctx.plugin_state[yolink] = plugins.State()
-    adapter = stub.YoLink(ctx, partial(plugins._on_connection, ctx))
+    ctx.plugin_state[yolink] = api.State()
+    adapter = stub.YoLink(ctx, partial(api._on_connection, ctx))
 
     def receive(topic, payload):
         for status in adapter.decode(topic, json.loads(payload)):
-            plugins._on_event(ctx, status)
+            api._on_event(ctx, status)
 
     ctx.api.receive_mqtt.side_effect = receive
     ctx.api.device_states.side_effect = adapter.snapshot
@@ -49,7 +49,7 @@ def _alarms(ctx):
 
 
 def _kitchen(ctx):
-    (kitchen,) = plugins.leak_state(ctx)
+    (kitchen,) = api.leak_state(ctx)
     return kitchen.details
 
 
@@ -107,7 +107,7 @@ def test_going_offline_is_only_logged(ctx):
 
 def test_cloud_drop_is_announced(ctx, adapter):
     adapter.start()
-    plugins._on_connection(ctx, False)
+    api._on_connection(ctx, False)
     assert texts(ctx) == ["YoLink connected", "YoLink disconnected"]
     assert _alarms(ctx) == [ATTENTION, ATTENTION]
 
@@ -120,12 +120,12 @@ def test_later_logins_say_nothing(ctx, adapter):
 
 def test_first_connection_is_not_pushed(ctx, adapter):
     adapter.start()
-    plugins._on_connection(ctx, False)
+    api._on_connection(ctx, False)
     assert [line.notified for line in ctx.log.lines()] == [True, False]  # newest first
 
 
 def _end_drill(ctx):
-    (end,) = queued(ctx, plugins._end_test)
+    (end,) = queued(ctx, api._end_test)
     run_job(end, ctx)
 
 
@@ -171,7 +171,7 @@ def yosmart_says(monkeypatch):
 def _log_in(ctx):
     stop = threading.Event()
     stop.wait = lambda seconds: stop.set()
-    yosmart._run(ctx, partial(plugins._on_connection, ctx), stop)
+    yosmart._run(ctx, partial(api._on_connection, ctx), stop)
 
 
 def test_wet_sensor_alarms_at_login(ctx, yosmart_says):
@@ -186,7 +186,7 @@ def test_failed_reading_is_survived(ctx, yosmart_says):
 
 
 def test_third_drop_in_a_minute_counts(ctx, yosmart_says):
-    yosmart.connect("token", ctx, partial(plugins._on_connection, ctx), timeout=1)
+    yosmart.connect("token", ctx, partial(api._on_connection, ctx), timeout=1)
     client = yosmart.mqtt.Client.return_value
     client.on_connect(client, None, None, 0)
     for connected in (True, True, False):
@@ -195,7 +195,7 @@ def test_third_drop_in_a_minute_counts(ctx, yosmart_says):
 
 
 def test_cloud_leak_report_alarms(ctx, yosmart_says):
-    yosmart.connect("token", ctx, partial(plugins._on_connection, ctx), timeout=1)
+    yosmart.connect("token", ctx, partial(api._on_connection, ctx), timeout=1)
     client = yosmart.mqtt.Client.return_value
     payload = json.dumps({"data": {"state": STATE_WET}}).encode()
     client.on_message(client, None, SimpleNamespace(topic="yl-home/home/leak-1/report", payload=payload))

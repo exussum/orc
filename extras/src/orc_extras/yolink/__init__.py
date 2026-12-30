@@ -6,9 +6,9 @@ from typing import Any, NamedTuple
 import orc_extras.yolink
 from orc.kernel.declarations import Declaration
 from orc.model import AppContext
-from orc_extras.yolink import plugins
+from orc_extras.yolink import api
+from orc_extras.yolink.api import test_alarm  # noqa: F401
 from orc_extras.yolink.dal import yosmart
-from orc_extras.yolink.plugins import test_alarm  # noqa: F401
 
 _log = logging.getLogger(__name__)
 
@@ -18,13 +18,13 @@ class Services(NamedTuple):
 
 
 def setup(ctx: AppContext) -> None:
-    ctx.plugin_state[orc_extras.yolink] = plugins.State()
-    ctx.api.add_state_provider("YoLink Sensor", partial(plugins.leak_state, ctx))
+    ctx.plugin_state[orc_extras.yolink] = api.State()
+    ctx.api.add_state_provider("YoLink Sensor", partial(api.leak_state, ctx))
     if not len(ctx.config.devices.Leak):
         _log.info("yolink: no Leak devices in config.ccfg, skipping")
         return
-    ctx.api.register_adapter(ctx.config.services_for(Services).cloud.YoLink(ctx, partial(plugins._on_connection, ctx)))
-    ctx.api.add_listener(partial(plugins._on_event, ctx))
+    ctx.api.register_adapter(ctx.config.services_for(Services).cloud.YoLink(ctx, partial(api._on_connection, ctx)))
+    ctx.api.add_listener(partial(api._on_event, ctx))
 
 
 def declare(config: Any) -> Declaration:

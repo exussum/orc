@@ -1,4 +1,4 @@
-from orc_extras.yolink.plugins import STATE_DRY, STATE_WET
+from orc_extras.yolink.api import STATE_DRY, STATE_WET
 
 from orc import api, config
 from orc import model as m

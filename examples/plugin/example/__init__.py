@@ -5,7 +5,7 @@ from command_cfg import array, group, scalar
 from orc_engine import cast
 
 import example
-from example import plugins
+from example import api
 from example.dal import sqlite
 from example.dal.bar import globex
 from example.dal.foo import acme
@@ -41,8 +41,8 @@ def declare(config: Any) -> Declaration:
     return Declaration(
         controllable=["Example"],
         icons={"Example": "beaker"},
-        dispatch={"Example": plugins._dispatch},
-        state_providers={"Example Status": plugins.status},
+        dispatch={"Example": api._dispatch},
+        state_providers={"Example Status": api.status},
         services=Services,
         setup=[setup],
         scripts=[Path(__file__).parent / "static" / "example.js"],

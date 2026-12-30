@@ -5,11 +5,11 @@ from command_cfg import ConfigError
 from orc_engine import engine
 from orc_engine import model as em
 from orc_extras import react
-from orc_extras.react import model, plugins, web
+from orc_extras.react import api, model, web
 from orc_queue import api as queue_api
 
 import orc
-from orc import api
+from orc import api as orc_api
 from orc import model as m
 from orc.dal.hub import hubitat
 from orc.interfaces.web import OrcFlask
@@ -29,10 +29,10 @@ _OPTION_ERRORS = [
 def ctx(ctx, frozen_clock):
     ctx.engine = engine.Runtime(UTC)
     ctx.api.reader.return_value = _world_read(ctx)
-    ctx.api.squish.side_effect = lambda commands, **kwargs: api.squish(commands, **kwargs)
+    ctx.api.squish.side_effect = lambda commands, **kwargs: orc_api.squish(commands, **kwargs)
     ctx.api.capture_acs.return_value = (m.AcStatus(AC.BEDROOM, m.AcState(power=m.OFF)),)
     ctx.config.registry = orc.config.registry
-    ctx.api.dewpoint.side_effect = api.dewpoint
+    ctx.api.dewpoint.side_effect = orc_api.dewpoint
     ctx.plugin_state[react] = model.State((), ())
     return ctx
 
@@ -51,7 +51,7 @@ def _edge(status):
 
 def deliver(ctx, status, trigger=None):
     ActiveTrigger.set(trigger or _edge(status))
-    plugins._on_event(ctx, ctx.sources, status)
+    api._on_event(ctx, ctx.sources, status)
     for job in [job for job in ctx.scheduler.jobs(m.Queue.ADHOC) if job.name == "React"]:
         ctx.scheduler.cancel(job.id, m.Queue.ADHOC)
         run_job(job, ctx)
@@ -90,15 +90,15 @@ def pending_jobs(ctx, react_rules, device_report):
 def test_event_queued_not_run_on_mqtt_thread(ctx, react_rules):
     status = m.Status(m.Device("3", "LAMP", "hubitat"), "switch", m.OFF, m.ON, hubitat.HubitatSource.HUBITAT)
     ActiveTrigger.set(EVENT)
-    plugins._on_event(ctx, ctx.sources, status)
+    api._on_event(ctx, ctx.sources, status)
     ctx.api.dispatch.assert_not_called()
-    (job,) = queued(ctx, plugins._run_event)
+    (job,) = queued(ctx, api._run_event)
     assert (job.payload, job.name) == ((ctx.sources, status), "React")
 
 
 def test_unwatched_dev_event_queues_nothing(ctx, react_rules):
     ActiveTrigger.set(EVENT)
-    plugins._on_event(ctx, ctx.sources, m.Status(m.Device("999", "other", "hubitat"), "switch", m.OFF, m.ON, hubitat.HubitatSource.HUBITAT))
+    api._on_event(ctx, ctx.sources, m.Status(m.Device("999", "other", "hubitat"), "switch", m.OFF, m.ON, hubitat.HubitatSource.HUBITAT))
     assert queued(ctx) == []
 
 
@@ -118,8 +118,8 @@ def dispatches(ctx):
 @pytest.fixture
 def deferred_run(ctx):
     def deferred_run():
-        (job,) = queued(ctx, plugins._run_react)
-        plugins._run_react(job.payload, ctx=ctx)
+        (job,) = queued(ctx, api._run_react)
+        api._run_react(job.payload, ctx=ctx)
 
     return deferred_run
 
@@ -141,7 +141,7 @@ def test_cooldown_option_overrides_default(react_rules):
 
 def test_switch_on_scheds_reaction(ctx, react_rules, device_report):
     device_report("3", {"switch": m.ON}, m.OFF, EVENT)
-    (job,) = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, api._run_react)
     assert job.id.startswith("react-")
     assert isinstance(job.payload, em.Defer)
 
@@ -167,14 +167,14 @@ def test_switch_off_cancels_pending_jobs(ctx, pending_jobs, device_report):
 
 def test_sleeping_rule_scheds_only_recheck(ctx, react_rules, device_report):
     ActiveTrigger.set(TRIGGER)
-    plugins.sleep(ctx, "Lights off")
+    api.sleep(ctx, "Lights off")
     device_report("3", {"switch": m.ON}, m.OFF)
-    assert {job.fn for job in queued(ctx)} == {plugins._recheck}
+    assert {job.fn for job in queued(ctx)} == {api._recheck}
 
 
 def test_sleep_cancels_pending_job(ctx, pending_jobs):
     ActiveTrigger.set(TRIGGER)
-    plugins.sleep(ctx, "Lights off")
+    api.sleep(ctx, "Lights off")
     assert pending_jobs not in {job.id for job in queued(ctx)}
 
 
@@ -182,7 +182,7 @@ def test_queued_run_react_job_dispatches(ctx, ruleset, dispatches, device_report
     # Regression: the queue passes only `ctx` and `payload` by name, so _run_react must name its payload `payload`.
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10), {"3": Light.LAMP})
     device_report("3", {"switch": m.ON}, m.OFF)
-    (job,) = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, api._run_react)
     ctx.frozen.move_to(job.run_at)
     job.context = ctx
     queue_api.run(job)
@@ -276,7 +276,7 @@ def test_if_ac_cool_gates_delayed_rule(ctx, ac_state, fires, ruleset, deferred_r
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ac_report(ac_state)
     device_report("3", {"switch": m.ON}, m.OFF)
-    (job,) = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, api._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires
@@ -288,7 +288,7 @@ def test_if_cast_playing_gates_delayed_rule(ctx, playback, fires, ruleset, defer
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ctx.api.sound_states.return_value = (m.SoundState(Chromecast.KITCHEN, None, 30, playback),)
     device_report("3", {"switch": m.ON}, m.OFF)
-    (job,) = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, api._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires
@@ -300,7 +300,7 @@ def test_if_light_on_gates_delayed_rule(ctx, desk, fires, ruleset, deferred_run,
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ctx.api.device_states.return_value = [m.DeviceState(m.Device("2", "desk", "hubitat"), {"switch": desk}, None)]
     device_report("3", {"switch": m.ON}, m.OFF)
-    (job,) = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, api._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires
@@ -310,7 +310,7 @@ def test_reader_resolves_ac_playback_and_attr(ctx, ac_report):
     ac_report(m.AcState(m.ON, "cool"))
     ctx.api.sound_states.return_value = (m.SoundState(Chromecast.KITCHEN, "s", 30, m.Playback.PLAYING),)
     ctx.api.device_states.return_value = [m.DeviceState(m.Device("2", "desk", "hubitat"), {"switch": m.ON}, None)]
-    read = plugins._reader(ctx)
+    read = api._reader(ctx)
     assert read(model.AcSubject(AC.BEDROOM)) == m.AcState(m.ON, "cool")
     assert read(model.CastSubject(Chromecast.KITCHEN)) == "playing"
     assert read(model.MqttDeviceSubject(Light.DEN, "switch")) == m.ON
@@ -328,7 +328,7 @@ def test_reader_resolves_ac_playback_and_attr(ctx, ac_report):
 )
 def test_reader_calls_fn(ctx, attributes, dewpoint):
     ctx.api.device_states.return_value = [m.DeviceState(m.Device("5", "sensor", "hubitat"), attributes, None)] if attributes else []
-    assert plugins._reader(ctx)(_dewpoint_of(Sensor.HALL)) == dewpoint
+    assert api._reader(ctx)(_dewpoint_of(Sensor.HALL)) == dewpoint
 
 
 @pytest.mark.parametrize("value, inside", [(65.9, False), (66, True), (119.9, True), (120, False), (None, False)])
@@ -476,33 +476,33 @@ def test_each_line_keeps_pause(ctx, react_rules):
 
 
 def test_rule_pause_expires(ctx, react_rules):
-    plugins.sleep(ctx, "Lights off")
+    api.sleep(ctx, "Lights off")
     ctx.frozen.move_to(NOW + timedelta(minutes=9))
-    assert "Lights off" in plugins.sleeping(ctx)
+    assert "Lights off" in api.sleeping(ctx)
     ctx.frozen.move_to(NOW + timedelta(minutes=10))
-    assert plugins.sleeping(ctx) == {}
+    assert api.sleeping(ctx) == {}
 
 
 def test_wake_clears_sleeping_rule(ctx, react_rules):
     ActiveTrigger.set(TRIGGER)
-    until = plugins.sleep(ctx, "Lights off")
+    until = api.sleep(ctx, "Lights off")
     assert until == NOW + timedelta(minutes=10)
-    assert plugins.sleeping(ctx) == {"Lights off": until}
-    plugins.wake(ctx, "Lights off")
-    assert plugins.sleeping(ctx) == {}
+    assert api.sleeping(ctx) == {"Lights off": until}
+    api.wake(ctx, "Lights off")
+    assert api.sleeping(ctx) == {}
 
 
 def test_wake_leaves_other_rule_sleeping(ctx, react_rules):
-    until = plugins.sleep(ctx, "Desk cools")
-    plugins.sleep(ctx, "Lights off")
-    plugins.wake(ctx, "Lights off")
-    assert plugins.sleeping(ctx) == {"Desk cools": until}
+    until = api.sleep(ctx, "Desk cools")
+    api.sleep(ctx, "Lights off")
+    api.wake(ctx, "Lights off")
+    assert api.sleeping(ctx) == {"Desk cools": until}
 
 
 def test_sleeping_again_moves_wake_time(ctx, react_rules):
-    plugins.sleep(ctx, "Lights off")
+    api.sleep(ctx, "Lights off")
     ctx.frozen.move_to(NOW + timedelta(minutes=5))
-    until = plugins.sleep(ctx, "Lights off")
+    until = api.sleep(ctx, "Lights off")
     assert ctx.plugin_state[react].sleeping == (model.Sleep("Lights off", until),)
 
 
@@ -532,7 +532,7 @@ def test_sleep_endpoint_disables_rules_and_logs(flask_client, ctx, react_rules):
     response = flask_client.get("/Lights%20off/sleep?sleeping=1")
     until = NOW + timedelta(minutes=10)
     assert (response.status_code, response.get_json()) == (200, {"sleeping_until": until.isoformat()})
-    assert plugins.sleeping(ctx) == {"Lights off": until}
+    assert api.sleeping(ctx) == {"Lights off": until}
     assert flask_client.get("/").get_json()["rules"][0]["sleeping_until"] == until.isoformat()
     assert texts(ctx)[-1] == "`Lights off` sleeping until 15:10"
 
@@ -540,7 +540,7 @@ def test_sleep_endpoint_disables_rules_and_logs(flask_client, ctx, react_rules):
 def test_wake_endpoint_enables_rule_and_logs(flask_client, ctx, react_rules):
     ctx.plugin_state[react] = ctx.plugin_state[react]._replace(sleeping=(model.Sleep("Desk stops AC", NOW + timedelta(minutes=10)),))
     assert flask_client.get("/Desk%20stops%20AC/sleep?sleeping=0").get_json() == {"sleeping_until": None}
-    assert plugins.sleeping(ctx) == {}
+    assert api.sleeping(ctx) == {}
     assert texts(ctx)[-1] == "`Desk stops AC` awake"
 
 
@@ -627,7 +627,7 @@ def test_rules_endpoint_reports_cooldown(flask_client, ctx, react_rules, device_
     assert rules["Lights off"]["cooling_until"] == (NOW + model.COOLDOWN).isoformat()
     assert rules["Desk cools"]["cooling_until"] is None
     ctx.frozen.move_to(NOW + model.COOLDOWN)
-    assert plugins.cooling_until(ctx, "Lights off") is None
+    assert api.cooling_until(ctx, "Lights off") is None
 
 
 def test_rules_endpoint_reports_pending_run(flask_client, ctx, react_rules, device_report, deferred_run):

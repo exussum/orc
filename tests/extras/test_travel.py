@@ -6,8 +6,8 @@ import pytest
 import requests
 from orc_engine import cast
 from orc_extras import travel
+from orc_extras.travel import api
 from orc_extras.travel import model as m
-from orc_extras.travel import plugins
 from orc_extras.travel.dal import sqlite as travel_sqlite
 from orc_extras.travel.dal.drive import stub as drive_stub
 from orc_extras.travel.dal.drive import tomtom
@@ -44,7 +44,7 @@ def test_travel_cfg_loads(ctx):
     ctx.config.plugin_configs = plugin_config(travel, "travel")
     ctx.config.services = {travel.Services: travel.Services(drive_stub, flight_stub)}
     travel.setup(ctx)
-    rt = plugins.runtime(ctx)
+    rt = api.runtime(ctx)
     assert rt.settings == m.Settings(
         tomtom_secret="TOMTOM_KEY",
         aerodatabox_secret="AERODATABOX_KEY",
@@ -102,7 +102,7 @@ def test_lookup_regeocodes_after_eviction(monkeypatch, travel_db):
     ],
 )
 def test_is_flight(value, expected):
-    assert plugins.is_flight(value) is expected
+    assert api.is_flight(value) is expected
 
 
 def test_from_submission_flight():
@@ -126,11 +126,11 @@ def test_from_submission_rejects_missing(destination, arrive, error):
 
 
 def test_arrival_flight_uses_backend(flight_travel_job):
-    assert plugins._arrival(_runtime([]), flight_travel_job, UTC) == m.Arrival(ARRIVE, "JFK", "1")
+    assert api._arrival(_runtime([]), flight_travel_job, UTC) == m.Arrival(ARRIVE, "JFK", "1")
 
 
 def test_evaluate_dest_scheds(ctx, home_travel_job):
-    arrival, sched = plugins.evaluate(_with_runtime(ctx, _runtime([])), home_travel_job, UTC, ARRIVE - timedelta(hours=1))
+    arrival, sched = api.evaluate(_with_runtime(ctx, _runtime([])), home_travel_job, UTC, ARRIVE - timedelta(hours=1))
     assert arrival == m.Arrival(ARRIVE, "Home", None)
     assert sched.leave_at == ARRIVE - timedelta(minutes=30)
 
@@ -139,30 +139,30 @@ def test_evaluate_dest_failure_bubbles_reason(ctx):
     _with_runtime(ctx, _runtime([])._replace(drive=SimpleNamespace(drive_minutes=_boom("route unavailable"))))
     job = m.TravelJob("Nowhere", "Nowhere", ARRIVE, set())
     with pytest.raises(ValueError, match="route unavailable"):
-        plugins.evaluate(ctx, job, UTC, ARRIVE - timedelta(hours=1))
+        api.evaluate(ctx, job, UTC, ARRIVE - timedelta(hours=1))
 
 
 def test_evaluate_flight_same_day_checks_aviation(ctx, flight_travel_job):
     _with_runtime(ctx, _runtime([])._replace(flight=SimpleNamespace(arrival=_boom("no such flight"))))
     with pytest.raises(ValueError, match="no such flight"):
-        plugins.evaluate(ctx, flight_travel_job, UTC, ARRIVE)
+        api.evaluate(ctx, flight_travel_job, UTC, ARRIVE)
 
 
 def test_evaluate_flight_future_date_skips_check(ctx, flight_travel_job):
     _with_runtime(ctx, _runtime([])._replace(flight=SimpleNamespace(arrival=_boom("should not be called"))))
-    arrival, sched = plugins.evaluate(ctx, flight_travel_job, UTC, ARRIVE - timedelta(days=5))
+    arrival, sched = api.evaluate(ctx, flight_travel_job, UTC, ARRIVE - timedelta(days=5))
     assert arrival is None
     assert sched.leave_at is None
 
 
 def test_next_run_signals_leave_now_within_10min(home_travel_job):
     now = ARRIVE - timedelta(minutes=35)
-    sched = plugins.next_run(_runtime([]), home_travel_job, now, m.Arrival(ARRIVE, "Home", None))
+    sched = api.next_run(_runtime([]), home_travel_job, now, m.Arrival(ARRIVE, "Home", None))
     assert sched == m.Schedule(ARRIVE - timedelta(minutes=30), None)
 
 
 def test_next_run_marks_late_with_eta(home_travel_job):
-    sched = plugins.next_run(_runtime([]), home_travel_job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
+    sched = api.next_run(_runtime([]), home_travel_job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
     assert sched.late is True
     assert sched.leave_at == ARRIVE - timedelta(minutes=30)
     assert sched.eta == ARRIVE + timedelta(minutes=30)
@@ -175,12 +175,12 @@ def test_next_run_marks_late_with_eta(home_travel_job):
 )
 def test_next_run_leave_adds_time(picked, extras, buffer):
     job = m.TravelJob("Home", "Home", ARRIVE, picked)
-    sched = plugins.next_run(_runtime(extras, buffer=buffer), job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
+    sched = api.next_run(_runtime(extras, buffer=buffer), job, ARRIVE, m.Arrival(ARRIVE, "Home", None))
     assert sched.leave_at == ARRIVE - timedelta(minutes=40)
 
 
 def test_next_run_waits_midnight_if_no_arrival(home_travel_job):
-    sched = plugins.next_run(_runtime([]), home_travel_job, ARRIVE - timedelta(days=1), None)
+    sched = api.next_run(_runtime([]), home_travel_job, ARRIVE - timedelta(days=1), None)
     assert sched == m.Schedule(None, datetime(2026, 1, 1, tzinfo=UTC))
 
 
@@ -193,7 +193,7 @@ def test_next_run_waits_midnight_if_no_arrival(home_travel_job):
     ids=["steps_to_2h_before_leave", "rechecks_10min_within_2h"],
 )
 def test_next_run_next_fire(home_travel_job, now, next_fire):
-    sched = plugins.next_run(_runtime([]), home_travel_job, now, m.Arrival(ARRIVE, "Home", None))
+    sched = api.next_run(_runtime([]), home_travel_job, now, m.Arrival(ARRIVE, "Home", None))
     assert sched.next_fire == next_fire
 
 
@@ -205,7 +205,7 @@ def test_flight_lookup_asks_local_date():
         flight=SimpleNamespace(arrival=lambda key, iata, when, airport, timeout: asked.append(when) or (when, "JFK", None))
     )
     job = m.TravelJob("AA1", "", datetime(2026, 1, 2, 1, tzinfo=UTC), set(), iata="AA1", airport="JFK")
-    plugins._arrival(rt, job, ZoneInfo("America/New_York"))
+    api._arrival(rt, job, ZoneInfo("America/New_York"))
     assert asked[0].date().isoformat() == "2026-01-01"
 
 
@@ -218,7 +218,7 @@ def test_run_job_keeps_trip_on_lookup_failure(ctx, monkeypatch, flight_travel_jo
     monkeypatch.setattr(orc.config, "settings", orc.config.settings._replace(tz=UTC))
     now = ARRIVE - timedelta(hours=3)
     ctx.api.local_now.side_effect = lambda: now
-    plugins.run_job(flight_travel_job, ctx=ctx)
+    api.run_job(flight_travel_job, ctx=ctx)
     (text,) = texts(ctx)
     assert "Couldn't verify flight AA1" in text
     (job,) = queued(ctx)
@@ -228,16 +228,16 @@ def test_run_job_keeps_trip_on_lookup_failure(ctx, monkeypatch, flight_travel_jo
 def test_run_job_syncs_arrive_to_verified_time(ctx, monkeypatch, flight_travel_job):
     verified = ARRIVE + timedelta(hours=10)
     rt = _runtime([])._replace(flight=SimpleNamespace(arrival=lambda *a, **k: (verified, "JFK", None)))
-    monkeypatch.setattr(plugins, "_reschedule", lambda *a, **k: None)
+    monkeypatch.setattr(api, "_reschedule", lambda *a, **k: None)
     _with_runtime(ctx, rt)
     monkeypatch.setattr(orc.config, "settings", orc.config.settings._replace(tz=UTC))
     ctx.api.local_now.side_effect = lambda: ARRIVE - timedelta(hours=3)
-    plugins.run_job(flight_travel_job, ctx=ctx)
+    api.run_job(flight_travel_job, ctx=ctx)
     assert flight_travel_job.arrive == verified
 
 
 def _with_runtime(ctx, rt):
-    ctx.scheduler.queue(plugins.QUEUE, lane=orc.model.Lane.BACKGROUND, persist=True)
+    ctx.scheduler.queue(api.QUEUE, lane=orc.model.Lane.BACKGROUND, persist=True)
     ctx.plugin_state[travel] = m.Config(rt.settings, rt.extras, rt.places)
     ctx.config.secrets.other = {rt.settings.tomtom_secret: "", rt.settings.aerodatabox_secret: ""}
     ctx.config.services = {travel.Services: travel.Services(rt.drive, rt.flight)}
