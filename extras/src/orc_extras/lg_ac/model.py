@@ -19,12 +19,12 @@ class Settings(NamedTuple):
 class Frame(NamedTuple):
     ts: float
     topic: str
-    payload: str  # JSON
+    payload: str
 
 
 class State(NamedTuple):
     settings: Settings
-    frames: tuple[Frame, ...] = ()  # the last ones captured
+    frames: tuple[Frame, ...] = ()
 
 
 class Fieldmap(NamedTuple):

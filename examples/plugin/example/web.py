@@ -5,7 +5,6 @@ example_bp = Blueprint("example", __name__)
 
 @example_bp.route("/", methods=["GET"])
 def index() -> dict:
-    """`from orc.webapp import app`: the AppContext is `app().orc`."""
     raise NotImplementedError
 
 

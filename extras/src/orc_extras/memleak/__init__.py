@@ -40,7 +40,7 @@ class Row(NamedTuple):
 
 class Sample(NamedTuple):
     taken: datetime
-    sizes: tuple[tuple[str, int], ...]  # location, bytes
+    sizes: tuple[tuple[str, int], ...]
     rss: int
     heap: int
     tracer: int

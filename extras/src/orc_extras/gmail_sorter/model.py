@@ -39,5 +39,5 @@ class State(NamedTuple):
     accounts: tuple[Account, ...]
     rules: tuple[Rule, ...]
     classify: tuple[Classify, ...]
-    scanned: tuple[tuple[str, frozenset[str]], ...] = ()  # address, archived mail already looked at
-    notified: tuple[tuple[str, str], ...] = ()  # address, digest of the unread mail it was last told about
+    scanned: tuple[tuple[str, frozenset[str]], ...] = ()
+    notified: tuple[tuple[str, str], ...] = ()

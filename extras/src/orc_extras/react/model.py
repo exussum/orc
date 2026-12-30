@@ -68,8 +68,8 @@ class Group(NamedTuple):
 class State(NamedTuple):
     watches: tuple[em.Watch[m.Devices], ...]
     groups: tuple[Group, ...]
-    delayed: tuple[tuple[em.Watch[Any], datetime], ...] = ()  # when each runs
-    sleeping: tuple[tuple[str, datetime], ...] = ()  # rule name, when it wakes
+    delayed: tuple[tuple[em.Watch[Any], datetime], ...] = ()
+    sleeping: tuple[tuple[str, datetime], ...] = ()
 
     def group(self, name: str) -> Group:
         return next(group for group in self.groups if group.name == name)
