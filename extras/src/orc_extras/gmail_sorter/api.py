@@ -92,24 +92,21 @@ def sort_inbox(
         sqlite.store(address, tracked, rows)
 
 
-def label_archive(box: Mailbox, rules: Sequence[Rule], scanned: set[str]) -> None:
+def label_archive(box: Mailbox, rules: Sequence[Rule]) -> None:
     if not rules:
         return
-    senders = box.list_archived_senders(scanned)
+    senders = box.list_archived_senders()
     targets: dict[str, list[str]] = defaultdict(list)
     for uid, sender in senders.items():
         if label := rule_label(rules, sender):
             targets[label].append(uid)
     for label, group in targets.items():
         box.apply(group, add=(label,))
-    scanned.update(senders)
 
 
-def cycle(
-    address: str, password: str, rules: Sequence[Rule], classify: Sequence[Classify], cutoff: datetime, scanned: set[str], timeout: int
-) -> set[str]:
+def cycle(address: str, password: str, rules: Sequence[Rule], classify: Sequence[Classify], cutoff: datetime, timeout: int) -> set[str]:
     with imap.session(address, password, timeout) as box:
         labels = box.user_labels()
         sort_inbox(box, address, labels, rules, classify, cutoff)
-        label_archive(box, rules, scanned)
+        label_archive(box, rules)
         return {uid for label in labels for uid in box.list_unread(label)}

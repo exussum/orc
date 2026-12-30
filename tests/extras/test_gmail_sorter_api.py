@@ -1,5 +1,5 @@
 import contextlib
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -65,8 +65,8 @@ class FakeBox:
         if imap.INBOX_LABEL in remove:
             self.archived.extend(uids)
 
-    def list_archived_senders(self, skip: Collection[str]) -> dict[str, str]:
-        return {uid: self.texts[uid].sender for uid in self.archived_mail if uid not in skip}
+    def list_archived_senders(self) -> dict[str, str]:
+        return {uid: self.texts[uid].sender for uid in self.archived_mail}
 
     def list_unread(self, label: str) -> list[str]:
         return [f"{label}{i}" for i in range(self.unread.get(label, 0))]
@@ -82,8 +82,8 @@ def box(monkeypatch: pytest.MonkeyPatch) -> FakeBox:
     return fake
 
 
-def run(rules: Sequence[Rule] = (), classify: Sequence[Classify] = ALL, scanned: set[str] | None = None) -> int:
-    return api.cycle(ADDRESS, "placeholder", rules, classify, CUTOFF, set() if scanned is None else scanned, 5)
+def run(rules: Sequence[Rule] = (), classify: Sequence[Classify] = ALL) -> int:
+    return api.cycle(ADDRESS, "placeholder", rules, classify, CUTOFF, 5)
 
 
 def test_guess_is_labelled_and_stays_in_inbox(box: FakeBox) -> None:
@@ -199,10 +199,7 @@ def test_training_reads_capped(box: FakeBox) -> None:
 def test_archive_rules_label_old(box: FakeBox) -> None:
     box.texts |= {"20": Head("Jobs <jobs@linkedin.com>", "", ""), "21": Head("someone@else.test", "", "")}
     box.archived_mail = ["20", "21"]
-    scanned: set[str] = set()
 
-    run([LINKEDIN], scanned=scanned)
-    run([LINKEDIN], scanned=scanned)
+    run([LINKEDIN])
 
     assert box.added == {"LinkedIn": ["20"]}
-    assert scanned == {"20", "21"}

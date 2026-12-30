@@ -11,7 +11,7 @@ Re-check the source before relying on a note.
 Follow them when touching a plugin; don't move code just to match unless asked.
 - `__init__.py`: `CONFIG`, `GRAMMAR`, `declare`, `setup`, and an import of each function a `plugin` line names (`pair_tv`), which core looks up on the package. No handlers or logic.
 - `declare` and `setup` parse config themselves with `load_plugin_config(CONFIG, <config or ctx.config>, GRAMMAR, SERIALIZERS)` (lg_tv and yolink have no config). A job needing config at run time reads what `setup` stored in `ctx.plugin_state` (gmail_sorter) or re-parses (calendar's `schedule_events`), so calendar alone defines `CONFIG`, `GRAMMAR`, `SERIALIZERS` in `plugins.py` and imports them into `__init__.py`. Parsed types `plugins.py` also uses go in `model.py`.
-- `ctx.plugin_state` has one tuple of hashable values per plugin, in memory, first stored by `setup`. It is a NamedTuple, `State` or `Config`, with the parsed settings and what changes: React's `delayed` and `sleeping`, Gmail's `scanned` and `notified`, Memory Leak's `history`, LG AC's captured `frames`. Entrance's `visit`, YoLink's `connected`. To change a value that depends on the old one, read and write inside `with ctx.plugin_state as states:`, which holds the lock; nothing slow in there. calendar, lg_tv: none.
+- `ctx.plugin_state` has one tuple of hashable values per plugin, in memory, first stored by `setup`. It is a NamedTuple, `State` or `Config`, with the parsed settings and what changes: React's `delayed` and `sleeping`, Gmail's `notified`, Memory Leak's `history`, LG AC's captured `frames`. Entrance's `visit`, YoLink's `connected`. To change a value that depends on the old one, read and write inside `with ctx.plugin_state as states:`, which holds the lock; nothing slow in there. calendar, lg_tv: none.
 - `model.py` only for a type (NamedTuple, dataclass, enum, log source) used by more than one module. Present: gmail_sorter, lg_ac, react, travel.
 - `plugins.py`: core-called handlers. Listeners `_on_<thing>`, scheduled jobs `_run_<thing>`, entry points public verbs (`pair`, `sleep`, `wake`). Helpers `_private` unless another module uses them.
 - `web.py`: blueprint `bp`, `@bp.get`/`@bp.post`; imported as `<plugin>_bp`.
@@ -58,7 +58,7 @@ Mechanics: `model/triggers.md`. Plugin specifics:
 - Younger unlabelled mail is labelled (first matching rule, else a classifier guess for unread mail if a `classify` line allows) and tracked in `orc_gmail_sorter` (`jobs_db`): one `(address, msgid, label)` row while young and in the inbox. The row stops relabelling after you remove the label, and keeps it out of training while still on the message.
 - Classifier (`_train`, `_predict`) runs only when unread fresh mail matched no rule; sklearn is imported inside `_train` to keep boot fast.
 - Unread notification is per account: `<account>: N unread`, linking to `https://mail.google.com/mail/?authuser=<address>`, not `/log/`.
-- `label_archive` remembers checked archived UIDs in `State.scanned` for the process lifetime, so each sender is fetched once.
+- `label_archive` fetches the sender of every unlabelled archived mail on each run, 500 per call. The search leaves out mail you sent (`-from:me`).
 
 ## Not yet covered
 `calendar`, `lg_tv`, `memleak`, `travel`, `yolink` behavior; lg_ac protocol and pairing; react's `State`/`Group` bookkeeping and web endpoints.

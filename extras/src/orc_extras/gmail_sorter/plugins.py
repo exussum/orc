@@ -9,7 +9,7 @@ import orc_extras.gmail_sorter
 from orc import model as m
 from orc.log import ActiveTrigger
 from orc_extras.gmail_sorter import api
-from orc_extras.gmail_sorter.model import Account, Log, Notice, Scan, State
+from orc_extras.gmail_sorter.model import Account, Log, Notice, State
 
 FAILED = "Failed: {exc}"
 UNREAD = "{name}: {count} unread"
@@ -27,7 +27,6 @@ def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
     cutoff = ctx.api.local_now() - timedelta(days=state.settings.archive_after_days)
     for account in state.accounts:
         ActiveTrigger.set(m.Trigger(account.name, log_source=Log.GMAIL))
-        scanned = set(dict(state.scanned).get(account.address, ()))
         try:
             unread = api.cycle(
                 account.address,
@@ -35,15 +34,11 @@ def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
                 [rule for rule in state.rules if rule.account == account.name],
                 [line for line in state.classify if line.account == account.name],
                 cutoff,
-                scanned,
                 state.settings.http_timeout,
             )
         except Exception as exc:
             ctx.log.write(m.Text(FAILED, exc=exc))
             continue
-        finally:
-            scans = dict(_state(ctx).scanned) | {account.address: frozenset(scanned)}
-            _update(ctx, scanned=tuple(starmap(Scan, scans.items())))
         _notify_unread(ctx, account, unread)
 
 
