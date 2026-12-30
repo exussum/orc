@@ -62,7 +62,7 @@ class Thinq:
         # decode (paho's network thread) and Flask workers (fetch_state/snapshot)
         # both touch these; LockedDict serializes them, and each update stores a fresh
         # dict so a reader iterating a returned snapshot never races an in-place
-        # mutation. Keys are in first-seen order, so the web endpoints' default is the last key.
+        # mutation.
         self._raw: LockedDict[str, dict[int, int]] = LockedDict()
         self._models: LockedDict[str, str] = LockedDict()
         self._asked: LockedDict[str, om.AcState] = LockedDict()  # the state the last command asked for, until a report shows it

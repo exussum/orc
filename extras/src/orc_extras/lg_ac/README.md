@@ -140,8 +140,8 @@ device seal AC
 ```
 
 Each unit is its own card on the device page and its own row in the state
-page's **AC** section. A unit whose target isn't an enrolled clip id falls
-back to the single connected device.
+page's **AC** section. Commands to a unit whose target isn't an enrolled
+clip id do nothing.
 
 ## Control
 
@@ -150,9 +150,10 @@ back to the single connected device.
   temperatures are Fahrenheit everywhere in orc and converted to the half
   degrees Celsius the AC stores.
 - Direct: `POST /api/lg_ac/enroll/command` with
-  `{"mode":"cool","temperature":77,"fan_mode":"high"}` (a field you leave
-  out keeps the unit's current value), and `GET /api/lg_ac/enroll/state`
-  for the decoded state; add `device=<clip id>` with several units.
+  `{"device":"<clip id>","mode":"cool","temperature":77,"fan_mode":"high"}`
+  (a setting you leave out keeps the unit's current value), and
+  `GET /api/lg_ac/enroll/state?device=<clip id>` for the decoded state.
+  Both need `device`.
 - Every state report the AC sends is logged in command vocabulary, so it
   nests under the rule or button that asked for it.
 

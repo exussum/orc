@@ -248,9 +248,9 @@ def test_dev_cert_signs_posted_csr(flask_client, ca_pem, device_csr):
     assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == DEVICE_ID
 
 
-def test_state_endpoint_reports_default_dev(flask_client, web_ctx):
+def test_state_endpoint_reports_dev(flask_client, web_ctx):
     _reported(web_ctx, AcState("on", "cool", "low", 22.0, current_temperature=25.0))
-    assert flask_client.get("/state").get_json() == asdict(AcState("on", "cool", "low", 22.0, current_temperature=25.0))
+    assert flask_client.get(f"/state?device={DEVICE_ID}").get_json() == asdict(AcState("on", "cool", "low", 22.0, current_temperature=25.0))
 
 
 def test_devices_endpoint_lists_only_acs(flask_client, web_ctx):
@@ -259,13 +259,13 @@ def test_devices_endpoint_lists_only_acs(flask_client, web_ctx):
 
 
 def test_state_endpoint_errors_without_dev(flask_client, web_ctx):
-    _reported(web_ctx)
+    _reported(web_ctx, AcState(power=ON))
     assert flask_client.get("/state").get_json() == {"error": "no device"}
 
 
 @pytest.mark.parametrize(
     ("body", "command"),
-    [({"device": DEVICE_ID, "mode": "cool", "temperature": 72}, "cool:low:72"), ({"mode": "off"}, "off")],
+    [({"device": DEVICE_ID, "mode": "cool", "temperature": 72}, "cool:low:72"), ({"device": DEVICE_ID, "mode": "off"}, "off")],
 )
 def test_cmd_endpoint_runs_dev_cmd(flask_client, body, command, web_ctx):
     _reported(web_ctx, AcState("on", "dry", "low", 22.0, current_temperature=25.0))
@@ -277,7 +277,12 @@ def test_cmd_endpoint_runs_dev_cmd(flask_client, body, command, web_ctx):
 @pytest.mark.parametrize("states", [[], [AcState()]])
 def test_cmd_endpoint_refuses_half_req(flask_client, states, web_ctx):
     _reported(web_ctx, *states)
-    assert "error" in flask_client.post("/command", json={"mode": "cool"}).get_json()
+    assert "error" in flask_client.post("/command", json={"device": DEVICE_ID, "mode": "cool"}).get_json()
+
+
+def test_cmd_endpoint_errors_without_dev(flask_client, web_ctx):
+    _reported(web_ctx, AcState("on", "dry", "low", 22.0))
+    assert flask_client.post("/command", json={"mode": "off"}).get_json() == {"error": "no device"}
 
 
 def test_state_prints_as_cmd():

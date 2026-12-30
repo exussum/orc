@@ -52,22 +52,20 @@ def capture_dump() -> dict[str, Any] | list[Any]:
 
 @lg_ac_bp.get("/state")
 def state() -> dict[str, Any] | list[Any]:
-    units = _units()
-    device_id: str | None = request.args.get("device") or next(reversed(units), None)
+    device_id = request.args.get("device")
     if device_id is None:
         return {"error": "no device"}
-    return asdict(units.get(device_id, m.AcState()))
+    return asdict(_units().get(device_id, m.AcState()))
 
 
 @lg_ac_bp.post("/command")
 def command() -> dict[str, Any] | list[Any]:
-    units = _units()
     body = dict(request.get_json(force=True))
-    device_id: str | None = body.pop("device", None) or next(reversed(units), None)
+    device_id = body.pop("device", None)
     unit = next((d for d in g.orc.config.devices.AC if str(d.value) == device_id), None)
-    if device_id is None or unit is None:
+    if unit is None:
         return {"error": "no device"}
-    current = units.get(device_id, m.AcState())
+    current = _units().get(device_id, m.AcState())
     if body.get("mode") == "off":
         asked = m.AcState(power=m.OFF)
     else:
@@ -89,5 +87,4 @@ def _state() -> State:
 
 
 def _units() -> dict[str, m.AcState]:
-    # in the order they first reported, so the last one is the default
     return {state.device.id: m.AcState(**state.attributes) for state in g.orc.api.device_states() if state.device.source == SOURCE}
