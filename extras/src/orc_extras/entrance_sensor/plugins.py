@@ -37,11 +37,11 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
         # command behind the chromecast I/O the same dispatch triggers. Run on
         # the scheduler's coordinator; None grace so a busy coordinator delays, never drops.
 
-        previous = _state(ctx).visit
-        ctx.plugin_state[orc_extras.entrance_sensor] = State(visit := previous or Visit(uuid7(), frozenset(ctx.api.present_names())))
+        visit = _state(ctx).visit or Visit(uuid7(), frozenset(ctx.api.present_names()))
         ActiveTrigger.update(log_source=Log.ENTRANCE)
         ActiveThread.set(visit.thread)
-        if not previous:
+        if not _state(ctx).visit:
+            ctx.plugin_state[orc_extras.entrance_sensor] = State(visit)
             ctx.log.write(m.Text(TRIGGER_MSG))
         ctx.scheduler.now(_run_motion, (sensor, new), name="Entrance Motion")
 
