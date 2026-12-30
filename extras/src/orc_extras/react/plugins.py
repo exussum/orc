@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
+from itertools import starmap
 from typing import Any
 
 from orc_engine import cast
@@ -24,7 +25,8 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
     until = ctx.api.local_now() + group.pause
     with ctx.plugin_state as states:
         state = state_of(ctx)
-        states[orc_extras.react] = state._replace(sleeping=(*_other_sleeps(state, name), Sleep(name, until)))
+        naps = dict(state.sleeping) | {name: until}
+        states[orc_extras.react] = state._replace(sleeping=tuple(starmap(Sleep, naps.items())))
     for watch in group.watches:
         ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
         _forget_delay(ctx, watch)
@@ -35,7 +37,7 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
 def wake(ctx: m.AppContext, name: str) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx)
-        states[orc_extras.react] = state._replace(sleeping=_other_sleeps(state, name))
+        states[orc_extras.react] = state._replace(sleeping=tuple(nap for nap in state.sleeping if nap.name != name))
     ctx.log.write(m.Text(AWAKE, name=name))
 
 
@@ -134,21 +136,14 @@ def state_of(ctx: m.AppContext) -> State:
 def _delay(ctx: m.AppContext, watch: em.Watch[Any], when: datetime) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx)
-        states[orc_extras.react] = state._replace(delayed=(*_other_delays(state, watch), Delay(watch, when)))
+        delays = dict(state.delayed) | {watch: when}
+        states[orc_extras.react] = state._replace(delayed=tuple(starmap(Delay, delays.items())))
 
 
 def _forget_delay(ctx: m.AppContext, watch: em.Watch[Any]) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx)
-        states[orc_extras.react] = state._replace(delayed=_other_delays(state, watch))
-
-
-def _other_sleeps(state: State, name: str) -> tuple[Sleep, ...]:
-    return tuple(nap for nap in state.sleeping if nap.name != name)
-
-
-def _other_delays(state: State, watch: em.Watch[Any]) -> tuple[Delay, ...]:
-    return tuple(delay for delay in state.delayed if delay.watch != watch)
+        states[orc_extras.react] = state._replace(delayed=tuple(delay for delay in state.delayed if delay.watch != watch))
 
 
 def _job(watch: em.Watch[Any]) -> str:

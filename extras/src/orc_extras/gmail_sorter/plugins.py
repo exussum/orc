@@ -1,5 +1,6 @@
 import hashlib
 from datetime import timedelta
+from itertools import starmap
 from typing import Any
 
 from orc_engine import cast
@@ -26,7 +27,7 @@ def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
     cutoff = ctx.api.local_now() - timedelta(days=state.settings.archive_after_days)
     for account in state.accounts:
         ActiveTrigger.set(m.Trigger(account.name, log_source=Log.GMAIL))
-        scanned = {uid for scan in state.scanned if scan.address == account.address for uid in scan.ids}
+        scanned = set(dict(state.scanned).get(account.address, ()))
         try:
             unread = api.cycle(
                 account.address,
@@ -41,7 +42,8 @@ def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
             ctx.log.write(m.Text(FAILED, exc=exc))
             continue
         finally:
-            _update(ctx, scanned=(*_others(_state(ctx).scanned, account), Scan(account.address, frozenset(scanned))))
+            scans = dict(_state(ctx).scanned) | {account.address: frozenset(scanned)}
+            _update(ctx, scanned=tuple(starmap(Scan, scans.items())))
         _notify_unread(ctx, account, unread)
 
 
@@ -54,10 +56,6 @@ def _update(ctx: m.AppContext, **changes: Any) -> None:
         states[orc_extras.gmail_sorter] = _state(ctx)._replace(**changes)
 
 
-def _others[T: (Scan, Notice)](rows: tuple[T, ...], account: Account) -> tuple[T, ...]:
-    return tuple(row for row in rows if row.address != account.address)
-
-
 def _digest(unread: set[str]) -> str:
     return hashlib.md5("\n".join(sorted(unread)).encode(), usedforsecurity=False).hexdigest()
 
@@ -65,12 +63,13 @@ def _digest(unread: set[str]) -> str:
 def _notify_unread(ctx: m.AppContext, account: Account, unread: set[str]) -> None:
     notified = _state(ctx).notified
     if not unread:
-        _update(ctx, notified=_others(notified, account))
+        _update(ctx, notified=tuple(notice for notice in notified if notice.address != account.address))
         return
-    notice = Notice(account.address, _digest(unread))
-    if notice in notified:
+    digest = _digest(unread)
+    if Notice(account.address, digest) in notified:
         return
-    _update(ctx, notified=(*_others(notified, account), notice))
+    notices = dict(notified) | {account.address: digest}
+    _update(ctx, notified=tuple(starmap(Notice, notices.items())))
     ctx.api.notify(
         m.Text(UNREAD, name=account.name, count=len(unread)),
         m.Notification(("gmail-unread", account.name), f"https://mail.google.com/mail/?authuser={account.address}"),
