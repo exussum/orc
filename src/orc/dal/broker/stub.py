@@ -112,7 +112,8 @@ def _commanded(name: str, payload: Any) -> dict[str, Any]:
         case "setColor":
             return {"switch": m.ON, **payload, "colorMode": m.ColorMode.RGB}
         case "setColorTemperature":
-            return {"switch": m.ON, "colorTemperature": int(payload), "colorMode": m.ColorMode.CT}
+            mireds = round(1_000_000 / int(payload))  # bulbs hold whole mireds
+            return {"switch": m.ON, "colorTemperature": round(1_000_000 / mireds), "colorMode": m.ColorMode.CT}
         case _:
             return {"switch": name}
 

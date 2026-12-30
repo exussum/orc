@@ -1,5 +1,4 @@
 import copy
-import hashlib
 import itertools
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -24,11 +23,11 @@ from orc import api, config
 from orc import model as m
 from orc.dal import net
 from orc.dal.scheduler import Scheduler
-from orc.interfaces import inbound, runner
-from orc.interfaces.runner import _build_flask
+from orc.interfaces import inbound
+from orc.interfaces.runner import Boot, _build_flask, _start_services
 from orc.log import ActiveThread, ActiveTrigger
 from orc.log import Log as ActivityLog
-from orc.security import FMDN_SERVICE_UUID
+from orc.security import FMDN_SERVICE_UUID, fmdn_eids
 from tests.harness import NOON, render
 
 OPEN = "open"
@@ -79,11 +78,10 @@ class Probe(Event):
 
 
 class Simulator:
-    """Commands to lights and ACs are recorded, not carried out."""
-
     def __init__(self, clock: Any) -> None:
         self.clock = clock
         self.history: list[Event] = []
+        self.tag_keys = {tag.person: config.providers.findhub.identity_key(tag.name) for tag in config.tags}
         self._errors: list[Exception] = []
         self.scheduler = _ManualScheduler(config.settings.jobs_db, config.settings.tz)
         oq.on(self.scheduler.events, oq.Event.FAILED, lambda *, error, **_: self._errors.append(error))
@@ -110,8 +108,10 @@ class Simulator:
         self._tags_heard_in_scan: tuple[str, ...] = ()
 
     def start(self) -> None:
-        runner.start_devices(self.ctx)
-        self.scheduler.start(self.ctx)
+        _start_services(self.ctx, Boot())
+        self.run_ready_jobs()
+        self.history.clear()
+        self.ctx.log.clear()
 
     def do(self, what: m.DeviceCommand | m.Status | m.AdhocAction | m.Routine) -> None:
         match what:
@@ -130,7 +130,9 @@ class Simulator:
                 api.run_action(next(id for id, each in routines.items() if each is routine))
 
     def at(self, when: datetime) -> None:
+        self.run_until(when)
         self.clock.move_to(when)
+        self.history.clear()
 
     def wait(self, **delta: int) -> None:
         self.run_until(api.local_now() + timedelta(**delta))
@@ -143,9 +145,12 @@ class Simulator:
         count = itertools.count(1)
 
         def tick(at: datetime) -> None:
-            if next(count) > MAX_JOBS:
-                raise RuntimeError(f"still going after {MAX_JOBS} jobs: something keeps setting itself off")
-            self.clock.move_to(max(at, api.local_now()))
+            nonlocal count
+            if at > api.local_now():  # moving to the same time again would shuffle the jobs due then
+                self.clock.move_to(at)
+                count = itertools.count(1)
+            elif next(count) > MAX_JOBS:
+                raise RuntimeError(f"still going after {MAX_JOBS} jobs at once: something keeps setting itself off")
 
         try:
             self.scheduler.run_until(when, tick)
@@ -161,8 +166,9 @@ class Simulator:
     def hear_tags(self, *people: str) -> None:
         presence = net.presence
         for person in people:
+            key = self.tag_keys[person]
+            eid = fmdn_eids(key.eik, int(api.local_now().timestamp()) - key.anchor)[0]
             presence._index = net._eid_index(presence._tags, presence._clocks.copy(), presence._now())
-            eid = next(eid for eid, (owner, _) in presence._index.items() if owner == person)
             presence._seen(None, SimpleNamespace(service_data={FMDN_SERVICE_UUID: bytes([0x40]) + eid}))
 
     def tags_answer(self, *people: str) -> None:
@@ -186,6 +192,10 @@ class Simulator:
 
     def press_routine(self, routine_id: str) -> None:
         self._press(f"run/{routine_id}")
+
+    def press_theme(self, name: str) -> None:
+        today = api.local_now().date().isoformat()
+        assert self.web.post("/api/schedule/theme", data={"theme": name, "start": today, "end": today}).status_code == 200
 
     def events(self, *kinds: type[Event]) -> list[Event]:
         return [each for each in self.history if isinstance(each, kinds or Event)]
@@ -221,8 +231,7 @@ class Simulator:
         self._note(Set, device.name, command.value)
         if device.kind in ("Light", "AC"):
             self._device_call(device.name)
-        else:
-            handler(ctx, device, command)
+        handler(ctx, device, command)
 
     def _device_call(self, name: str) -> None:
         if self._handling_report:
@@ -274,9 +283,6 @@ def scenario_simulator(config_dir: Path) -> Iterator[Simulator]:
             patch.setattr(net.presence, "probe", partial(house._probe, net.presence.probe))
             patch.setattr(ThreadPoolExecutor, "map", _map_in_order)
             house.start()
-            for tag in config.tags:
-                key = m.BleKey(eik=hashlib.sha256(tag.person.encode()).digest()[:16], anchor=1_700_000_000)
-                net.presence.set_key(tag.person, key)
             yield house
             assert not house.network_calls, f"device calls made while handling a report: {house.network_calls}"
         finally:
@@ -314,6 +320,16 @@ class _ManualScheduler(Scheduler):
     @override
     def start(self, ctx: m.AppContext) -> None:
         self._coordinator = ManualCoordinator(*self.queues().values(), context=ctx)
+        for event, heard in self._listeners:
+            oq.on(self.events, event, partial(heard, ctx=ctx))
+
+    @override
+    def service(self, fn: Callable[..., None], *, name: str) -> None:
+        pass
+
+    @override
+    def resume(self) -> None:
+        pass
 
     def run_until(self, when: datetime, tick: Callable[[datetime], None]) -> None:
         self._coordinator.run_until(aware(when), tick=tick)

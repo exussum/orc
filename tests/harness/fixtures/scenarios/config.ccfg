@@ -89,5 +89,4 @@ plugin React             orc_extras.react --section system
 plugin 'LG AC'           orc_extras.lg_ac
 plugin Battery           orc.plugins.battery
 plugin Buttons           orc.plugins.buttons
-# validate() requires both themes; the day off theme is never reached by these scenarios.
 theme 'day off'  ROUTINE_RESET 23:00

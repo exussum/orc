@@ -56,7 +56,7 @@ def test_rescan_after_expiry_keeps_gone(house):
     assert house.events(Log) == [
         Log("12:00", "manual", "Presence rescan"),
         Log("12:00", "manual", "Presence detected: `Cy`"),
-        Log("23:00", "system", "Presence lost: `Cy`"),
+        Log("22:05", "system", "Presence lost: `Cy`"),
         Log("23:01", "manual", "Presence rescan"),
     ]
     assert api.present_names() == set()
@@ -71,8 +71,8 @@ def test_expired_tag_is_probed_then_lost(house):
 
     assert house.events(Log, Probe) == [
         Log("12:00", "system", "Presence detected: `Bo`"),
-        Probe("22:00", "Bo"),
-        Log("22:00", "system", "Presence lost: `Bo`"),
+        Probe("21:05", "Bo"),
+        Log("21:05", "system", "Presence lost: `Bo`"),
         Log("22:01", "system", "Presence detected: `Bo`"),
     ]
     assert api.present_names() == {"Bo"}
