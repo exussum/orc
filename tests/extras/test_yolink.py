@@ -28,7 +28,7 @@ def leak_registry(harness_registry, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def adapter(ctx, leak_registry):
-    ctx.plugin_state = {yolink: plugins.State()}
+    ctx.plugin_state[yolink] = {"connected": None}
     adapter = stub.YoLink(ctx, partial(plugins._on_connection, ctx))
 
     def receive(topic, payload):
@@ -57,6 +57,15 @@ def test_yolink_declares_setup_and_secrets():
     declared = yolink.declare(None)
     assert yolink.setup in declared.setup
     assert set(declared.secrets) == {"YOLINK_ID", "YOLINK_SECRET"}
+
+
+def test_restart_does_not_push_connection(ctx, monkeypatch):
+    monkeypatch.setattr(ctx.config, "services", {yolink.Services: yolink.Services(stub)})
+    ctx.plugin_state[yolink] = {"connected": False}
+    yolink.setup(ctx)
+    plugins._on_connection(ctx, True)
+    (line,) = ctx.log.lines()
+    assert not line.notified
 
 
 def test_dry_start_only_says_connected(ctx, adapter):

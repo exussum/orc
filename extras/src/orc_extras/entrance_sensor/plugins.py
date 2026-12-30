@@ -1,7 +1,7 @@
 from datetime import timedelta
 from types import SimpleNamespace
-from typing import Any, NamedTuple
-from uuid import UUID, uuid4
+from typing import Any
+from uuid import uuid4
 
 from orc_engine import model as em
 
@@ -13,11 +13,6 @@ SNAPSHOT_NAME = "entrance_sensor"
 CLEANUP_JOB_ID = "trigger-sensor"
 TRIGGER_MSG = "Entrance sensor triggered"
 APPLYING = "Applying {name!c} rules"
-
-
-class Visit(NamedTuple):
-    thread: UUID
-    present_before: set[str]
 
 
 class Log(m.LogSourceEnum):
@@ -34,10 +29,10 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
 
         previous = ctx.plugin_state[orc_extras.entrance_sensor]
         if previous:
-            thread, present_before = previous.thread, previous.present_before
+            thread, present_before = previous
         else:
-            thread, present_before = uuid4(), set(ctx.api.present_names())
-        ctx.plugin_state[orc_extras.entrance_sensor] = Visit(thread, present_before)
+            thread, present_before = uuid4(), frozenset(ctx.api.present_names())
+        ctx.plugin_state[orc_extras.entrance_sensor] = (thread, present_before)
         ActiveTrigger.update(log_source=Log.ENTRANCE)
         ActiveThread.set(thread)
         if not previous:
@@ -95,7 +90,8 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
         end = ctx.api.local_now() + timedelta(minutes=payload.setting.snapshot)
         ctx.api.override_scene(SNAPSHOT_NAME, ctx.config.ad_hoc_routines[payload.rules.shutdown].commands, end, SNAPSHOT_NAME)
         ctx.log.write(m.Text.literal(payload.message.log_shutdown))
-        if not visit.present_before and not present:
+        _, present_before = visit
+        if not present_before and not present:
             ctx.log.write(m.Text.literal(payload.message.log_nobody), notification=m.Notification(("entrance",), "/presence/"))
 
 

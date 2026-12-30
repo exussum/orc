@@ -53,8 +53,5 @@ class Thinq:
     def devices(self) -> list[str]:
         return list(_states)
 
-    def default_device(self) -> str | None:
-        return next(reversed(_states), None)
-
     def _device(self, id: str) -> m.Device:
         return m.Device(id, self._names[id], "lg_ac")

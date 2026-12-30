@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from typing import NamedTuple
 
@@ -36,10 +36,8 @@ class Account(NamedTuple):
 
 
 @dataclass
-class State:
+class Config:
     settings: Settings
     accounts: list[Account]
     rules: list[Rule]
     classify: list[Classify]
-    scanned: dict[str, set[str]] = field(default_factory=dict)
-    notified: dict[str, str] = field(default_factory=dict)

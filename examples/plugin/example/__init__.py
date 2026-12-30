@@ -10,7 +10,7 @@ from example.dal import sqlite
 from example.dal.bar import globex
 from example.dal.foo import acme
 from example.dal.interfaces import BarService, FooService
-from example.model import Runtime, Settings, Widget, Zone
+from example.model import Config, Settings, Widget, Zone
 from example.web import example_bp
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
@@ -54,16 +54,5 @@ def declare(config: Any) -> Declaration:
 
 def setup(ctx: AppContext) -> None:
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS)
-    s = cfg.setting
-    services = ctx.config.services_for(Services)
-    runtime = Runtime(
-        foo=services.foo,
-        bar=services.bar,
-        settings=s,
-        widgets=cfg.widget,
-        zones=[z for zs in cfg.zone.values() for z in zs],
-        foo_key=ctx.config.secrets.other[s.foo_secret],
-        bar_key=ctx.config.secrets.other[s.bar_secret],
-    )
     sqlite.init_db()
-    ctx.plugin_state[example] = runtime
+    ctx.plugin_config[example] = Config(cfg.setting, cfg.widget, [z for zs in cfg.zone.values() for z in zs])

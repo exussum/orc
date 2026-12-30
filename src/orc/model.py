@@ -2,7 +2,7 @@ import importlib
 import math
 import string
 import threading
-from collections.abc import Callable, ItemsView, Iterable
+from collections.abc import Callable, ItemsView, Iterable, MutableMapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from enum import Enum, EnumType, StrEnum, auto
@@ -625,6 +625,10 @@ def _log() -> Log:
     return log.Log(api.local_now, api.notify)
 
 
+def _plugin_state() -> MutableMapping[ModuleType, Any]:
+    return importlib.import_module("orc.api").StoredDict()
+
+
 @dataclass
 class AppContext:
     """Everything a plugin may touch, so plugins never import orc internals directly.
@@ -633,7 +637,8 @@ class AppContext:
 
     scheduler: Scheduler
     engine: engine.Runtime[Devices]
-    plugin_state: dict[ModuleType, Any] = field(default_factory=dict)
+    plugin_state: MutableMapping[ModuleType, Any] = field(default_factory=_plugin_state)  # what plugins remember, kept in SQLite
+    plugin_config: dict[ModuleType, Any] = field(default_factory=dict)  # what each plugin's setup parsed from its config
     log: Log = field(default_factory=_log)
     config: OrcConfig = field(default_factory=lambda: importlib.import_module("orc").config)
     api: ModuleType = field(default_factory=lambda: importlib.import_module("orc.api"))

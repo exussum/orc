@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import example
 import pytest
 from example import model as m
+from example import plugins
 from example.dal.bar import stub as bar_stub
 from example.dal.foo import stub as foo_stub
 from orc_engine import cast
@@ -16,12 +17,11 @@ def test_example_declares_cfg_keys():
 
 
 def test_example_cfg_loads(ctx):
-    ctx.plugin_state = {}
     ctx.config.secrets.other = {"FOO_KEY": "placeholder", "BAR_KEY": "placeholder"}
     ctx.config.plugin_configs = plugin_config(example, "example")
     ctx.config.services = {example.Services: example.Services(foo_stub, bar_stub)}
     example.setup(ctx)
-    rt = ctx.plugin_state[example]
+    rt = plugins.runtime(ctx)
     assert rt.settings == m.Settings(
         cron="0 6 * * *",
         window_hours=6,

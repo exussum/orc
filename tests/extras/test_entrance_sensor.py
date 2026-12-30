@@ -30,7 +30,6 @@ def ctx(ctx, frozen_clock):
     ctx.config.people = (m.Person("Rex", ()),)
     ctx.config.tags = []
     ctx.config.plugin_configs = plugin_config(entrance_sensor, "entrance_sensor")
-    ctx.plugin_state = {entrance_sensor: None}
     ctx.config.ad_hoc_routines = {
         "AD_HOC_LIGHTS_OFF": m.AdhocAction((_cmd(Light.KITCHEN, m.OFF), _cmd(Light.STUDY, m.OFF)), name="Lights Off", reset=False),
         "AD_HOC_LAMP_OFF": m.AdhocAction((_cmd(Light.LAMP, m.OFF),), name="Lamp Off", reset=False),
@@ -110,7 +109,14 @@ def test_first_motion_records_who_is_home(ctx, sensor):
     ctx.api.present_names.return_value = set()
     _trigger_sensor(ctx, sensor, "5", "inactive")
     _trigger_sensor(ctx, sensor, "5", "active")
-    assert ctx.plugin_state[entrance_sensor].present_before == {"Rex"}
+    assert ctx.plugin_state[entrance_sensor][1] == {"Rex"}
+
+
+def test_restart_ends_visit(ctx, sensor):
+    _trigger_sensor(ctx, sensor, "5", "active")
+    entrance_sensor.setup(ctx)
+    _trigger_sensor(ctx, sensor, "5", "active")
+    assert texts(ctx).count(plugins.TRIGGER_MSG) == 2
 
 
 def test_motion_groups_under_trigger_entry(ctx, sensor):
@@ -253,7 +259,7 @@ def _lines(ctx):
 
 def _cleanup(sensor, nobody_home_ctx, present_before=()):
     thread = uuid4()
-    nobody_home_ctx.plugin_state = {entrance_sensor: plugins.Visit(thread, set(present_before))}
+    nobody_home_ctx.plugin_state[entrance_sensor] = (thread, frozenset(present_before))
     ActiveTrigger.set(m.Trigger("test", log_source=plugins.Log.ENTRANCE))
     ActiveThread.set(thread)
     plugins._run_trigger_sensor_off(sensor, ctx=nobody_home_ctx)

@@ -44,6 +44,9 @@ restart inside the dead band acts on the next real crossing. A crossing a rule's
 cooldown holds back is dropped, not retried. The thresholds can
 come in either order, but they must differ.
 
+A rule put to sleep on the System page sleeps for its whole `--pause`, even if
+orc restarts meanwhile. A run waiting out its `--delay` is dropped by a restart.
+
 A rule without `turns` is evaluated on every report from its device and the
 `if` decides; write a measurement condition as `Entered(...)` so it fires once
 when the value crosses into the range rather than on every reading.

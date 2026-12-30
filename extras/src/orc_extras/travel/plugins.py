@@ -2,13 +2,11 @@ import re
 from datetime import datetime, time, timedelta
 from typing import Any
 
-from orc_engine import cast
-
 import orc_extras.travel
 from orc import model as m
 from orc.log import ActiveTrigger
 from orc.model import Alarm, AppContext
-from orc_extras.travel.model import Arrival, Extra, Log, Runtime, Schedule, TravelJob
+from orc_extras.travel.model import Arrival, Config, Extra, Log, Runtime, Schedule, TravelJob
 
 LATE = "You're running late for {target}. Leaving now, you'll arrive around {eta:%I:%M %p}."
 LEAVE = "Time to leave for {target}."
@@ -20,7 +18,18 @@ QUEUE = m.QueueName("travel")
 
 
 def runtime(ctx: AppContext) -> Runtime:
-    return cast.instance(ctx.plugin_state[orc_extras.travel], Runtime)
+    config: Config = ctx.plugin_config[orc_extras.travel]
+    services = ctx.config.services_for(orc_extras.travel.Services)
+    return Runtime(
+        drive=services.drive,
+        flight=services.flight,
+        settings=config.settings,
+        extras=config.extras,
+        places=config.places,
+        origin=f"{ctx.config.settings.lat},{ctx.config.settings.long}",
+        tomtom_key=ctx.config.secrets.other[config.settings.tomtom_secret],
+        aerodatabox_key=ctx.config.secrets.other[config.settings.aerodatabox_secret],
+    )
 
 
 def is_flight(value: str) -> bool:

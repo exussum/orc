@@ -1,16 +1,24 @@
 from typing import Any
 
-from orc_engine import cast
-
 import example
-from example.model import ExampleJob, Plan, Runtime
+from example.model import Config, ExampleJob, Plan, Runtime
 from orc.model import AppContext, DeviceStatus, Scheduler
 
 
 def runtime(ctx: AppContext) -> Runtime:
-    """Shared live state goes in ctx.plugin_state keyed by the plugin's module,
-    stored once by setup(); constant wiring travels as arguments or partials."""
-    return cast.instance(ctx.plugin_state[example], Runtime)
+    """What setup() parsed is in ctx.plugin_config, keyed by the plugin's module. Anything the plugin has to remember
+    goes in ctx.plugin_state instead, under the same key: a dict kept in SQLite, so it holds plain data only."""
+    config: Config = ctx.plugin_config[example]
+    services = ctx.config.services_for(example.Services)
+    return Runtime(
+        foo=services.foo,
+        bar=services.bar,
+        settings=config.settings,
+        widgets=config.widgets,
+        zones=config.zones,
+        foo_key=ctx.config.secrets.other[config.settings.foo_secret],
+        bar_key=ctx.config.secrets.other[config.settings.bar_secret],
+    )
 
 
 def widget_names() -> list[str]:

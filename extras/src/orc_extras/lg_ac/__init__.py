@@ -21,7 +21,6 @@ from orc.model import AppContext, Secrets
 from orc_extras.lg_ac import api, plugins, web
 from orc_extras.lg_ac.dal.capture import Capture
 from orc_extras.lg_ac.dal.mqtt import thinq
-from orc_extras.lg_ac.dal.mqtt.interfaces import Transport
 from orc_extras.lg_ac.model import Settings
 
 CONFIG = "orc_extras/lg_ac"
@@ -36,12 +35,6 @@ _SECRET_CA_KEY = "LG_THINQ_CA_KEY"
 
 class Services(NamedTuple):
     ac: ModuleType = thinq
-
-
-class State(NamedTuple):
-    settings: Settings
-    transport: Transport
-    capture: Capture
 
 
 def setup(ctx: AppContext) -> None:
@@ -65,11 +58,12 @@ def setup(ctx: AppContext) -> None:
     s = cfg.setting
     if s.fqdn.endswith(".example"):
         raise RuntimeError("lg_ac: set 'fqdn' in lg_ac.ccfg to this server's real FQDN (still the .example placeholder)")
-    capture = Capture()
+    ctx.plugin_config[orc_extras.lg_ac] = s
+    ctx.plugin_state[orc_extras.lg_ac] = {"frames": {}}  # not kept over a restart, so turning capture off clears them
+    capture = Capture(ctx.plugin_state[orc_extras.lg_ac]["frames"])
     adapter = ctx.config.services_for(Services).ac.Thinq(
         {str(device.value): device.label or device.name for device in ctx.config.devices.AC}, capture.record if s.capture else None
     )
-    ctx.plugin_state[orc_extras.lg_ac] = State(s, adapter, capture)
     secrets: Secrets = ctx.config.secrets
     api.configure(secrets.other[_SECRET_CA_CERT].encode(), secrets.other[_SECRET_CA_KEY].encode())
     ctx.api.register_adapter(adapter)

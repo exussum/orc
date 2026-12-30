@@ -27,6 +27,12 @@ class Place(NamedTuple):
     address: str
 
 
+class Config(NamedTuple):
+    settings: Settings
+    extras: list[Extra]
+    places: list[Place]
+
+
 class Runtime(NamedTuple):
     drive: DriveService
     flight: FlightService

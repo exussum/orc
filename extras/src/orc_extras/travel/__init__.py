@@ -13,7 +13,7 @@ from orc_extras.travel.dal import sqlite
 from orc_extras.travel.dal.drive import tomtom
 from orc_extras.travel.dal.flight import aerodatabox
 from orc_extras.travel.dal.interfaces import DriveService, FlightService
-from orc_extras.travel.model import Extra, Place, Runtime, Settings
+from orc_extras.travel.model import Config, Extra, Place, Settings
 from orc_extras.travel.web import travel_bp
 
 CONFIG = "orc_extras/travel"
@@ -50,17 +50,5 @@ def declare(config: Any) -> Declaration:
 def setup(ctx: AppContext) -> None:
     ctx.scheduler.queue(plugins.QUEUE, lane=Lane.BACKGROUND, persist=True)
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS)
-    s = cfg.setting
-    services = ctx.config.services_for(Services)
-    runtime = Runtime(
-        drive=services.drive,
-        flight=services.flight,
-        settings=s,
-        extras=cfg.extra,
-        places=cfg.place,
-        origin=f"{ctx.config.settings.lat},{ctx.config.settings.long}",
-        tomtom_key=ctx.config.secrets.other[s.tomtom_secret],
-        aerodatabox_key=ctx.config.secrets.other[s.aerodatabox_secret],
-    )
     sqlite.init_db()
-    ctx.plugin_state[orc_extras.travel] = runtime
+    ctx.plugin_config[orc_extras.travel] = Config(cfg.setting, cfg.extra, cfg.place)

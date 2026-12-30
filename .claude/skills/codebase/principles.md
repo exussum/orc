@@ -13,7 +13,7 @@ Decisions, not facts the code shows: don't move code toward a different principl
 ## Code standards
 
 - Layering: `interfaces/` → `api` → `dal`; nothing reaches past its neighbour; sole exception `runner`'s boot wiring (broker register/start, `net.presence`, constructing `Scheduler`). `import-linter` enforces interfaces → dal, core → plugins, plugin → plugin (contracts in `pyproject.toml`).
-- Plugins reach runtime state only through `ctx`, passed explicitly. Callbacks core calls without arguments (listeners, state providers, threads) are bound with `partial(fn, ctx)` in `setup`; shared live state goes in `ctx.plugin_state[<plugin module>]`, first stored in `setup`. Plugins import orc's leaf modules (`model`, `log` for `ActiveTrigger`, `kernel.cast`, `kernel.declarations`, `kernel.loader`, `plugins`, `collections`, `security`) and `orc_engine`, never `orc`, `orc.config` or `orc.api` at top level (`declarations._check_contract` catches module-level holds; review the rest). Plugin needs are solved plugin-side; core isn't extended for one plugin. Isolation between plugins: `plugins.md`.
+- Plugins reach runtime state only through `ctx`, passed explicitly. Callbacks core calls without arguments (listeners, state providers, threads) are bound with `partial(fn, ctx)` in `setup`; what a plugin remembers goes in `ctx.plugin_state[<plugin module>]`, kept in SQLite (data only: no services, adapters, locks, callables or secrets); what `setup` parsed goes in `ctx.plugin_config[<plugin module>]`, in memory. `setup` fills both. Plugins import orc's leaf modules (`model`, `log` for `ActiveTrigger`, `kernel.cast`, `kernel.declarations`, `kernel.loader`, `plugins`, `collections`, `security`) and `orc_engine`, never `orc`, `orc.config` or `orc.api` at top level (`declarations._check_contract` catches module-level holds; review the rest). Plugin needs are solved plugin-side; core isn't extended for one plugin. Isolation between plugins: `plugins.md`.
 - DAL backends read `orc.config` at use (`orc.config.secrets.<field>`, `orc.config.settings.<field>`), never at import or as a boot-time argument.
 - Module layout: docstring, imports, constants and one-line type aliases, public classes, public functions, private classes, private functions; callers above callees; no `# --- section ---` markers.
 - `match` over `if`/`isinstance` when branching on a value's type, decomposing it (class patterns, tuple or sequence unpacking), or testing one subject against enum members; `if/elif/else` for other exclusive conditions.
@@ -29,7 +29,7 @@ Decisions, not facts the code shows: don't move code toward a different principl
 ## Runtime
 
 - Strict boot, forgiving runtime: anything wrong at boot (config errors, failed discovery, bad secrets) kills the process loudly; once running, retry, log, keep going.
-- One process: one Granian worker, one blocking thread, plus Flask, queue and paho threads. In-memory state is safe by that invariant plus `decorators.audio_lock` and `collections.LockedDict`. Add nothing assuming several workers; don't move shared state into the database to "fix" that. A dying scheduler thread sends SIGTERM to its parent (Granian's main process), so supervisor restarts orc; Granian has no hung-request timeout.
+- One process: one Granian worker, one blocking thread, plus Flask, queue and paho threads. In-memory state is safe by that invariant plus `decorators.audio_lock` and `collections.LockedDict`. Add nothing assuming several workers; don't move shared state into the database to "fix" that (`ctx.plugin_state` is there to survive a restart). A dying scheduler thread sends SIGTERM to its parent (Granian's main process), so supervisor restarts orc; Granian has no hung-request timeout.
 - One long-lived instance (prod on the Pi) plus throwaway dev servers: migrations and compatibility concern one database.
 - The Pi's constraint is CPU (memory and disk have headroom). Keep sustained CPU low and boot fast: new code adds no boot-time work (exception: the media sync, which keeps `media_dir` and `orc_media` in step).
 - Clean boot log: startup prints only exceptions and stub-provider warnings; silence library noise at its source.
@@ -37,8 +37,8 @@ Decisions, not facts the code shows: don't move code toward a different principl
 
 ## Persistence
 
-- `jobs_db` runs WAL on the Pi's SD card, so every write counts: no per-event rows; throttle what must persist (durations written in batches). Not backed up.
-- Ask, with reason and alternatives, before a schema change breaking existing rows in `orc_lg_tv` (webOS pairing keys: re-pairing the TV) or `orc_theme_override`. `orc_travel_places` is a cache but refilling costs API calls. `orc_durations`, `orc_push_subscriptions`, `orc_media` and the queue stores are expendable; job payloads change freely.
+- `jobs_db` runs WAL on the Pi's SD card, so every write counts: no per-event rows; throttle what must persist (durations written in batches). `ctx.plugin_state` skips a write that changes nothing. Exception: LG AC's frames, only while `setting capture` is on. Not backed up.
+- Ask, with reason and alternatives, before a schema change breaking existing rows in `orc_lg_tv` (webOS pairing keys: re-pairing the TV) or `orc_theme_override`. `orc_travel_places` is a cache but refilling costs API calls. `orc_durations`, `orc_push_subscriptions`, `orc_media`, `orc_plugin_state` and the queue stores are expendable; job payloads change freely.
 
 ## Product boundaries
 

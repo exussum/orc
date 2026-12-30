@@ -105,7 +105,7 @@ def reset_presence(monkeypatch: pytest.MonkeyPatch) -> net.Presence:
 
 
 @pytest.fixture(autouse=True)
-def ctx() -> m.AppContext:
+def ctx(jobs_db: sqlite3.Connection) -> m.AppContext:  # plugin_state is in the database
     app = m.AppContext(Scheduler(":memory:", orc.config.settings.tz), api.runtime())
     manual_coordinator(app.scheduler, app)
     api.set_ctx(app)

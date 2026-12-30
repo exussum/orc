@@ -18,7 +18,8 @@ class Services(NamedTuple):
 
 
 def setup(ctx: AppContext) -> None:
-    ctx.plugin_state[orc_extras.yolink] = plugins.State()
+    # unknown until the first login: a value kept over a restart would have that login announced as a change
+    ctx.plugin_state[orc_extras.yolink] = {"connected": None}
     ctx.api.add_state_provider("YoLink Sensor", partial(plugins.leak_state, ctx))
     if not len(ctx.config.devices.Leak):
         _log.info("yolink: no Leak devices in config.ccfg, skipping")

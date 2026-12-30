@@ -9,6 +9,7 @@ import orc_extras.lg_ac as lg_ac
 from orc import model as m
 from orc.log import ActiveTrigger
 from orc_extras.lg_ac import api
+from orc_extras.lg_ac.dal.capture import Capture
 from orc_extras.lg_ac.dal.mqtt.thinq import SOURCE
 from orc_extras.lg_ac.model import LogSource
 
@@ -21,7 +22,7 @@ app = cast("OrcFlask", current_app)
 
 @lg_ac_bp.get("/route")
 def route() -> dict[str, Any] | list[Any]:
-    s = app.orc.plugin_state[lg_ac].settings
+    s = app.orc.plugin_config[lg_ac]
     mqtt_ip = socket.gethostbyname(s.fqdn)  # the device connects to the broker by IP
     return api.route(s.hostname, s.https_advertise, mqtt_ip, s.mqtts_advertise)
 
@@ -44,32 +45,32 @@ def device_certificate(device_id: str) -> dict[str, Any] | list[Any]:
 
 @lg_ac_bp.get("/devices")
 def devices() -> dict[str, Any] | list[Any]:
-    return app.orc.plugin_state[lg_ac].transport.devices()
+    return list(_units())
 
 
 @lg_ac_bp.get("/capture")
 def capture_dump() -> dict[str, Any] | list[Any]:
-    return app.orc.plugin_state[lg_ac].capture.dump()
+    return Capture(app.orc.plugin_state[lg_ac]["frames"]).dump()
 
 
 @lg_ac_bp.get("/state")
 def state() -> dict[str, Any] | list[Any]:
-    transport = app.orc.plugin_state[lg_ac].transport
-    device_id = request.args.get("device") or transport.default_device()
+    units = _units()
+    device_id: str | None = request.args.get("device") or next(reversed(units), None)
     if device_id is None:
         return {"error": "no device"}
-    return asdict(transport.fetch_state(device_id))
+    return asdict(units.get(device_id, m.AcState()))
 
 
 @lg_ac_bp.post("/command")
 def command() -> dict[str, Any] | list[Any]:
-    transport = app.orc.plugin_state[lg_ac].transport
+    units = _units()
     body = dict(request.get_json(force=True))
-    device_id = body.pop("device", None) or transport.default_device()
+    device_id: str | None = body.pop("device", None) or next(reversed(units), None)
     unit = next((d for d in app.orc.config.devices.AC if str(d.value) == device_id), None)
-    if unit is None:
+    if device_id is None or unit is None:
         return {"error": "no device"}
-    current = transport.fetch_state(device_id)
+    current = units.get(device_id, m.AcState())
     if body.get("mode") == "off":
         asked = m.AcState(power=m.OFF)
     else:
@@ -84,3 +85,8 @@ def command() -> dict[str, Any] | list[Any]:
     app.orc.log.write(m.Text("AC {id}: {asked}", id=device_id[:8], asked=asked))
     app.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
     return {"status": "sent", "device": device_id, "command": str(asked)}
+
+
+def _units() -> dict[str, m.AcState]:
+    # in the order they first reported, so the last one is the default
+    return {state.device.id: m.AcState(**state.attributes) for state in app.orc.api.device_states() if state.device.source == SOURCE}

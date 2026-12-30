@@ -59,10 +59,10 @@ class Thinq:
         self._names = names
         self._tap = tap
         self._publish: Callable[[om.Message], None] | None = None
-        # decode (paho's network thread) and Flask workers (fetch_state/default_device)
+        # decode (paho's network thread) and Flask workers (fetch_state/snapshot)
         # both touch these; LockedDict serializes them, and each update stores a fresh
         # dict so a reader iterating a returned snapshot never races an in-place
-        # mutation. Keys are in first-seen order, so default_device() is the last key.
+        # mutation. Keys are in first-seen order, so the web endpoints' default is the last key.
         self._raw: LockedDict[str, dict[int, int]] = LockedDict()
         self._models: LockedDict[str, str] = LockedDict()
         self._asked: LockedDict[str, om.AcState] = LockedDict()  # the state the last command asked for, until a report shows it
@@ -121,9 +121,6 @@ class Thinq:
 
     def devices(self) -> list[str]:
         return list(self._raw.copy())
-
-    def default_device(self) -> str | None:
-        return next(reversed(self._raw.copy()), None)
 
     def _device(self, device_id: str) -> om.Device:
         return om.Device(device_id, self._names.get(device_id, device_id), SOURCE)

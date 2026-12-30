@@ -28,6 +28,12 @@ class Zone(NamedTuple):
     value: str
 
 
+class Config(NamedTuple):
+    settings: Settings
+    widgets: list[Widget]
+    zones: list[Zone]
+
+
 class Runtime(NamedTuple):
     foo: FooService
     bar: BarService

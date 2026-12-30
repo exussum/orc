@@ -12,14 +12,15 @@ from flask import Flask
 from orc_extras import lg_ac
 from orc_extras.lg_ac import api, plugins, web
 from orc_extras.lg_ac import model as m
-from orc_extras.lg_ac.dal.capture import Capture
+from orc_extras.lg_ac.dal import capture
 from orc_extras.lg_ac.dal.mqtt import stub
 from orc_extras.lg_ac.dal.mqtt.thinq import Thinq
 
 from orc import api as orc_api
 from orc.dal.broker import stub as hub
+from orc.dal.state import StoredDict
 from orc.interfaces import inbound
-from orc.model import OFF, ON, AcMode, AcState, Device, DeviceStatus, Source, Status
+from orc.model import OFF, ON, AcMode, AcState, Device, DeviceState, DeviceStatus, Source, Status
 from tests.harness import AC
 
 MODEL = "WIN_056905_WW"
@@ -242,11 +243,17 @@ def test_dev_cert_signs_posted_csr(flask_client, ca_pem, device_csr):
 
 
 def test_state_endpoint_reports_default_dev(flask_client):
-    stub.set_state(UNIT, AcState("on", "cool", "low", 22.0, current_temperature=25.0))
+    _reported(flask_client, AcState("on", "cool", "low", 22.0, current_temperature=25.0))
     assert flask_client.get("/state").get_json() == asdict(AcState("on", "cool", "low", 22.0, current_temperature=25.0))
 
 
+def test_devices_endpoint_lists_only_acs(flask_client):
+    _reported(flask_client, AcState(power=ON))
+    assert flask_client.get("/devices").get_json() == [DEVICE_ID]
+
+
 def test_state_endpoint_errors_without_dev(flask_client):
+    _reported(flask_client)
     assert flask_client.get("/state").get_json() == {"error": "no device"}
 
 
@@ -255,7 +262,7 @@ def test_state_endpoint_errors_without_dev(flask_client):
     [({"device": DEVICE_ID, "mode": "cool", "temperature": 72}, "cool:low:72"), ({"mode": "off"}, "off")],
 )
 def test_cmd_endpoint_runs_dev_cmd(flask_client, body, command):
-    stub.set_state(UNIT, AcState("on", "dry", "low", 22.0, current_temperature=25.0))
+    _reported(flask_client, AcState("on", "dry", "low", 22.0, current_temperature=25.0))
     assert flask_client.post("/command", json=body).get_json() == {"status": "sent", "device": DEVICE_ID, "command": command}
     ((commands,), kwargs) = flask_client.application.orc.api.dispatch.call_args
     assert (str(commands[0].value), kwargs["force"]) == (command, True)
@@ -263,8 +270,7 @@ def test_cmd_endpoint_runs_dev_cmd(flask_client, body, command):
 
 @pytest.mark.parametrize("states", [[], [AcState()]])
 def test_cmd_endpoint_refuses_half_req(flask_client, states):
-    for state in states:
-        stub.set_state(UNIT, state)
+    _reported(flask_client, *states)
     assert "error" in flask_client.post("/command", json={"mode": "cool"}).get_json()
 
 
@@ -484,20 +490,40 @@ def test_stub_ac_already_as_asked_says_nothing(ac_statuses):
 
 
 def test_capture_endpoint_dumps_recorded_frames(flask_client):
-    flask_client.application.orc.plugin_state[lg_ac].capture.record("clip/topic", {"cmd": "device_packet", "data": "0102"})
+    _capture(flask_client).record("clip/topic", {"cmd": "device_packet", "data": "0102"})
     frames = flask_client.get("/capture").get_json()
     assert frames[-1]["topic"] == "clip/topic"
     assert frames[-1]["payload"] == {"cmd": "device_packet", "data": "0102"}
 
 
+def test_capture_drops_oldest_frame(flask_client, monkeypatch):
+    monkeypatch.setattr(capture, "_MAX", 2)
+    for topic in ("first", "second", "third"):
+        _capture(flask_client).record(topic, {})
+    assert [frame["topic"] for frame in flask_client.get("/capture").get_json()] == ["second", "third"]
+
+
 def _orc(*units):
     settings = m.Settings(hostname="common.lgthinq.com", fqdn="orc.local", https_advertise=443, mqtts_advertise=8883)
+    state = StoredDict()
+    state[lg_ac] = {"frames": {}}
     return SimpleNamespace(
-        plugin_state={lg_ac: lg_ac.State(settings, stub.Thinq({}), Capture())},
+        plugin_config={lg_ac: settings},
+        plugin_state=state,
         api=MagicMock(),
         log=MagicMock(),
         config=SimpleNamespace(devices=SimpleNamespace(AC=units)),
     )
+
+
+def _capture(flask_client):
+    return capture.Capture(flask_client.application.orc.plugin_state[lg_ac]["frames"])
+
+
+def _reported(flask_client, *states):
+    hall = DeviceState(Device("hall", "Hall", "hubitat"), {"switch": "on"}, None)
+    units = [DeviceState(Device(DEVICE_ID, UNIT.name, "lg_ac"), asdict(state), None) for state in states]
+    flask_client.application.orc.api.device_states.return_value = [*units, hall]
 
 
 def _frame(values):

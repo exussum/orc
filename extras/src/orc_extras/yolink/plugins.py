@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from datetime import timedelta
 
 import orc_extras.yolink
@@ -20,11 +19,6 @@ class Msg:
     ONLINE = "{name!c} online"
 
 
-@dataclass
-class State:
-    connected: bool | None = None  # unknown until the first login
-
-
 def test_alarm(ctx: m.AppContext, device: str) -> None:
     if any(leak.device.name == device for leak in _leaks(ctx)):
         _announce_water(ctx, device, wet=True)
@@ -32,7 +26,7 @@ def test_alarm(ctx: m.AppContext, device: str) -> None:
 
 
 def leak_state(ctx: m.AppContext) -> list[m.DeviceStatus]:
-    connected = bool(ctx.plugin_state[orc_extras.yolink].connected)
+    connected = bool(ctx.plugin_state[orc_extras.yolink]["connected"])
     return [
         m.DeviceStatus(
             name=leak.device.name,
@@ -67,7 +61,7 @@ def _on_event(ctx: m.AppContext, status: m.Status) -> None:
 
 def _on_connection(ctx: m.AppContext, connected: bool) -> None:
     state = ctx.plugin_state[orc_extras.yolink]
-    before, state.connected = state.connected, connected
+    before, state["connected"] = state["connected"], connected
     if connected != before:
         ActiveTrigger.set(m.Broker("YoLink", origin=Source.YOLINK, log_source=m.LogSource.PLUGIN))
         push = m.Notification((Source.YOLINK, "YoLink")) if before is not None else None
