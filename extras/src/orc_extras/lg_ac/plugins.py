@@ -9,13 +9,13 @@ from orc_extras.lg_ac.dal.mqtt.interfaces import Transport
 from orc_extras.lg_ac.model import State
 
 
-def _capture(ctx: AppContext, topic: str, doc: dict[str, Any]) -> None:
+def record_frame(ctx: AppContext, topic: str, doc: dict[str, Any]) -> None:
     with ctx.plugin_state as states:
         state = cast.instance(states[orc_extras.lg_ac], State)
         states[orc_extras.lg_ac] = state._replace(frames=capture.record(state.frames, topic, doc))
 
 
-def _ac_status(transport: Transport, ctx: AppContext) -> list[DeviceStatus]:
+def ac_status(transport: Transport, ctx: AppContext) -> list[DeviceStatus]:
     rows = []
     connected = transport.devices()
     for device in ctx.config.devices.AC:
