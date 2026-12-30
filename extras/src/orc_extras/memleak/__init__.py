@@ -2,7 +2,7 @@ import linecache
 import tracemalloc
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from itertools import pairwise
+from itertools import pairwise, starmap
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -37,9 +37,14 @@ class Row(NamedTuple):
     since_boot_kb: float
 
 
+class Size(NamedTuple):
+    location: str
+    bytes: int
+
+
 class Sample(NamedTuple):
     taken: datetime
-    sizes: tuple[tuple[str, int], ...]
+    sizes: tuple[Size, ...]
     rss: int
     heap: int
     tracer: int
@@ -96,7 +101,7 @@ def sample(now: datetime) -> Sample:
     for stat in snapshot.statistics("lineno"):
         key = _location(stat.traceback[0])
         sizes[key] = sizes.get(key, 0) + stat.size
-    return Sample(now, tuple(sizes.items()), rss, heap, tracer)
+    return Sample(now, tuple(starmap(Size, sizes.items())), rss, heap, tracer)
 
 
 def rank(history: Sequence[Sample], threshold_kb: float) -> list[Row]:

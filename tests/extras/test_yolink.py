@@ -28,7 +28,7 @@ def leak_registry(harness_registry, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def adapter(ctx, leak_registry):
-    ctx.plugin_state[yolink] = (None,)
+    ctx.plugin_state[yolink] = plugins.State()
     adapter = stub.YoLink(ctx, partial(plugins._on_connection, ctx))
 
     def receive(topic, payload):

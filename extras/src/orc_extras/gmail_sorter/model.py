@@ -34,10 +34,20 @@ class Account(NamedTuple):
     password_secret: str
 
 
+class Scan(NamedTuple):
+    address: str
+    ids: frozenset[str]
+
+
+class Notice(NamedTuple):
+    address: str
+    digest: str
+
+
 class State(NamedTuple):
     settings: Settings
     accounts: tuple[Account, ...]
     rules: tuple[Rule, ...]
     classify: tuple[Classify, ...]
-    scanned: tuple[tuple[str, frozenset[str]], ...] = ()
-    notified: tuple[tuple[str, str], ...] = ()
+    scanned: tuple[Scan, ...] = ()
+    notified: tuple[Notice, ...] = ()

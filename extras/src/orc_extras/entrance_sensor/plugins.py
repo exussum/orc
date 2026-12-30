@@ -25,6 +25,10 @@ class Visit(NamedTuple):
     present_before: frozenset[str]
 
 
+class State(NamedTuple):
+    visit: Visit | None = None
+
+
 def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> None:
     device, attribute, old, new = status.device, status.attribute, status.old, status.new
     if _entrance_motion_changed(sensor, device, attribute, old, new):
@@ -33,17 +37,18 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
         # command behind the chromecast I/O the same dispatch triggers. Run on
         # the scheduler's coordinator; None grace so a busy coordinator delays, never drops.
 
-        previous = ctx.plugin_state[orc_extras.entrance_sensor]
-        if isinstance(previous, Visit):
-            thread = previous.thread
-        else:
-            thread = uuid4()
-            ctx.plugin_state[orc_extras.entrance_sensor] = Visit(thread, frozenset(ctx.api.present_names()))
+        previous = _state(ctx).visit
+        visit = previous or Visit(uuid4(), frozenset(ctx.api.present_names()))
+        ctx.plugin_state[orc_extras.entrance_sensor] = State(visit)
         ActiveTrigger.update(log_source=Log.ENTRANCE)
-        ActiveThread.set(thread)
+        ActiveThread.set(visit.thread)
         if not previous:
             ctx.log.write(m.Text(TRIGGER_MSG))
         ctx.scheduler.now(_run_motion, (sensor, new), name="Entrance Motion")
+
+
+def _state(ctx: m.AppContext) -> State:
+    return cast.instance(ctx.plugin_state[orc_extras.entrance_sensor], State)
 
 
 def _entrance_motion_changed(sensor: SimpleNamespace, device: m.Device, attribute: str, old: Any, new: Any) -> bool:
@@ -77,8 +82,8 @@ def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> N
 
 
 def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> None:
-    visit = ctx.plugin_state[orc_extras.entrance_sensor]
-    ctx.plugin_state[orc_extras.entrance_sensor] = ()
+    visit = _state(ctx).visit
+    ctx.plugin_state[orc_extras.entrance_sensor] = State()
     present = ctx.api.check_presence(probe=True)
     ctx.api.resume_presence()
     ctx.scheduler.release_queue(m.Queue.IOT)

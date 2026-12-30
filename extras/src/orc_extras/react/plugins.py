@@ -10,7 +10,7 @@ import orc_extras.react
 from orc import model as m
 from orc.collections import partition
 from orc.log import ActiveTrigger
-from orc_extras.react.model import AcSubject, CastSubject, Device, FormulaSubject, Log, MqttDeviceSubject, State
+from orc_extras.react.model import AcSubject, CastSubject, Delay, Device, FormulaSubject, Log, MqttDeviceSubject, Sleep, State
 
 RUNNING = "Running {name!c}"
 SLEEPING = "{name!c} sleeping until {until:%H:%M}"
@@ -24,7 +24,7 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
     until = ctx.api.local_now() + group.pause
     with ctx.plugin_state as states:
         state = state_of(ctx)
-        states[orc_extras.react] = state._replace(sleeping=(*_without(state.sleeping, name), (name, until)))
+        states[orc_extras.react] = state._replace(sleeping=(*_other_sleeps(state, name), Sleep(name, until)))
     for watch in group.watches:
         ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
         _forget_delay(ctx, watch)
@@ -35,18 +35,18 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
 def wake(ctx: m.AppContext, name: str) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx)
-        states[orc_extras.react] = state._replace(sleeping=_without(state.sleeping, name))
+        states[orc_extras.react] = state._replace(sleeping=_other_sleeps(state, name))
     ctx.log.write(m.Text(AWAKE, name=name))
 
 
 def sleeping(ctx: m.AppContext) -> dict[str, datetime]:
     now = ctx.api.local_now()
-    return {name: until for name, until in state_of(ctx).sleeping if until > now}
+    return {nap.name: nap.until for nap in state_of(ctx).sleeping if nap.until > now}
 
 
 def delayed_until(state: State, name: str, now: datetime) -> datetime | None:
     watches = state.group(name).watches
-    ends = [when for watch, when in state.delayed if watch in watches]
+    ends = [delay.until for delay in state.delayed if delay.watch in watches]
     until = max(ends, default=None)
     return until if until and until > now else None
 
@@ -134,17 +134,21 @@ def state_of(ctx: m.AppContext) -> State:
 def _delay(ctx: m.AppContext, watch: em.Watch[Any], when: datetime) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx)
-        states[orc_extras.react] = state._replace(delayed=(*_without(state.delayed, watch), (watch, when)))
+        states[orc_extras.react] = state._replace(delayed=(*_other_delays(state, watch), Delay(watch, when)))
 
 
 def _forget_delay(ctx: m.AppContext, watch: em.Watch[Any]) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx)
-        states[orc_extras.react] = state._replace(delayed=_without(state.delayed, watch))
+        states[orc_extras.react] = state._replace(delayed=_other_delays(state, watch))
 
 
-def _without[K](pairs: tuple[tuple[K, datetime], ...], key: K) -> tuple[tuple[K, datetime], ...]:
-    return tuple(pair for pair in pairs if pair[0] != key)
+def _other_sleeps(state: State, name: str) -> tuple[Sleep, ...]:
+    return tuple(nap for nap in state.sleeping if nap.name != name)
+
+
+def _other_delays(state: State, watch: em.Watch[Any]) -> tuple[Delay, ...]:
+    return tuple(delay for delay in state.delayed if delay.watch != watch)
 
 
 def _job(watch: em.Watch[Any]) -> str:

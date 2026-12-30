@@ -1,4 +1,7 @@
 from datetime import timedelta
+from typing import NamedTuple
+
+from orc_engine import cast
 
 import orc_extras.yolink
 from orc import model as m
@@ -7,6 +10,10 @@ from orc_extras.yolink.dal.yosmart import Source
 
 STATE_DRY = "normal"
 STATE_WET = "alert"
+
+
+class State(NamedTuple):
+    connected: bool | None = None  # unknown until the first login
 
 
 class Msg:
@@ -26,7 +33,7 @@ def test_alarm(ctx: m.AppContext, device: str) -> None:
 
 
 def leak_state(ctx: m.AppContext) -> list[m.DeviceStatus]:
-    (connected,) = ctx.plugin_state[orc_extras.yolink]
+    connected = _state(ctx).connected
     return [
         m.DeviceStatus(
             name=leak.device.name,
@@ -59,9 +66,13 @@ def _on_event(ctx: m.AppContext, status: m.Status) -> None:
             _announce(ctx, m.Text(Msg.ONLINE if new else Msg.OFFLINE, name=name))
 
 
+def _state(ctx: m.AppContext) -> State:
+    return cast.instance(ctx.plugin_state[orc_extras.yolink], State)
+
+
 def _on_connection(ctx: m.AppContext, connected: bool) -> None:
-    (before,) = ctx.plugin_state[orc_extras.yolink]
-    ctx.plugin_state[orc_extras.yolink] = (connected,)
+    before = _state(ctx).connected
+    ctx.plugin_state[orc_extras.yolink] = State(connected)
     if connected != before:
         ActiveTrigger.set(m.Broker("YoLink", origin=Source.YOLINK, log_source=m.LogSource.PLUGIN))
         push = m.Notification((Source.YOLINK, "YoLink")) if before is not None else None

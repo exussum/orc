@@ -505,7 +505,7 @@ def test_sleeping_again_moves_wake_time(ctx, react_rules):
     plugins.sleep(ctx, "Lights off")
     ctx.frozen.move_to(NOW + timedelta(minutes=5))
     until = plugins.sleep(ctx, "Lights off")
-    assert ctx.plugin_state[react].sleeping == (("Lights off", until),)
+    assert ctx.plugin_state[react].sleeping == (model.Sleep("Lights off", until),)
 
 
 @pytest.fixture
@@ -540,7 +540,7 @@ def test_sleep_endpoint_disables_rules_and_logs(flask_client, ctx, react_rules):
 
 
 def test_wake_endpoint_enables_rule_and_logs(flask_client, ctx, react_rules):
-    ctx.plugin_state[react] = ctx.plugin_state[react]._replace(sleeping=(("Desk stops AC", NOW + timedelta(minutes=10)),))
+    ctx.plugin_state[react] = ctx.plugin_state[react]._replace(sleeping=(model.Sleep("Desk stops AC", NOW + timedelta(minutes=10)),))
     assert flask_client.get("/Desk%20stops%20AC/sleep?sleeping=0").get_json() == {"sleeping_until": None}
     assert plugins.sleeping(ctx) == {}
     assert texts(ctx)[-1] == "`Desk stops AC` awake"
