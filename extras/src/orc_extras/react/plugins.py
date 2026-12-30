@@ -1,7 +1,7 @@
-from collections.abc import Mapping
+from collections.abc import Hashable
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from orc_engine import model as em
 
@@ -9,7 +9,9 @@ import orc_extras.react
 from orc import model as m
 from orc.collections import partition
 from orc.log import ActiveTrigger
-from orc_extras.react.model import AcSubject, CastSubject, Device, FormulaSubject, Log, MqttDeviceSubject, Rules
+from orc_extras.react.model import AcSubject, CastSubject, Device, FormulaSubject, Log, MqttDeviceSubject, State
+
+type Sleeping = tuple[tuple[str, datetime], ...]  # rule name, when it wakes
 
 RUNNING = "Running {name!c}"
 SLEEPING = "{name!c} sleeping until {until:%H:%M}"
@@ -19,40 +21,35 @@ JOB_ID = "react"
 
 
 def sleep(ctx: m.AppContext, name: str) -> datetime:
-    rules, state = ctx.plugin_config[orc_extras.react], ctx.plugin_state[orc_extras.react]
-    until = ctx.api.local_now() + rules.groups[name].pause
-    state["disabled"][name] = until
-    for watch in rules.watches:
-        if watch in rules.groups[name].watches:
+    state = ctx.plugin_memory[orc_extras.react]
+    until = ctx.api.local_now() + state.groups[name].pause
+    ctx.plugin_state.update(orc_extras.react, lambda saved: (*_others(saved, name), (name, until)))
+    for watch in state.watches:
+        if watch in state.groups[name].watches:
             ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
-            state["delayed"].pop(_job(watch), None)
+            state.delayed.pop(watch, None)
     ctx.log.write(m.Text(SLEEPING, name=name, until=until))
     return until
 
 
 def wake(ctx: m.AppContext, name: str) -> None:
-    ctx.plugin_state[orc_extras.react]["disabled"].pop(name, None)
+    ctx.plugin_state.update(orc_extras.react, lambda saved: _others(saved, name))
     ctx.log.write(m.Text(AWAKE, name=name))
 
 
-def disabled_until(disabled: Mapping[str, datetime], name: str, now: datetime) -> datetime | None:
-    until = disabled.get(name)
-    return until if until and until > now else None
+def sleeping(ctx: m.AppContext) -> dict[str, datetime]:
+    now = ctx.api.local_now()
+    return {name: until for name, until in cast("Sleeping", ctx.plugin_state.get(orc_extras.react, ())) if until > now}
 
 
-def delayed_until(rules: Rules, delayed: Mapping[str, datetime], name: str, now: datetime) -> datetime | None:
-    ends = [delayed[job] for job in map(_job, rules.groups[name].watches) if job in delayed]
+def delayed_until(state: State, name: str, now: datetime) -> datetime | None:
+    ends = [state.delayed[w] for w in state.groups[name].watches if w in state.delayed]
     until = max(ends, default=None)
     return until if until and until > now else None
 
 
-def cooling_until(ctx: m.AppContext, rules: Rules, name: str) -> datetime | None:
-    return max(filter(None, (ctx.engine.cooling_until(w) for w in rules.groups[name].watches)), default=None)
-
-
-def is_disabled(rules: Rules, disabled: Mapping[str, datetime], watch: em.Watch[Any], now: datetime) -> bool:
-    name = rules.name_of.get(watch)
-    return bool(name and disabled_until(disabled, name, now))
+def cooling_until(ctx: m.AppContext, state: State, name: str) -> datetime | None:
+    return max(filter(None, (ctx.engine.cooling_until(w) for w in state.groups[name].watches)), default=None)
 
 
 def _reader(ctx: m.AppContext) -> em.Read:
@@ -84,7 +81,7 @@ def _on_event(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Sta
 
 def _run_event(payload: tuple[dict[str, m.DeviceEnum], m.Status], *, ctx: m.AppContext) -> None:
     sources, status = payload
-    _react(ctx, sources, status, ctx.plugin_config[orc_extras.react].watches)
+    _react(ctx, sources, status, ctx.plugin_memory[orc_extras.react].watches)
 
 
 def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status, watches: list[em.Watch[m.Devices]]) -> None:
@@ -93,27 +90,26 @@ def _react(ctx: m.AppContext, sources: dict[str, m.DeviceEnum], status: m.Status
     if source is None:
         return
     changes = (em.Change(MqttDeviceSubject(source, attribute), old, new), em.Change(Device(source), old, new))
-    rules, state = ctx.plugin_config[orc_extras.react], ctx.plugin_state[orc_extras.react]
-    disabled = dict(state["disabled"].items())  # one query, however many watches there are
-    now = ctx.api.local_now()
+    state = ctx.plugin_memory[orc_extras.react]
+    asleep = sleeping(ctx)
 
-    awake, paused = partition(watches, lambda e: is_disabled(rules, disabled, e, now))
+    awake, paused = partition(watches, lambda watch: state.name_of.get(watch) in asleep)
 
     fired: list[em.Watch[m.Devices]] = []
     for outcome in ctx.engine.evaluate(awake, read=_reader(ctx), changes=changes):
         match outcome:
             case em.Cancel(watch):
-                state["delayed"].pop(_job(watch), None)
+                state.delayed.pop(watch, None)
                 ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
             case em.Defer(watch, when):
-                state["delayed"][_job(watch)] = when
-                ctx.scheduler.once(_run_react, when, outcome, id=_job(watch), name=rules.name_of[watch])
+                state.delayed[watch] = when
+                ctx.scheduler.once(_run_react, when, outcome, id=_job(watch), name=state.name_of[watch])
             case em.Report(em.Watch() as watch, commands) if commands:
                 fired.append(watch)
 
     for watch in paused:
-        name = rules.name_of[watch]
-        ctx.scheduler.once(_recheck, disabled[name], (sources, status, watch), id=f"{JOB_ID}-recheck-{name}", name=name)
+        name = state.name_of[watch]
+        ctx.scheduler.once(_recheck, asleep[name], (sources, status, watch), id=f"{JOB_ID}-recheck-{name}", name=name)
 
     if fired:
         _log(ctx, fired[0])
@@ -126,6 +122,10 @@ def _recheck(payload: tuple[dict[str, m.DeviceEnum], m.Status, em.Watch[m.Device
     sources, status, watch = payload
     current = _reader(ctx)(MqttDeviceSubject(sources[status.device.id], status.attribute))
     _react(ctx, sources, replace(status, new=current), [watch])
+
+
+def _others(saved: tuple[Hashable, ...] | None, name: str) -> Sleeping:
+    return tuple(rule for rule in cast("Sleeping", saved or ()) if rule[0] != name)
 
 
 def _job(watch: em.Watch[Any]) -> str:
@@ -143,7 +143,7 @@ def _log(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> None:
 
 
 def _line(ctx: m.AppContext, watch: em.Watch[m.Devices]) -> m.Text:
-    return m.Text(RUNNING, name=ctx.plugin_config[orc_extras.react].name_of[watch])
+    return m.Text(RUNNING, name=ctx.plugin_memory[orc_extras.react].name_of[watch])
 
 
 def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
@@ -152,7 +152,7 @@ def _command(watch: em.Watch[m.Devices]) -> m.DeviceCommand:
 
 
 def _run_react(payload: em.Defer[m.Devices], *, ctx: m.AppContext) -> None:
-    ctx.plugin_state[orc_extras.react]["delayed"].pop(_job(payload.watch), None)
+    ctx.plugin_memory[orc_extras.react].delayed.pop(payload.watch, None)
     match ctx.engine.evaluate((payload,), read=_reader(ctx)):
         case (em.Report(em.Watch() as watch, commands),) if commands:
             _dispatch(ctx, watch)

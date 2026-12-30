@@ -86,7 +86,7 @@ def setup(ctx: AppContext) -> None:
         raise ValueError(f"unknown listener {sensor.setting.listener!r} — expected one of {names}")
     if ctx.config.tags and sensor.setting.cleanup_delay_minutes < MIN_BLE_CLEANUP_MINUTES:
         raise ValueError(f"cleanup_delay_minutes {sensor.setting.cleanup_delay_minutes} — BLE tags need at least {MIN_BLE_CLEANUP_MINUTES}")
-    ctx.plugin_state[orc_extras.entrance_sensor] = None  # not kept over a restart, which drops the cleanup job that ends a visit
+    ctx.plugin_state[orc_extras.entrance_sensor] = ()  # no visit: a restart loses the cleanup job that would end one
     ctx.api.add_listener(partial(plugins._on_event, ctx, sensor))
 
 

@@ -55,4 +55,4 @@ def declare(config: Any) -> Declaration:
 def setup(ctx: AppContext) -> None:
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS)
     sqlite.init_db()
-    ctx.plugin_config[example] = Config(cfg.setting, cfg.widget, [z for zs in cfg.zone.values() for z in zs])
+    ctx.plugin_memory[example] = Config(cfg.setting, cfg.widget, [z for zs in cfg.zone.values() for z in zs])

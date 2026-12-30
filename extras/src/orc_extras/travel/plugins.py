@@ -18,7 +18,7 @@ QUEUE = m.QueueName("travel")
 
 
 def runtime(ctx: AppContext) -> Runtime:
-    config: Config = ctx.plugin_config[orc_extras.travel]
+    config: Config = ctx.plugin_memory[orc_extras.travel]
     services = ctx.config.services_for(orc_extras.travel.Services)
     return Runtime(
         drive=services.drive,

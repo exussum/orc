@@ -9,7 +9,7 @@ from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
 from orc_extras.gmail_sorter import plugins, sqlite
-from orc_extras.gmail_sorter.model import Account, Classify, Config, Rule, Settings
+from orc_extras.gmail_sorter.model import Account, Classify, Rule, Settings, State
 
 CONFIG = "orc_extras/gmail_sorter"
 GRAMMAR = """
@@ -42,8 +42,5 @@ def setup(ctx: AppContext) -> None:
         if name not in names:
             raise ValueError(f"Unknown account {name!r}: expected one of {names}")
     sqlite.init_db()
-    ctx.plugin_config[orc_extras.gmail_sorter] = Config(cfg.setting, list(cfg.account), list(cfg.rule), list(cfg.classify))
-    state = ctx.plugin_state.setdefault(orc_extras.gmail_sorter, {})
-    state.setdefault("notified", {})
-    state["scanned"] = {}  # not kept over a restart, so that changed rules reach the archived mail again
+    ctx.plugin_memory[orc_extras.gmail_sorter] = State(cfg.setting, list(cfg.account), list(cfg.rule), list(cfg.classify))
     plugins.schedule_cron(ctx, cfg.setting.cron)

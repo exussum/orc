@@ -13,6 +13,7 @@ import orc
 from orc import api
 from orc import model as m
 from orc.dal.hub import hubitat
+from orc.dal.state import PluginState
 from orc.log import ActiveTrigger
 from tests.harness import AC, DEVICES, NOW, Chromecast, Light, Sensor, plugin_config, queued, run_job, texts
 
@@ -33,8 +34,7 @@ def ctx(ctx, frozen_clock):
     ctx.api.capture_acs.return_value = (m.AcStatus(AC.BEDROOM, m.AcState(power=m.OFF)),)
     ctx.config.registry = orc.config.registry
     ctx.api.dewpoint.side_effect = api.dewpoint
-    ctx.plugin_config[react] = model.Rules((), {}, {})
-    ctx.plugin_state[react] = {"disabled": {}, "delayed": {}}
+    ctx.plugin_memory[react] = model.State((), {}, {})
     return ctx
 
 
@@ -61,8 +61,8 @@ def deliver(ctx, status, trigger=None):
 @pytest.fixture
 def ruleset(ctx):
     def ruleset(watches, sources):
-        ctx.plugin_config[react].watches = tuple(watches)
-        ctx.plugin_config[react].name_of = {w: w.rule.name for w in watches}
+        ctx.plugin_memory[react].watches = tuple(watches)
+        ctx.plugin_memory[react].name_of = {w: w.rule.name for w in watches}
         ctx.sources = sources
 
     return ruleset
@@ -472,45 +472,47 @@ def test_presence_gates_range_rule(ctx, people, home, fires, ruleset, device_rep
 
 
 def test_each_line_keeps_pause(ctx, react_rules):
-    groups = ctx.plugin_config[react].groups
+    groups = ctx.plugin_memory[react].groups
     assert groups["Lights off"] == model.Group((react_rules[0], react_rules[1]), timedelta(minutes=10))
     assert groups["Desk cools"].pause == timedelta(minutes=30)
 
 
-def test_rule_pause_expires(react_rules):
-    rules = model.Rules((), {}, {react_rules[0]: "Lights off"})
-    disabled = {"Lights off": NOW + timedelta(minutes=10)}
-    assert plugins.is_disabled(rules, disabled, react_rules[0], NOW + timedelta(minutes=9))
-    assert not plugins.is_disabled(rules, disabled, react_rules[0], NOW + timedelta(minutes=10))
+def test_rule_pause_expires(ctx, react_rules):
+    plugins.sleep(ctx, "Lights off")
+    ctx.frozen.move_to(NOW + timedelta(minutes=9))
+    assert "Lights off" in plugins.sleeping(ctx)
+    ctx.frozen.move_to(NOW + timedelta(minutes=10))
+    assert plugins.sleeping(ctx) == {}
 
 
 def test_wake_clears_sleeping_rule(ctx, react_rules):
-    disabled = ctx.plugin_state[react]["disabled"]
     ActiveTrigger.set(TRIGGER)
     until = plugins.sleep(ctx, "Lights off")
     assert until == NOW + timedelta(minutes=10)
-    assert plugins.disabled_until(disabled, "Lights off", NOW) == until
+    assert plugins.sleeping(ctx) == {"Lights off": until}
     plugins.wake(ctx, "Lights off")
-    assert plugins.disabled_until(disabled, "Lights off", NOW) is None
+    assert plugins.sleeping(ctx) == {}
 
 
 def test_rule_sleeps_through_restart(ctx, react_rules):
     until = plugins.sleep(ctx, "Lights off")
+    ctx.plugin_state = PluginState()
     react.setup(ctx)
-    assert ctx.plugin_state[react]["disabled"] == {"Lights off": until}
+    assert plugins.sleeping(ctx) == {"Lights off": until}
 
 
-@pytest.mark.parametrize("saved", [None, "text", {"disabled": "text", "gone": (1, 2)}], ids=["none", "str", "fields"])
-def test_starts_over_state_of_other_shape(ctx, react_rules, saved):
-    ctx.plugin_state[react] = saved
-    react.setup(ctx)
-    assert ctx.plugin_state[react]["disabled"] == {}
+def test_wake_leaves_other_rule_sleeping(ctx, react_rules):
+    until = plugins.sleep(ctx, "Desk cools")
+    plugins.sleep(ctx, "Lights off")
+    plugins.wake(ctx, "Lights off")
+    assert plugins.sleeping(ctx) == {"Desk cools": until}
 
 
-def test_restart_forgets_delayed_run(ctx, react_rules, device_report):
-    device_report("3", {"switch": m.ON}, m.OFF)
-    react.setup(ctx)
-    assert ctx.plugin_state[react]["delayed"] == {}
+def test_sleeping_again_moves_wake_time(ctx, react_rules):
+    plugins.sleep(ctx, "Lights off")
+    ctx.frozen.move_to(NOW + timedelta(minutes=5))
+    until = plugins.sleep(ctx, "Lights off")
+    assert ctx.plugin_state[react] == (("Lights off", until),)
 
 
 @pytest.fixture
@@ -539,16 +541,15 @@ def test_sleep_endpoint_disables_rules_and_logs(flask_client, ctx, react_rules):
     response = flask_client.get("/Lights%20off/sleep?sleeping=1")
     until = NOW + timedelta(minutes=10)
     assert (response.status_code, response.get_json()) == (200, {"sleeping_until": until.isoformat()})
-    rules, disabled = ctx.plugin_config[react], ctx.plugin_state[react]["disabled"]
-    assert [plugins.is_disabled(rules, disabled, rule, NOW) for rule in react_rules[:3]] == [True, True, False]
+    assert plugins.sleeping(ctx) == {"Lights off": until}
     assert flask_client.get("/").get_json()["rules"][0]["sleeping_until"] == until.isoformat()
     assert texts(ctx)[-1] == "`Lights off` sleeping until 15:10"
 
 
 def test_wake_endpoint_enables_rule_and_logs(flask_client, ctx, react_rules):
-    ctx.plugin_state[react]["disabled"]["Desk stops AC"] = NOW + timedelta(minutes=10)
+    ctx.plugin_state[react] = (("Desk stops AC", NOW + timedelta(minutes=10)),)
     assert flask_client.get("/Desk%20stops%20AC/sleep?sleeping=0").get_json() == {"sleeping_until": None}
-    assert not ctx.plugin_state[react]["disabled"]
+    assert plugins.sleeping(ctx) == {}
     assert texts(ctx)[-1] == "`Desk stops AC` awake"
 
 
@@ -635,7 +636,7 @@ def test_rules_endpoint_reports_cooldown(flask_client, ctx, react_rules, device_
     assert rules["Lights off"]["cooling_until"] == (NOW + model.COOLDOWN).isoformat()
     assert rules["Desk cools"]["cooling_until"] is None
     ctx.frozen.move_to(NOW + model.COOLDOWN)
-    assert plugins.cooling_until(ctx, ctx.plugin_config[react], "Lights off") is None
+    assert plugins.cooling_until(ctx, ctx.plugin_memory[react], "Lights off") is None
 
 
 def test_rules_endpoint_reports_pending_run(flask_client, ctx, react_rules, device_report, deferred_run):

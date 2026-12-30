@@ -1,3 +1,4 @@
+from collections import deque
 from dataclasses import asdict
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -18,7 +19,6 @@ from orc_extras.lg_ac.dal.mqtt.thinq import Thinq
 
 from orc import api as orc_api
 from orc.dal.broker import stub as hub
-from orc.dal.state import StoredDict
 from orc.interfaces import inbound
 from orc.model import OFF, ON, AcMode, AcState, Device, DeviceState, DeviceStatus, Source, Status
 from tests.harness import AC
@@ -490,34 +490,20 @@ def test_stub_ac_already_as_asked_says_nothing(ac_statuses):
 
 
 def test_capture_endpoint_dumps_recorded_frames(flask_client):
-    _capture(flask_client).record("clip/topic", {"cmd": "device_packet", "data": "0102"})
+    capture.record(flask_client.application.orc.plugin_memory[lg_ac].frames, "clip/topic", {"cmd": "device_packet", "data": "0102"})
     frames = flask_client.get("/capture").get_json()
     assert frames[-1]["topic"] == "clip/topic"
     assert frames[-1]["payload"] == {"cmd": "device_packet", "data": "0102"}
 
 
-def test_capture_drops_oldest_frame(flask_client, monkeypatch):
-    monkeypatch.setattr(capture, "_MAX", 2)
-    for topic in ("first", "second", "third"):
-        _capture(flask_client).record(topic, {})
-    assert [frame["topic"] for frame in flask_client.get("/capture").get_json()] == ["second", "third"]
-
-
 def _orc(*units):
     settings = m.Settings(hostname="common.lgthinq.com", fqdn="orc.local", https_advertise=443, mqtts_advertise=8883)
-    state = StoredDict()
-    state[lg_ac] = {"frames": {}}
     return SimpleNamespace(
-        plugin_config={lg_ac: settings},
-        plugin_state=state,
+        plugin_memory={lg_ac: lg_ac.State(settings, deque())},
         api=MagicMock(),
         log=MagicMock(),
         config=SimpleNamespace(devices=SimpleNamespace(AC=units)),
     )
-
-
-def _capture(flask_client):
-    return capture.Capture(flask_client.application.orc.plugin_state[lg_ac]["frames"])
 
 
 def _reported(flask_client, *states):

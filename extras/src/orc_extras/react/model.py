@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, ClassVar, NamedTuple, override
 
 from orc_engine import model as em
@@ -65,10 +65,11 @@ class Group(NamedTuple):
 
 
 @dataclass
-class Rules:
+class State:
     watches: tuple[em.Watch[m.Devices], ...]
     groups: dict[str, Group]
     name_of: dict[em.Watch[Any], str]
+    delayed: dict[em.Watch[Any], datetime] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

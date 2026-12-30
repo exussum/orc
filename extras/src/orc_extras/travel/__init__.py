@@ -51,4 +51,4 @@ def setup(ctx: AppContext) -> None:
     ctx.scheduler.queue(plugins.QUEUE, lane=Lane.BACKGROUND, persist=True)
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS)
     sqlite.init_db()
-    ctx.plugin_config[orc_extras.travel] = Config(cfg.setting, cfg.extra, cfg.place)
+    ctx.plugin_memory[orc_extras.travel] = Config(cfg.setting, cfg.extra, cfg.place)

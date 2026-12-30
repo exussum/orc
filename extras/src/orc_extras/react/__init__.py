@@ -69,12 +69,9 @@ def setup(ctx: AppContext) -> tuple[em.Watch[Devices], ...]:
     )
     watches = tuple(reaction.watch for reaction in cfg.react)
     groups = _group(cfg.react)
-    ctx.plugin_config[orc_extras.react] = model.Rules(
+    ctx.plugin_memory[orc_extras.react] = model.State(
         watches, groups, {watch: name for name, group in groups.items() for watch in group.watches}
     )
-    state = ctx.plugin_state.setdefault(orc_extras.react, {})
-    state.setdefault("disabled", {})
-    state["delayed"] = {}  # not kept over a restart, which drops the delayed jobs
     sources = {reaction.source.value: reaction.source for reaction in cfg.react}
     ctx.api.add_listener(partial(plugins._on_event, ctx, sources))
     return watches

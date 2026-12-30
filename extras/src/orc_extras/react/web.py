@@ -15,18 +15,17 @@ app = cast("OrcFlask", current_app)
 @react_bp.get("/")
 def rules() -> dict:
     ctx = app.orc
-    rules = ctx.plugin_config[orc_extras.react]
-    disabled, delayed = (dict(ctx.plugin_state[orc_extras.react][name].items()) for name in ("disabled", "delayed"))
-    now = ctx.api.local_now()
+    state = ctx.plugin_memory[orc_extras.react]
+    asleep, now = plugins.sleeping(ctx), ctx.api.local_now()
     return {
         "rules": [
             {
                 "name": name,
-                "sleeping_until": until.isoformat() if (until := plugins.disabled_until(disabled, name, now)) else None,
-                "delayed_until": due.isoformat() if (due := plugins.delayed_until(rules, delayed, name, now)) else None,
-                "cooling_until": cool.isoformat() if (cool := plugins.cooling_until(ctx, rules, name)) else None,
+                "sleeping_until": until.isoformat() if (until := asleep.get(name)) else None,
+                "delayed_until": delayed.isoformat() if (delayed := plugins.delayed_until(state, name, now)) else None,
+                "cooling_until": cool.isoformat() if (cool := plugins.cooling_until(ctx, state, name)) else None,
             }
-            for name in rules.groups
+            for name in state.groups
         ]
     }
 
@@ -40,6 +39,6 @@ def sleep(name: str) -> dict:
 
 
 def _known(name: str) -> str:
-    if name not in app.orc.plugin_config[orc_extras.react].groups:
+    if name not in app.orc.plugin_memory[orc_extras.react].groups:
         abort(404)
     return name

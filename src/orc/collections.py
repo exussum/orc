@@ -28,9 +28,13 @@ class LockedDict[K, V]:
         self._lock = threading.Lock()
         self._data: dict[K, V] = dict(initial) if initial else {}
 
+    def __getitem__(self, key: K) -> V:
+        with self._lock:
+            return self._data[key]
+
     def __setitem__(self, key: K, value: V) -> None:
         with self._lock:
-            self._data[key] = value
+            self._put(key, value)
 
     def get(self, key: K, default: V | None = None) -> V | None:
         with self._lock:
@@ -45,7 +49,7 @@ class LockedDict[K, V]:
             new = fn(self._data.get(key))
             if new is None:
                 return None
-            self._data[key] = new
+            self._put(key, new)
             return new
 
     def values(self) -> list[V]:
@@ -55,6 +59,9 @@ class LockedDict[K, V]:
     def copy(self) -> dict[K, V]:
         with self._lock:
             return dict(self._data)
+
+    def _put(self, key: K, value: V) -> None:  # with the lock held
+        self._data[key] = value
 
 
 class _Corner(StrEnum):

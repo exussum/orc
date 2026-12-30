@@ -1,6 +1,6 @@
-import json
 import linecache
 import tracemalloc
+from collections import deque
 from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -26,7 +26,6 @@ setting <key> <value>
 """
 HISTORY = 48
 IMPORT_MACHINERY = ("importlib", "<frozen abc>", "/abc.py", "/enum.py", "/dataclasses.py", "/re/_compiler.py", "/typing.py")
-MIN_SIZE = 1024  # bytes; most locations hold less, and storing them would make every snapshot ten times the size
 ROWS = 25
 
 bp = Blueprint("memleak", __name__)
@@ -55,6 +54,11 @@ class Settings(NamedTuple):
     snapshot_minute: int
 
 
+class State(NamedTuple):
+    settings: Settings
+    history: deque[Sample]
+
+
 _SERIALIZERS = {"setting": scalar(Settings, types={"threshold_kb": engine_cast.float, "snapshot_minute": engine_cast.int})}
 
 
@@ -66,25 +70,23 @@ def setup(ctx: AppContext) -> None:
     if not tracemalloc.is_tracing():
         tracemalloc.start()
     settings = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS).setting
-    ctx.plugin_config[orc_extras.memleak] = settings
-    ctx.plugin_state[orc_extras.memleak] = {"samples": {}}  # not kept over a restart, which starts tracemalloc from zero
-    _snapshot(None, ctx=ctx)
+    state = State(settings, deque([sample(ctx.api.local_now())], maxlen=HISTORY))
+    ctx.plugin_memory[orc_extras.memleak] = state
     ctx.scheduler.cron(_snapshot, f"{settings.snapshot_minute} * * * *", id=CRON_ID, name="Memory Cron")
 
 
 @bp.get("/")
 def memory() -> dict[str, Any]:
     now = app.orc.api.local_now()
-    settings: Settings = app.orc.plugin_config[orc_extras.memleak]
-    samples = app.orc.plugin_state[orc_extras.memleak]["samples"]
-    history = [Sample(taken, json.loads(sizes), *totals) for taken, (sizes, *totals) in samples.items()]
+    state = app.orc.plugin_memory[orc_extras.memleak]
+    history = list(state.history)
     return {
         "since": history[0].taken.isoformat(),
         "samples": len(history),
-        "threshold_kb": settings.threshold_kb,
-        "next_snapshot": _next_snapshot(now, settings.snapshot_minute).isoformat(),
+        "threshold_kb": state.settings.threshold_kb,
+        "next_snapshot": _next_snapshot(now, state.settings.snapshot_minute).isoformat(),
         "totals": {name: _total(history, name) for name in ("rss", "heap", "tracer")},
-        "rows": [row._asdict() for row in rank(history, settings.threshold_kb)],
+        "rows": [row._asdict() for row in rank(history, state.settings.threshold_kb)],
     }
 
 
@@ -99,7 +101,7 @@ def sample(now: datetime) -> Sample:
     for stat in snapshot.statistics("lineno"):
         key = _location(stat.traceback[0])
         sizes[key] = sizes.get(key, 0) + stat.size
-    return Sample(now, {key: size for key, size in sizes.items() if size >= MIN_SIZE}, rss, heap, tracer)
+    return Sample(now, sizes, rss, heap, tracer)
 
 
 def rank(history: list[Sample], threshold_kb: float) -> list[Row]:
@@ -129,11 +131,7 @@ def _next_snapshot(now: datetime, minute: int) -> datetime:
 
 
 def _snapshot(payload: None, *, ctx: AppContext) -> None:
-    samples = ctx.plugin_state[orc_extras.memleak]["samples"]
-    taken, sizes, *totals = sample(ctx.api.local_now())
-    samples[taken] = (json.dumps(sizes), *totals)
-    for oldest in list(samples)[:-HISTORY]:
-        del samples[oldest]
+    ctx.plugin_memory[orc_extras.memleak].history.append(sample(ctx.api.local_now()))
 
 
 def _location(frame: tracemalloc.Frame) -> str:

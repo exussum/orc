@@ -9,7 +9,6 @@ import orc_extras.lg_ac as lg_ac
 from orc import model as m
 from orc.log import ActiveTrigger
 from orc_extras.lg_ac import api
-from orc_extras.lg_ac.dal.capture import Capture
 from orc_extras.lg_ac.dal.mqtt.thinq import SOURCE
 from orc_extras.lg_ac.model import LogSource
 
@@ -22,7 +21,7 @@ app = cast("OrcFlask", current_app)
 
 @lg_ac_bp.get("/route")
 def route() -> dict[str, Any] | list[Any]:
-    s = app.orc.plugin_config[lg_ac]
+    s = app.orc.plugin_memory[lg_ac].settings
     mqtt_ip = socket.gethostbyname(s.fqdn)  # the device connects to the broker by IP
     return api.route(s.hostname, s.https_advertise, mqtt_ip, s.mqtts_advertise)
 
@@ -50,7 +49,7 @@ def devices() -> dict[str, Any] | list[Any]:
 
 @lg_ac_bp.get("/capture")
 def capture_dump() -> dict[str, Any] | list[Any]:
-    return Capture(app.orc.plugin_state[lg_ac]["frames"]).dump()
+    return list(app.orc.plugin_memory[lg_ac].frames)
 
 
 @lg_ac_bp.get("/state")

@@ -238,7 +238,7 @@ def test_run_job_syncs_arrive_to_verified_time(ctx, monkeypatch, flight_travel_j
 
 def _with_runtime(ctx, rt):
     ctx.scheduler.queue(plugins.QUEUE, lane=orc.model.Lane.BACKGROUND, persist=True)
-    ctx.plugin_config[travel] = m.Config(rt.settings, rt.extras, rt.places)
+    ctx.plugin_memory[travel] = m.Config(rt.settings, rt.extras, rt.places)
     ctx.config.secrets.other = {rt.settings.tomtom_secret: "", rt.settings.aerodatabox_secret: ""}
     ctx.config.services = {travel.Services: travel.Services(rt.drive, rt.flight)}
     return ctx

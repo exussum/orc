@@ -26,7 +26,7 @@ def test_alarm(ctx: m.AppContext, device: str) -> None:
 
 
 def leak_state(ctx: m.AppContext) -> list[m.DeviceStatus]:
-    connected = bool(ctx.plugin_state[orc_extras.yolink]["connected"])
+    (connected,) = ctx.plugin_state[orc_extras.yolink]
     return [
         m.DeviceStatus(
             name=leak.device.name,
@@ -34,7 +34,7 @@ def leak_state(ctx: m.AppContext) -> list[m.DeviceStatus]:
             action="Test Leak Alarm",
             details={
                 "state": leak.attributes.get("state"),
-                "connected": connected,
+                "connected": bool(connected),
                 "online": leak.attributes.get("online"),
                 "battery": leak.attributes.get("battery"),
                 "interval": leak.attributes.get("interval"),
@@ -60,8 +60,8 @@ def _on_event(ctx: m.AppContext, status: m.Status) -> None:
 
 
 def _on_connection(ctx: m.AppContext, connected: bool) -> None:
-    state = ctx.plugin_state[orc_extras.yolink]
-    before, state["connected"] = state["connected"], connected
+    (before,) = ctx.plugin_state[orc_extras.yolink]
+    ctx.plugin_state[orc_extras.yolink] = (connected,)
     if connected != before:
         ActiveTrigger.set(m.Broker("YoLink", origin=Source.YOLINK, log_source=m.LogSource.PLUGIN))
         push = m.Notification((Source.YOLINK, "YoLink")) if before is not None else None

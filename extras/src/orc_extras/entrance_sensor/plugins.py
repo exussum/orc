@@ -1,13 +1,15 @@
 from datetime import timedelta
 from types import SimpleNamespace
-from typing import Any
-from uuid import uuid4
+from typing import Any, cast
+from uuid import UUID, uuid4
 
 from orc_engine import model as em
 
 import orc_extras.entrance_sensor
 from orc import model as m
 from orc.log import ActiveThread, ActiveTrigger
+
+type Visit = tuple[UUID, frozenset[str]]  # its log thread, who was home before it
 
 SNAPSHOT_NAME = "entrance_sensor"
 CLEANUP_JOB_ID = "trigger-sensor"
@@ -29,10 +31,10 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
 
         previous = ctx.plugin_state[orc_extras.entrance_sensor]
         if previous:
-            thread, present_before = previous
+            thread, _ = cast("Visit", previous)
         else:
-            thread, present_before = uuid4(), frozenset(ctx.api.present_names())
-        ctx.plugin_state[orc_extras.entrance_sensor] = (thread, present_before)
+            thread = uuid4()
+            ctx.plugin_state[orc_extras.entrance_sensor] = (thread, frozenset(ctx.api.present_names()))
         ActiveTrigger.update(log_source=Log.ENTRANCE)
         ActiveThread.set(thread)
         if not previous:
@@ -72,7 +74,7 @@ def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> N
 
 def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> None:
     visit = ctx.plugin_state[orc_extras.entrance_sensor]
-    ctx.plugin_state[orc_extras.entrance_sensor] = None
+    ctx.plugin_state[orc_extras.entrance_sensor] = ()
     present = ctx.api.check_presence(probe=True)
     ctx.api.resume_presence()
     ctx.scheduler.release_queue(m.Queue.IOT)
@@ -90,7 +92,7 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
         end = ctx.api.local_now() + timedelta(minutes=payload.setting.snapshot)
         ctx.api.override_scene(SNAPSHOT_NAME, ctx.config.ad_hoc_routines[payload.rules.shutdown].commands, end, SNAPSHOT_NAME)
         ctx.log.write(m.Text.literal(payload.message.log_shutdown))
-        _, present_before = visit
+        _, present_before = cast("Visit", visit)
         if not present_before and not present:
             ctx.log.write(m.Text.literal(payload.message.log_nobody), notification=m.Notification(("entrance",), "/presence/"))
 

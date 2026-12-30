@@ -82,25 +82,26 @@ directly:
 | `ctx.engine`        | `orc_engine` `Runtime`  | The rule evaluator. `ctx.engine.evaluate(...)` answers rules and watches against live reads; scene snapshots go through `ctx.api.override_scene` and `ctx.api.restore_scene`. |
 | `ctx.scheduler`     | `Scheduler` protocol    | Deferred work. `once`, `now`, `cron`, and `cancel` let a plugin queue a follow-up job to run at a later time instead of acting immediately.                                   |
 | `ctx.orc`           | top-level `orc` package | The devices themselves. The enums used to say which device a config applies to.                                                                                               |
-| `ctx.plugin_config` | parsed config dict      | What `setup()` parsed from the plugin's `.ccfg`, keyed by the plugin's module. In memory, made again at every start.                                                          |
-| `ctx.plugin_state`  | saved state dict        | What the plugin has to remember, keyed by the plugin's module. Kept in SQLite, so it survives a restart.                                                                      |
+| `ctx.plugin_memory` | per-plugin dict         | What `setup()` parsed from the plugin's `.ccfg`, and anything a restart should forget. Keyed by the plugin's module.                                                          |
+| `ctx.plugin_state`  | saved per-plugin tuple  | What the plugin has to remember over a restart. Keyed by the plugin's module and saved to SQLite.                                                                             |
 
-`ctx.plugin_state` acts like a dict, but every read asks the database and every
-assignment writes to it:
+Each plugin has one tuple in `ctx.plugin_state`:
 
-- It holds `None`, `bool`, `int`, `float`, `str`, `tuple`, `frozenset`, `UUID`,
-  datetimes with a timezone, and dicts of these. Anything else raises
+```python
+ctx.plugin_state[my_plugin] = (count, last_seen)
+count, last_seen = ctx.plugin_state[my_plugin]
+ctx.plugin_state.get(my_plugin, ())  # when nothing may be saved yet
+ctx.plugin_state.update(my_plugin, lambda saved: (*(saved or ()), name))  # reads and writes in one step
+```
+
+- It holds `None`, `bool`, `int`, `float`, `str`, `UUID`, datetimes with a
+  timezone, and tuples and frozensets of these. Anything else raises
   `TypeError`. Services and adapters travel as arguments, and secrets stay in
   `ctx.config.secrets`.
-- Changing a dict inside it, however deep, is saved. Lists and sets are refused
-  because changing one after reading it would not be: store a new tuple or
-  frozenset instead.
-- `setup()` decides what a restart keeps. Assigning a field starts it again,
-  and `setdefault` keeps what was saved. Start again anything that depends on
-  the last run, such as a job that was waiting or a connection.
-- What is saved may come from an older version of the plugin. Give a field a new
-  name when you change what it holds.
-- Each write reaches the disk, so don't save something on every event.
+- What was saved is still there when `setup()` runs. Replace it there if it
+  depends on the last run, such as a job that was waiting or a connection, or
+  if an older version of the plugin saved a different tuple.
+- Each change reaches the disk, so don't save something on every event.
 
 For work scheduled to run later (this plugin queues a follow-up job with
 `ctx.scheduler.once`), write the job function as `(payload, *, ctx)`: the

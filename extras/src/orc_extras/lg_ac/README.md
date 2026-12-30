@@ -162,9 +162,8 @@ Field maps live in `fieldmap/<MODEL>.json`, keyed on the model the AC
 reports at enrollment. On connect the matching map loads; an unknown model
 logs a warning and runs capture-only (state won't decode) until a map exists.
 
-1. Set `capture True` in `lg_ac.ccfg` and restart. The last 1000 frames are at
-   `GET /api/lg_ac/enroll/capture`. Each one is written to orc's database, and a
-   restart clears them.
+1. Set `capture True` in `lg_ac.ccfg` and restart. Recent frames are at
+   `GET /api/lg_ac/enroll/capture`.
 2. With the plugin up and the AC enrolled, run `lg-ac-calibrate` on the
    broker's host; it subscribes on the plain loopback listener. It walks
    through your modes, fan speeds and temperature range and writes
