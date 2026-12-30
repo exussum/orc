@@ -49,7 +49,6 @@ def setup(ctx: AppContext) -> None:
                     "fqdn": cast.fqdn,
                     "https_advertise": cast.int,
                     "mqtts_advertise": cast.int,
-                    "capture": cast.bool,
                 },
             ),
         },
@@ -59,7 +58,7 @@ def setup(ctx: AppContext) -> None:
         raise RuntimeError("lg_ac: set 'fqdn' in lg_ac.ccfg to this server's real FQDN (still the .example placeholder)")
     adapter = ctx.config.services_for(Services).ac.Thinq(
         {str(device.value): device.label or device.name for device in ctx.config.devices.AC},
-        partial(plugins._capture, ctx) if s.capture else None,
+        partial(plugins._capture, ctx),
     )
     ctx.plugin_state[orc_extras.lg_ac] = State(s)
     secrets: Secrets = ctx.config.secrets

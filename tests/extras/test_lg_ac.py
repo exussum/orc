@@ -293,7 +293,7 @@ def test_state_prints_as_cmd():
 
 @pytest.fixture
 def mqtt_adapter():
-    adapter = Thinq({"clip-1": "Living AC", "clip-2": "Bedroom AC"})
+    adapter = Thinq({"clip-1": "Living AC", "clip-2": "Bedroom AC"}, _untapped)
     adapter.sent = []
     adapter.attach(adapter.sent.append)
     return adapter
@@ -383,7 +383,7 @@ def test_start_nudges_each_unit(mqtt_adapter):
 
 
 def test_unattached_adapter_runs():
-    adapter = Thinq({"clip-1": "Living AC"})
+    adapter = Thinq({"clip-1": "Living AC"}, _untapped)
     adapter.start()
     adapter.decode("clip/message/devices/clip-1", {"cmd": "req_timesync"})
 
@@ -451,7 +451,7 @@ def test_ac_status_rows_decode_per_dev():
     unit = SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label="Living Room AC")
     stub.set_state(unit, AcState("on", "cool", "low", 72, current_temperature=77))
     ctx = _orc(unit)
-    assert plugins._ac_status(stub.Thinq({}), ctx) == [
+    assert plugins._ac_status(stub.Thinq({}, _untapped), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label="Living Room AC",
@@ -462,7 +462,7 @@ def test_ac_status_rows_decode_per_dev():
 
 def test_ac_status_disconnected_dev_blank():
     ctx = _orc(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label=None))
-    assert plugins._ac_status(stub.Thinq({}), ctx) == [
+    assert plugins._ac_status(stub.Thinq({}, _untapped), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label=None,
@@ -475,7 +475,7 @@ def test_ac_status_disconnected_dev_blank():
 def ac_statuses():
     statuses = []
     orc_api.add_listener(statuses.append)
-    hub.register(stub.Thinq({AC.BEDROOM.value: "Bedroom"}))
+    hub.register(stub.Thinq({AC.BEDROOM.value: "Bedroom"}, _untapped))
     hub.start(inbound.on_message)
     return statuses
 
@@ -521,6 +521,9 @@ def _reported(web_ctx, *states):
     hall = DeviceState(Device("hall", "Hall", "hubitat"), {"switch": "on"}, None)
     units = [DeviceState(Device(DEVICE_ID, UNIT.name, "lg_ac"), asdict(state), None) for state in states]
     web_ctx.api.device_states.return_value = [*units, hall]
+
+
+def _untapped(topic, doc): ...
 
 
 def _frame(values):

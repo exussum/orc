@@ -55,7 +55,7 @@ class Thinq:
     topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
-    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:
+    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None]) -> None:
         self._names = names
         self._tap = tap
         self._publish: Callable[[om.Message], None] | None = None
@@ -71,8 +71,7 @@ class Thinq:
         self._publish = publish
 
     def decode(self, topic: str, doc: dict[str, Any]) -> tuple[om.Status, ...]:
-        if self._tap is not None:
-            self._tap(topic, doc)
+        self._tap(topic, doc)
         model = doc.get("kind")
         if model and model != self._models.get(device_id := topic.rsplit("/", 1)[-1]):
             self._models.update(device_id, lambda cur: model)
@@ -141,7 +140,7 @@ class Thinq:
         elif cmd == "device_packet":
             fm, pkt = self._fieldmap(device_id), api.frame_tlv(bytes.fromhex(doc.get("data", "")))
             if fm is None or pkt is None:
-                return ()  # an unknown model (enable capture to log its raw frames for calibration) or not a TLV frame
+                return ()  # an unknown model (its raw frames are at /capture for calibration) or not a TLV frame
             values = {f.type_id: f.value for f in pkt.fields}
             old = self._raw.get(device_id) or {}
             self._raw.update(device_id, lambda cur: {**(cur or {}), **values})

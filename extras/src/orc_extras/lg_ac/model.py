@@ -13,7 +13,6 @@ class Settings(NamedTuple):
     fqdn: str  # this server's own FQDN; resolves to the mqtt IP the device connects to. *.example = unset
     https_advertise: int  # port advertised for the api server (nginx :443)
     mqtts_advertise: int  # the broker's tls port the device is told to connect to
-    capture: bool = False
 
 
 class Frame(NamedTuple):

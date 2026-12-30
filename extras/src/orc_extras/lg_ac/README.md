@@ -37,9 +37,8 @@ setting <key> <value>
 | `fqdn`            | This server's real FQDN. Its LAN IP is what the AC connects to for MQTT and is in the cert's SAN. |
 | `https_advertise` | The HTTPS port told to the AC at enrollment (nginx listens there).                                |
 | `mqtts_advertise` | The broker's TLS port the AC is told to connect to.                                               |
-| `capture`         | Buffer recent wire frames in memory for `/api/lg_ac/enroll/capture`; only for calibration.        |
 
-Every key except `capture`, which defaults to `False`, is required.
+Every key is required.
 Startup refuses an `fqdn` still ending in `.example`, and so does
 `gen_certs`.
 
@@ -50,7 +49,6 @@ setting hostname          common.lgthinq.com
 setting fqdn              lg-ac.example
 setting https_advertise   443
 setting mqtts_advertise   8883
-setting capture           False
 ```
 
 ## Certificates
@@ -163,13 +161,12 @@ Field maps live in `fieldmap/<MODEL>.json`, keyed on the model the AC
 reports at enrollment. On connect the matching map loads; an unknown model
 logs a warning and runs capture-only (state won't decode) until a map exists.
 
-1. Set `capture True` in `lg_ac.ccfg` and restart. Recent frames are at
-   `GET /api/lg_ac/enroll/capture`.
-2. With the plugin up and the AC enrolled, run `lg-ac-calibrate` on the
-   broker's host; it subscribes on the plain loopback listener. It walks
-   through your modes, fan speeds and temperature range and writes
-   `fieldmap/<MODEL>.json`.
-3. Set `capture False` again.
+With the plugin up and the AC enrolled, run `lg-ac-calibrate` on the
+broker's host; it subscribes on the plain loopback listener. It walks
+through your modes, fan speeds and temperature range and writes
+`fieldmap/<MODEL>.json`.
+
+The last 50 frames, from every AC, are at `GET /api/lg_ac/enroll/capture`.
 
 Or write the file by hand:
 
