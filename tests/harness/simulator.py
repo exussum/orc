@@ -88,7 +88,6 @@ class Simulator:
         self._errors: list[Exception] = []
         self.scheduler = _ManualScheduler(config.settings.jobs_db, config.settings.tz)
         oq.on(self.scheduler.events, oq.Event.FAILED, lambda *, error, **_: self._errors.append(error))
-        api.init_db()
         self.ctx = m.AppContext(self.scheduler, api.runtime(), log=_RecordingLog(self._note))
         self.ctx.engine.evaluate = partial(self._evaluate, self.ctx.engine.evaluate)
         hub, speakers, usb = config.providers.broker, config.providers.chromecast, config.providers.audio
@@ -102,6 +101,7 @@ class Simulator:
             hub.put(sensor.value, {})  # drops the stub's made-up readings
         send = config.registry.dispatch_handlers
         send.update({kind: partial(self._send, handler) for kind, handler in send.items()})
+        api.init_db()
         api.set_ctx(self.ctx)
         self.web = _build_flask(self.ctx).test_client()
         self.network_calls: list[str] = []  # device calls made while a report was being handled, which holds up the next one

@@ -6,8 +6,8 @@ from orc.model import AppContext, DeviceStatus, Scheduler
 
 
 def runtime(ctx: AppContext) -> Runtime:
-    """What setup() parsed is in ctx.plugin_memory, keyed by the plugin's module. Anything the plugin has to remember over
-    a restart goes in ctx.plugin_state instead, under the same key: one tuple of plain values, saved to SQLite."""
+    """What setup() parsed is in ctx.plugin_memory, keyed by the plugin's module. Values that
+    change go in ctx.plugin_state instead, under the same key, as one tuple of hashable values."""
     config: Config = ctx.plugin_memory[example]
     services = ctx.config.services_for(example.Services)
     return Runtime(

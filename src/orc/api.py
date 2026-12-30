@@ -28,7 +28,6 @@ from orc.collections import of_type
 from orc.dal import broker, net, push, sqlite
 from orc.dal.sqlite import durations as _durations
 from orc.dal.sqlite import init_db, load_durations, update_avg  # noqa: F401
-from orc.dal.state import PluginState  # noqa: F401
 from orc.kernel.declarations import Declaration
 from orc.log import ActiveThread, ActiveTrigger, LogContext, Message
 

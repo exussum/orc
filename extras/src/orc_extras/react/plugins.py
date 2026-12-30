@@ -23,7 +23,7 @@ JOB_ID = "react"
 def sleep(ctx: m.AppContext, name: str) -> datetime:
     state = ctx.plugin_memory[orc_extras.react]
     until = ctx.api.local_now() + state.groups[name].pause
-    ctx.plugin_state.update(orc_extras.react, lambda saved: (*_others(saved, name), (name, until)))
+    ctx.plugin_state.update(orc_extras.react, lambda old: (*_others(old, name), (name, until)))
     for watch in state.watches:
         if watch in state.groups[name].watches:
             ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
@@ -33,7 +33,7 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
 
 
 def wake(ctx: m.AppContext, name: str) -> None:
-    ctx.plugin_state.update(orc_extras.react, lambda saved: _others(saved, name))
+    ctx.plugin_state.update(orc_extras.react, lambda old: _others(old, name))
     ctx.log.write(m.Text(AWAKE, name=name))
 
 
@@ -124,8 +124,8 @@ def _recheck(payload: tuple[dict[str, m.DeviceEnum], m.Status, em.Watch[m.Device
     _react(ctx, sources, replace(status, new=current), [watch])
 
 
-def _others(saved: tuple[Hashable, ...] | None, name: str) -> Sleeping:
-    return tuple(rule for rule in cast("Sleeping", saved or ()) if rule[0] != name)
+def _others(old: tuple[Hashable, ...] | None, name: str) -> Sleeping:
+    return tuple(rule for rule in cast("Sleeping", old or ()) if rule[0] != name)
 
 
 def _job(watch: em.Watch[Any]) -> str:

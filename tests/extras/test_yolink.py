@@ -59,15 +59,6 @@ def test_yolink_declares_setup_and_secrets():
     assert set(declared.secrets) == {"YOLINK_ID", "YOLINK_SECRET"}
 
 
-def test_restart_does_not_push_connection(ctx, monkeypatch):
-    monkeypatch.setattr(ctx.config, "services", {yolink.Services: yolink.Services(stub)})
-    ctx.plugin_state[yolink] = (False,)
-    yolink.setup(ctx)
-    plugins._on_connection(ctx, True)
-    (line,) = ctx.log.lines()
-    assert not line.notified
-
-
 def test_dry_start_only_says_connected(ctx, adapter):
     adapter.start()
     assert texts(ctx) == ["YoLink connected"]

@@ -34,7 +34,7 @@ class LockedDict[K, V]:
 
     def __setitem__(self, key: K, value: V) -> None:
         with self._lock:
-            self._put(key, value)
+            self._data[key] = value
 
     def get(self, key: K, default: V | None = None) -> V | None:
         with self._lock:
@@ -49,7 +49,7 @@ class LockedDict[K, V]:
             new = fn(self._data.get(key))
             if new is None:
                 return None
-            self._put(key, new)
+            self._data[key] = new
             return new
 
     def values(self) -> list[V]:
@@ -59,9 +59,6 @@ class LockedDict[K, V]:
     def copy(self) -> dict[K, V]:
         with self._lock:
             return dict(self._data)
-
-    def _put(self, key: K, value: V) -> None:  # with the lock held
-        self._data[key] = value
 
 
 class _Corner(StrEnum):

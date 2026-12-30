@@ -627,10 +627,6 @@ def _log() -> Log:
     return log.Log(api.local_now, api.notify)
 
 
-def _plugin_state() -> LockedDict[ModuleType, tuple[Hashable, ...]]:
-    return importlib.import_module("orc.api").PluginState()
-
-
 @dataclass
 class AppContext:
     """Everything a plugin may touch, so plugins never import orc internals directly.
@@ -639,8 +635,8 @@ class AppContext:
 
     scheduler: Scheduler
     engine: engine.Runtime[Devices]
-    plugin_state: LockedDict[ModuleType, tuple[Hashable, ...]] = field(default_factory=_plugin_state)  # saved, so it survives a restart
-    plugin_memory: dict[ModuleType, Any] = field(default_factory=dict)  # settings, and anything a restart should forget
+    plugin_state: LockedDict[ModuleType, tuple[Hashable, ...]] = field(default_factory=LockedDict)
+    plugin_memory: dict[ModuleType, Any] = field(default_factory=dict)  # settings, and what doesn't fit in a tuple of hashables
     log: Log = field(default_factory=_log)
     config: OrcConfig = field(default_factory=lambda: importlib.import_module("orc").config)
     api: ModuleType = field(default_factory=lambda: importlib.import_module("orc.api"))

@@ -18,15 +18,12 @@ _SCHEMA = (
     "(person TEXT PRIMARY KEY, eik BLOB NOT NULL, anchor INTEGER NOT NULL, offset INTEGER, heard INTEGER)",
     "CREATE TABLE IF NOT EXISTS orc_push_subscriptions (endpoint TEXT PRIMARY KEY, public_key TEXT NOT NULL, auth_secret TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS orc_media (name TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, created TEXT NOT NULL)",
-    "CREATE TABLE IF NOT EXISTS orc_plugin_state (plugin TEXT PRIMARY KEY, value TEXT NOT NULL)",
 )
 _DELETE_MEDIA = "DELETE FROM orc_media WHERE name = ?"
 _DELETE_PUSH = "DELETE FROM orc_push_subscriptions WHERE endpoint = ?"
 _DELETE_OVERRIDE = "DELETE FROM orc_theme_override WHERE id = 0"
-_DELETE_PLUGIN_STATE = "DELETE FROM orc_plugin_state WHERE plugin = ?"
 _SELECT_MEDIA = "SELECT name, kind, title, created FROM orc_media WHERE name = ?"
 _SELECT_MEDIA_NAMES = "SELECT name FROM orc_media"
-_SELECT_PLUGIN_STATE = "SELECT plugin, value FROM orc_plugin_state"
 _SELECT_PUSH = "SELECT endpoint, public_key, auth_secret FROM orc_push_subscriptions"
 _SELECT_TAGS = "SELECT person, eik, anchor, offset, heard FROM orc_ble_tags"
 _SELECT_OVERRIDE = "SELECT name, start, end FROM orc_theme_override WHERE id = 0"
@@ -43,7 +40,6 @@ _UPSERT_OVERRIDE = (
     "INSERT INTO orc_theme_override (id, name, start, end) VALUES (0, ?, ?, ?) "
     "ON CONFLICT(id) DO UPDATE SET name=excluded.name, start=excluded.start, end=excluded.end"
 )
-_UPSERT_PLUGIN_STATE = "INSERT INTO orc_plugin_state (plugin, value) VALUES (?, ?) ON CONFLICT(plugin) DO UPDATE SET value = excluded.value"
 _UPDATE_CLOCK = "UPDATE orc_ble_tags SET offset = ?, heard = ? WHERE person = ? AND (offset IS NULL OR abs(? - offset) > ?)"
 _UPSERT_TAG_KEY = (
     "INSERT INTO orc_ble_tags (person, eik, anchor) VALUES (?, ?, ?) "
@@ -61,11 +57,6 @@ _pending: list[str] = []
 @connected
 def delete_media(conn: sqlite3.Connection, names: Iterable[str]) -> None:
     conn.executemany(_DELETE_MEDIA, [(name,) for name in names])
-
-
-@connected
-def delete_plugin_state(conn: sqlite3.Connection, plugin: str) -> None:
-    conn.execute(_DELETE_PLUGIN_STATE, (plugin,))
 
 
 @connected
@@ -89,11 +80,6 @@ def fetch_media_file(conn: sqlite3.Connection, name: str) -> m.MediaFile | None:
 @connected
 def fetch_media_names(conn: sqlite3.Connection) -> set[str]:
     return {name for (name,) in conn.execute(_SELECT_MEDIA_NAMES)}
-
-
-@connected
-def fetch_plugin_state(conn: sqlite3.Connection) -> list[tuple[str, str]]:
-    return conn.execute(_SELECT_PLUGIN_STATE).fetchall()
 
 
 @connected
@@ -143,11 +129,6 @@ def insert_push_subscription(conn: sqlite3.Connection, subscription: m.PushSubsc
 @connected
 def insert_theme_override(conn: sqlite3.Connection, override: tuple[str, date, date]) -> None:
     conn.execute(_UPSERT_OVERRIDE, (override[0], override[1].isoformat(), override[2].isoformat()))
-
-
-@connected
-def store_plugin_state(conn: sqlite3.Connection, plugin: str, value: str) -> None:
-    conn.execute(_UPSERT_PLUGIN_STATE, (plugin, value))
 
 
 @connected

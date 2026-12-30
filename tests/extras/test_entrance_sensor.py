@@ -112,13 +112,6 @@ def test_first_motion_records_who_is_home(ctx, sensor):
     assert ctx.plugin_state[entrance_sensor][1] == {"Rex"}
 
 
-def test_restart_ends_visit(ctx, sensor):
-    _trigger_sensor(ctx, sensor, "5", "active")
-    entrance_sensor.setup(ctx)
-    _trigger_sensor(ctx, sensor, "5", "active")
-    assert texts(ctx).count(plugins.TRIGGER_MSG) == 2
-
-
 def test_motion_groups_under_trigger_entry(ctx, sensor):
     _trigger_sensor(ctx, sensor, "5", "active", EVENT)
     assert texts(ctx) == [plugins.TRIGGER_MSG, "Applying `Day` rules"]

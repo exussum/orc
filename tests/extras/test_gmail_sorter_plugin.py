@@ -7,7 +7,6 @@ from orc_extras.gmail_sorter import model, plugins
 from orc_extras.gmail_sorter.model import Classify, Rule
 
 from orc import model as m
-from orc.dal.state import PluginState
 from tests.harness import plugin_config, render, texts
 
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
@@ -75,14 +74,6 @@ def test_cron_notifies_on_new_unread(ctx, state, monkeypatch, cycles, notified) 
         plugins._run_cycle(None, ctx=ctx)
 
     assert [render(c.args[0]) for c in ctx.api.notify.call_args_list] == notified
-
-
-def test_same_unread_not_repeated_after_restart(ctx, state, monkeypatch) -> None:
-    monkeypatch.setattr(plugins.api, "cycle", lambda *args: {"a"})
-    plugins._run_cycle(None, ctx=ctx)
-    ctx.plugin_state = PluginState()
-    plugins._run_cycle(None, ctx=ctx)
-    assert ctx.api.notify.call_count == 1
 
 
 def test_failed_cycle_is_logged(ctx, state, monkeypatch) -> None:

@@ -13,7 +13,6 @@ import orc
 from orc import api
 from orc import model as m
 from orc.dal.hub import hubitat
-from orc.dal.state import PluginState
 from orc.log import ActiveTrigger
 from tests.harness import AC, DEVICES, NOW, Chromecast, Light, Sensor, plugin_config, queued, run_job, texts
 
@@ -492,13 +491,6 @@ def test_wake_clears_sleeping_rule(ctx, react_rules):
     assert plugins.sleeping(ctx) == {"Lights off": until}
     plugins.wake(ctx, "Lights off")
     assert plugins.sleeping(ctx) == {}
-
-
-def test_rule_sleeps_through_restart(ctx, react_rules):
-    until = plugins.sleep(ctx, "Lights off")
-    ctx.plugin_state = PluginState()
-    react.setup(ctx)
-    assert plugins.sleeping(ctx) == {"Lights off": until}
 
 
 def test_wake_leaves_other_rule_sleeping(ctx, react_rules):
