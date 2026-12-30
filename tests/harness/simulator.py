@@ -71,8 +71,6 @@ class Set(Event):
 class Push(Event):
     title: str
     body: str
-    phone: str = field(default="", kw_only=True, compare=False)
-    notification: m.Notification | None = field(default=None, kw_only=True, compare=False)
 
 
 @dataclass(frozen=True)
@@ -142,13 +140,8 @@ class Simulator:
     def wait(self, **delta: int) -> None:
         self.run_until(api.local_now() + timedelta(**delta))
 
-    def waiting(self, *queues: m.QueueName) -> list[AnyJob[Any]]:
-        jobs = [
-            job
-            for name in queues or self.scheduler.queues()
-            for job in self.scheduler.jobs(name)
-            if not job.disable and job.fn.__module__ != inbound.__name__
-        ]
+    def waiting(self) -> list[AnyJob[Any]]:
+        jobs = [job for name in self.scheduler.queues() for job in self.scheduler.jobs(name) if not job.disable]
         return sorted(jobs, key=lambda job: job.run_at)
 
     def run_until(self, when: datetime) -> None:
@@ -219,8 +212,8 @@ class Simulator:
     def _press(self, path: str) -> None:
         assert self.web.get(f"/api/{path}").status_code == 200
 
-    def _note(self, kind: type[Event], *what: Any, **details: Any) -> None:
-        self.history.append(kind(f"{api.local_now():%H:%M}", *what, thread=ActiveThread.get(), **details))
+    def _note(self, kind: type[Event], *what: Any) -> None:
+        self.history.append(kind(f"{api.local_now():%H:%M}", *what, thread=ActiveThread.get()))
 
     def _evaluate(self, evaluate: Callable[..., tuple[Any, ...]], items: Any, *, read: Any, changes: Any = ()) -> tuple[Any, ...]:
         changes = tuple(changes)
@@ -266,7 +259,7 @@ class Simulator:
         return set(self._on_network), []
 
     def _push(self, subscription: m.PushSubscription, title: str, body: str, notification: m.Notification) -> None:
-        self._note(Push, title, body, phone=subscription.endpoint, notification=notification)
+        self._note(Push, title, body)
 
 
 def status(device: m.DeviceEnum, attribute: str, new: Any) -> m.Status:
