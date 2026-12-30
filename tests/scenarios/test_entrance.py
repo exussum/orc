@@ -192,7 +192,7 @@ def test_motion_after_shutdown_resumes_music(house):
 
     (*_, visit) = house.rows(Set)
     assert [each for each in visit if each.device == "KITCHEN"] == [Set("12:23", "KITCHEN", 40), Set("12:23", "KITCHEN", "resume")]
-    assert "Entrance Cleanup" in [job.name for job in house.waiting(m.Queue.ADHOC)]
+    assert "Entrance Cleanup" in [job.name for job in house.waiting()]
 
 
 def test_clear_during_visit_joins_its_row(house):
