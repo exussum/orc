@@ -8,7 +8,6 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-from flask import Flask
 from orc_extras import lg_ac
 from orc_extras.lg_ac import api, plugins, web
 from orc_extras.lg_ac import model as m
@@ -20,6 +19,7 @@ from orc.collections import LockedDict
 from orc.dal.broker import stub as hub
 from orc.interfaces import inbound
 from orc.model import OFF, ON, AcMode, AcState, Device, DeviceState, DeviceStatus, Source, Status
+from orc.webapp import OrcFlask
 from tests.harness import AC
 
 MODEL = "WIN_056905_WW"
@@ -214,8 +214,8 @@ def reset_thinq_stub():
 
 @pytest.fixture
 def flask_client():
-    app = Flask(__name__)
-    app.orc = _orc(AC.BEDROOM)  # type: ignore[attr-defined]
+    app = OrcFlask(__name__)
+    app.orc = _orc(AC.BEDROOM)
     app.register_blueprint(web.lg_ac_bp)
     return app.test_client()
 

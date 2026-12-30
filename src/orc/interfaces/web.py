@@ -7,15 +7,15 @@ from datetime import date, datetime, timedelta
 from functools import cache
 from itertools import chain, groupby
 from pathlib import Path
-from typing import Any, NamedTuple, cast, override
+from typing import Any, NamedTuple, override
 from urllib.parse import urlparse
 from uuid import UUID
 
 import psutil
-from flask import Blueprint, Flask, abort, redirect, render_template, request
-from flask import current_app as _current_app
+from flask import Blueprint, abort, redirect, render_template, request
 from flask.wrappers import Response
 from markupsafe import Markup, escape
+from orc_engine import cast as engine_cast
 from orc_engine import model as em
 from orc_queue import AnyJob, CronJob
 from werkzeug.exceptions import HTTPException
@@ -28,6 +28,7 @@ from orc import model as m
 from orc.collections import Box, ConcaveCorner, boxes, concave_corners, pack, where
 from orc.kernel import cast as kernel_cast
 from orc.log import ActiveThread, ActiveTrigger, Message
+from orc.webapp import app
 
 _DEVICE_TYPE_ORDER = {"Light": 0, "Chromecast": 2, "AC": 3}
 _GRID_WIDTH = 5
@@ -38,10 +39,6 @@ _MANIFEST = json.loads((_STATIC / "manifest.json").read_text())
 
 
 _LINK_HOSTS = ("meet.google.com", "zoom.us", "teams.microsoft.com")
-
-
-class OrcFlask(Flask):
-    orc: m.AppContext
 
 
 class PresenceStatus(NamedTuple):
@@ -120,8 +117,6 @@ class QueuedRow(NamedTuple):
     until: str
 
 
-app = cast(OrcFlask, _current_app)
-
 bp = Blueprint("controls", __name__)
 
 
@@ -190,7 +185,7 @@ def cfg() -> str:
         plugin_htmls=plugin_htmls,
         plugins=config.plugins_in("system"),
         ad_hoc_routines=where(config.ad_hoc_routines, section="system"),
-        snapshots={name: (snap, api.snapshot_counts(snap.routine)) for name, snap in app.orc.engine.snapshots().items()},
+        snapshots={name: (snap, api.snapshot_counts(snap.routine)) for name, snap in app().orc.engine.snapshots().items()},
         today_theme=api.calculate_theme(today),
         tomorrow_theme=api.calculate_theme(tomorrow),
         theme_override=api.current_theme_override(),
@@ -203,7 +198,7 @@ def cfg() -> str:
         device_buttons=device_buttons,
         device_plugins=device_plugins,
         registry=config.registry,
-        scheduled_queues=_scheduled_queues(app.orc, api.local_now()),
+        scheduled_queues=_scheduled_queues(app().orc, api.local_now()),
         base_url=config.settings.base_url or request.url_root.rstrip("/"),
     )
 
@@ -269,7 +264,7 @@ def run_routine(id: str) -> dict[str, Any]:
 def checkin_presence(name: str) -> dict[str, Any]:
     _person(name)
     with ActiveThread.open():
-        app.orc.log.write(m.Text(Message.PRESENCE_CHECKED_IN, name=name))
+        app().orc.log.write(m.Text(Message.PRESENCE_CHECKED_IN, name=name))
         api.mark_present([name], api.local_now() + timedelta(hours=config.settings.checkin_hours), forced=True)
     return {}
 
@@ -278,7 +273,7 @@ def checkin_presence(name: str) -> dict[str, Any]:
 def expire_presence(name: str) -> dict[str, Any]:
     _person(name)
     with ActiveThread.open():
-        app.orc.log.write(m.Text(Message.PRESENCE_EXPIRED, name=name))
+        app().orc.log.write(m.Text(Message.PRESENCE_EXPIRED, name=name))
         api.expire_presence([name], force=True)
     return {}
 
@@ -298,7 +293,7 @@ def index() -> str:
         boxes=page_boxes,
         concave_corners=page_concave_corners,
         rooms=config.rooms,
-        last_run=app.orc.log.last_action,
+        last_run=app().orc.log.last_action,
         present=len(api.present_names()),
         lights_on=api.lights_on(),
         sounds_playing=api.sounds_playing(),
@@ -378,7 +373,7 @@ def _row(group: list[m.Line]) -> LogRow:
 
 @bp.route("/log/")
 def log() -> str:
-    rows = group_log(app.orc.log.lines())
+    rows = group_log(app().orc.log.lines())
     entries_grouped = [(day, list(day_rows)) for day, day_rows in groupby(rows, key=lambda r: r.head.timestamp.date())]
     return render_template("log.html", entries_grouped=entries_grouped)
 
@@ -390,7 +385,7 @@ def pause(queue: str, id: str) -> dict[str, Any]:
     if job is None or not api.set_job_paused(id, paused, m.QueueName(queue)):
         abort(404, "Unknown job")
     template = Message.TASK_PAUSED if paused else Message.TASK_UNPAUSED
-    app.orc.log.write(m.Text(template, id=job.name or job.id, when=job.run_at.astimezone(config.settings.tz)))
+    app().orc.log.write(m.Text(template, id=job.name or job.id, when=job.run_at.astimezone(config.settings.tz)))
     return {}
 
 
@@ -446,7 +441,7 @@ def _devices_api(entries: list[dict[str, str]]) -> dict[str, Any]:
     commands = [_device_command(e["kind"], e["name"], e["state"]) for e in entries]
     with ActiveThread.open():
         for line, _ in commands:
-            app.orc.log.write(line)
+            app().orc.log.write(line)
         api.dispatch(tuple(command for _, command in commands), force=True)
     return {}
 
@@ -488,7 +483,7 @@ def presence_state() -> dict[str, Any]:
 @bp.route("/api/presence/run")
 def run_presence_check() -> dict[str, Any]:
     with ActiveThread.open():
-        app.orc.log.write(m.Text(Message.PRESENCE_RESCAN))
+        app().orc.log.write(m.Text(Message.PRESENCE_RESCAN))
         api.rescan_presence()
     return {}
 
@@ -501,7 +496,7 @@ def schedule() -> str:
     present_names = api.present_names()
 
     def row(job: AnyJob[Any]) -> JobRow:
-        iot_job = cast(m.IotJob, job.payload)
+        iot_job = engine_cast.instance(job.payload, m.IotJob)
         return JobRow(
             routine_id=iot_job.routine_id,
             name=iot_job.rule.name,
@@ -545,7 +540,7 @@ def set_theme() -> dict[str, Any]:
 @bp.route("/api/announce", methods=["POST"])
 def announce() -> dict[str, Any]:
     text = request.form["text"]
-    app.orc.log.write(m.Text(Message.ANNOUNCE, text=text))
+    app().orc.log.write(m.Text(Message.ANNOUNCE, text=text))
     api.alert(m.Alarm.WARNING, text=m.Text.literal(text))
     return {}
 
