@@ -73,8 +73,8 @@ def setup(ctx: AppContext) -> None:
 
 @bp.get("/")
 def memory() -> dict[str, Any]:
-    now = app().orc.api.local_now()
-    state = engine_cast.instance(app().orc.plugin_state[orc_extras.memleak], State)
+    now = app.orc.api.local_now()
+    state = engine_cast.instance(app.orc.plugin_state[orc_extras.memleak], State)
     history = state.history
     return {
         "since": history[0].taken.isoformat(),

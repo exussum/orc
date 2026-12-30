@@ -18,10 +18,8 @@ Card = tuple[str, str, str, str]
 
 @calendar_bp.get("/")
 def index() -> str:
-    last_hour = [
-        _card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(app().orc.api.local_now().timestamp())
-    ]
-    alarms = sorted(app().orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
+    last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(app.orc.api.local_now().timestamp())]
+    alarms = sorted(app.orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
     days = [
         (f"{day:%A, %B %-d}", [_card(j.payload.destination) for j in day_jobs])
         for day, day_jobs in groupby(alarms, key=lambda j: j.run_at.date())
@@ -33,10 +31,10 @@ def index() -> str:
 
 @calendar_bp.get("/refresh")
 def refresh() -> Response:
-    app().orc.scheduler.once(
-        plugins.schedule_events, app().orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
+    app.orc.scheduler.once(
+        plugins.schedule_events, app.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
     )
-    app().orc.log.write(m.Text("Calendar refreshed"))
+    app.orc.log.write(m.Text("Calendar refreshed"))
     return redirect(url_for("calendar.index"))
 
 
