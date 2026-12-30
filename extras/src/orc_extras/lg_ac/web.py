@@ -2,13 +2,12 @@ import socket
 from dataclasses import asdict
 from typing import Any
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, g, request
 from orc_engine import cast
 from orc_engine import model as em
 
 import orc_extras.lg_ac as lg_ac
 from orc import model as m
-from orc.interfaces.web import OrcFlask
 from orc.log import ActiveTrigger
 from orc_extras.lg_ac import api
 from orc_extras.lg_ac.dal import capture
@@ -34,11 +33,10 @@ def route_certificate() -> dict[str, Any] | list[Any]:
 
 @lg_ac_bp.post("/device/<device_id>/certificate")
 def device_certificate(device_id: str) -> dict[str, Any] | list[Any]:
-    app = cast.instance(current_app, OrcFlask)
     body = request.get_json(force=True)
     signed = api.sign_device_csr(body["csr"].encode(), device_id)
     ActiveTrigger.set(m.Broker(name=device_id, origin=SOURCE, log_source=LogSource.LG_AC))
-    app.orc.log.write(m.Text("AC {id}: paired", id=device_id[:8]))
+    g.orc.log.write(m.Text("AC {id}: paired", id=device_id[:8]))
     return api.cert_response(signed)
 
 
@@ -63,11 +61,10 @@ def state() -> dict[str, Any] | list[Any]:
 
 @lg_ac_bp.post("/command")
 def command() -> dict[str, Any] | list[Any]:
-    app = cast.instance(current_app, OrcFlask)
     units = _units()
     body = dict(request.get_json(force=True))
     device_id: str | None = body.pop("device", None) or next(reversed(units), None)
-    unit = next((d for d in app.orc.config.devices.AC if str(d.value) == device_id), None)
+    unit = next((d for d in g.orc.config.devices.AC if str(d.value) == device_id), None)
     if device_id is None or unit is None:
         return {"error": "no device"}
     current = units.get(device_id, m.AcState())
@@ -82,17 +79,15 @@ def command() -> dict[str, Any] | list[Any]:
         )
         if asked.fan_mode is None or asked.temperature is None:
             return {"error": "a setpoint needs fan_mode and temperature"}
-    app.orc.log.write(m.Text("AC {id}: {asked}", id=device_id[:8], asked=asked))
-    app.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
+    g.orc.log.write(m.Text("AC {id}: {asked}", id=device_id[:8], asked=asked))
+    g.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
     return {"status": "sent", "device": device_id, "command": str(asked)}
 
 
 def _state() -> State:
-    app = cast.instance(current_app, OrcFlask)
-    return cast.instance(app.orc.plugin_state[lg_ac], State)
+    return cast.instance(g.orc.plugin_state[lg_ac], State)
 
 
 def _units() -> dict[str, m.AcState]:
     # in the order they first reported, so the last one is the default
-    app = cast.instance(current_app, OrcFlask)
-    return {state.device.id: m.AcState(**state.attributes) for state in app.orc.api.device_states() if state.device.source == SOURCE}
+    return {state.device.id: m.AcState(**state.attributes) for state in g.orc.api.device_states() if state.device.source == SOURCE}

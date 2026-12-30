@@ -1,5 +1,6 @@
 from dataclasses import asdict
 from datetime import UTC, datetime
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -8,6 +9,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from flask import Flask
 from orc_extras import lg_ac
 from orc_extras.lg_ac import api, plugins, web
 from orc_extras.lg_ac import model as m
@@ -18,7 +20,7 @@ from orc import api as orc_api
 from orc.collections import LockedDict
 from orc.dal.broker import stub as hub
 from orc.interfaces import inbound
-from orc.interfaces.web import OrcFlask
+from orc.interfaces.web import start_request
 from orc.model import OFF, ON, AcMode, AcState, Device, DeviceState, DeviceStatus, Source, Status
 from tests.harness import AC
 
@@ -213,9 +215,14 @@ def reset_thinq_stub():
 
 
 @pytest.fixture
-def flask_client():
-    app = OrcFlask(__name__)
-    app.orc = _orc(AC.BEDROOM)
+def web_ctx():
+    return _orc(AC.BEDROOM)
+
+
+@pytest.fixture
+def flask_client(web_ctx):
+    app = Flask(__name__)
+    app.before_request(partial(start_request, web_ctx))
     app.register_blueprint(web.lg_ac_bp)
     return app.test_client()
 
@@ -241,18 +248,18 @@ def test_dev_cert_signs_posted_csr(flask_client, ca_pem, device_csr):
     assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == DEVICE_ID
 
 
-def test_state_endpoint_reports_default_dev(flask_client):
-    _reported(flask_client, AcState("on", "cool", "low", 22.0, current_temperature=25.0))
+def test_state_endpoint_reports_default_dev(flask_client, web_ctx):
+    _reported(web_ctx, AcState("on", "cool", "low", 22.0, current_temperature=25.0))
     assert flask_client.get("/state").get_json() == asdict(AcState("on", "cool", "low", 22.0, current_temperature=25.0))
 
 
-def test_devices_endpoint_lists_only_acs(flask_client):
-    _reported(flask_client, AcState(power=ON))
+def test_devices_endpoint_lists_only_acs(flask_client, web_ctx):
+    _reported(web_ctx, AcState(power=ON))
     assert flask_client.get("/devices").get_json() == [DEVICE_ID]
 
 
-def test_state_endpoint_errors_without_dev(flask_client):
-    _reported(flask_client)
+def test_state_endpoint_errors_without_dev(flask_client, web_ctx):
+    _reported(web_ctx)
     assert flask_client.get("/state").get_json() == {"error": "no device"}
 
 
@@ -260,16 +267,16 @@ def test_state_endpoint_errors_without_dev(flask_client):
     ("body", "command"),
     [({"device": DEVICE_ID, "mode": "cool", "temperature": 72}, "cool:low:72"), ({"mode": "off"}, "off")],
 )
-def test_cmd_endpoint_runs_dev_cmd(flask_client, body, command):
-    _reported(flask_client, AcState("on", "dry", "low", 22.0, current_temperature=25.0))
+def test_cmd_endpoint_runs_dev_cmd(flask_client, body, command, web_ctx):
+    _reported(web_ctx, AcState("on", "dry", "low", 22.0, current_temperature=25.0))
     assert flask_client.post("/command", json=body).get_json() == {"status": "sent", "device": DEVICE_ID, "command": command}
-    ((commands,), kwargs) = flask_client.application.orc.api.dispatch.call_args
+    ((commands,), kwargs) = web_ctx.api.dispatch.call_args
     assert (str(commands[0].value), kwargs["force"]) == (command, True)
 
 
 @pytest.mark.parametrize("states", [[], [AcState()]])
-def test_cmd_endpoint_refuses_half_req(flask_client, states):
-    _reported(flask_client, *states)
+def test_cmd_endpoint_refuses_half_req(flask_client, states, web_ctx):
+    _reported(web_ctx, *states)
     assert "error" in flask_client.post("/command", json={"mode": "cool"}).get_json()
 
 
@@ -488,8 +495,8 @@ def test_stub_ac_already_as_asked_says_nothing(ac_statuses):
     assert ac_statuses == []
 
 
-def test_capture_endpoint_dumps_recorded_frames(flask_client):
-    lg_ac.plugins._capture(flask_client.application.orc, "clip/topic", {"cmd": "device_packet", "data": "0102"})
+def test_capture_endpoint_dumps_recorded_frames(flask_client, web_ctx):
+    lg_ac.plugins._capture(web_ctx, "clip/topic", {"cmd": "device_packet", "data": "0102"})
     frames = flask_client.get("/capture").get_json()
     assert frames[-1]["topic"] == "clip/topic"
     assert frames[-1]["payload"] == {"cmd": "device_packet", "data": "0102"}
@@ -505,10 +512,10 @@ def _orc(*units):
     )
 
 
-def _reported(flask_client, *states):
+def _reported(web_ctx, *states):
     hall = DeviceState(Device("hall", "Hall", "hubitat"), {"switch": "on"}, None)
     units = [DeviceState(Device(DEVICE_ID, UNIT.name, "lg_ac"), asdict(state), None) for state in states]
-    flask_client.application.orc.api.device_states.return_value = [*units, hall]
+    web_ctx.api.device_states.return_value = [*units, hall]
 
 
 def _frame(values):

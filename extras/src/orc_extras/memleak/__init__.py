@@ -8,11 +8,10 @@ from typing import Any, NamedTuple
 
 import psutil
 from command_cfg import scalar
-from flask import Blueprint, current_app
+from flask import Blueprint, g
 from orc_engine import cast as engine_cast
 
 import orc_extras.memleak
-from orc.interfaces.web import OrcFlask
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
@@ -73,9 +72,8 @@ def setup(ctx: AppContext) -> None:
 
 @bp.get("/")
 def memory() -> dict[str, Any]:
-    app = engine_cast.instance(current_app, OrcFlask)
-    now = app.orc.api.local_now()
-    state = engine_cast.instance(app.orc.plugin_state[orc_extras.memleak], State)
+    now = g.orc.api.local_now()
+    state = engine_cast.instance(g.orc.plugin_state[orc_extras.memleak], State)
     history = state.history
     return {
         "since": history[0].taken.isoformat(),

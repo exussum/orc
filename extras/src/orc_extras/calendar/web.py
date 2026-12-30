@@ -1,12 +1,10 @@
 from itertools import groupby
 
-from flask import Blueprint, current_app, redirect, render_template, request, url_for
-from orc_engine import cast
+from flask import Blueprint, g, redirect, render_template, request, url_for
 from werkzeug.wrappers import Response
 from yarl import URL
 
 from orc import model as m
-from orc.interfaces.web import OrcFlask
 from orc_extras.calendar import api, plugins
 from orc_extras.calendar.api import EventDestination
 from orc_extras.calendar.plugins import ALARM
@@ -19,9 +17,8 @@ Card = tuple[str, str, str, str]
 
 @calendar_bp.get("/")
 def index() -> str:
-    app = cast.instance(current_app, OrcFlask)
-    last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(app.orc.api.local_now().timestamp())]
-    alarms = sorted(app.orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
+    last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(g.orc.api.local_now().timestamp())]
+    alarms = sorted(g.orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
     days = [
         (f"{day:%A, %B %-d}", [_card(j.payload.destination) for j in day_jobs])
         for day, day_jobs in groupby(alarms, key=lambda j: j.run_at.date())
@@ -33,11 +30,10 @@ def index() -> str:
 
 @calendar_bp.get("/refresh")
 def refresh() -> Response:
-    app = cast.instance(current_app, OrcFlask)
-    app.orc.scheduler.once(
-        plugins.schedule_events, app.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
+    g.orc.scheduler.once(
+        plugins.schedule_events, g.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
     )
-    app.orc.log.write(m.Text("Calendar refreshed"))
+    g.orc.log.write(m.Text("Calendar refreshed"))
     return redirect(url_for("calendar.index"))
 
 

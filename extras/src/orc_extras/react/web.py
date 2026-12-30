@@ -1,7 +1,5 @@
-from flask import Blueprint, abort, current_app, request
-from orc_engine import cast
+from flask import Blueprint, abort, g, request
 
-from orc.interfaces.web import OrcFlask
 from orc_extras.react import plugins
 
 react_bp = Blueprint("react", __name__)
@@ -9,8 +7,7 @@ react_bp = Blueprint("react", __name__)
 
 @react_bp.get("/")
 def rules() -> dict:
-    app = cast.instance(current_app, OrcFlask)
-    ctx = app.orc
+    ctx = g.orc
     state = plugins.state_of(ctx)
     asleep, now = plugins.sleeping(ctx), ctx.api.local_now()
     return {
@@ -28,15 +25,13 @@ def rules() -> dict:
 
 @react_bp.get("/<path:name>/sleep")
 def sleep(name: str) -> dict:
-    app = cast.instance(current_app, OrcFlask)
     if request.args.get("sleeping") == "1":
-        return {"sleeping_until": plugins.sleep(app.orc, _known(name)).isoformat()}
-    plugins.wake(app.orc, _known(name))
+        return {"sleeping_until": plugins.sleep(g.orc, _known(name)).isoformat()}
+    plugins.wake(g.orc, _known(name))
     return {"sleeping_until": None}
 
 
 def _known(name: str) -> str:
-    app = cast.instance(current_app, OrcFlask)
-    if name not in {group.name for group in plugins.state_of(app.orc).groups}:
+    if name not in {group.name for group in plugins.state_of(g.orc).groups}:
         abort(404)
     return name

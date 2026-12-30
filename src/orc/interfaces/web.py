@@ -12,8 +12,7 @@ from urllib.parse import urlparse
 from uuid import UUID
 
 import psutil
-from flask import Blueprint, Flask, abort, redirect, render_template, request
-from flask import current_app as _current_app
+from flask import Blueprint, abort, g, redirect, render_template, request
 from flask.wrappers import Response
 from markupsafe import Markup, escape
 from orc_engine import cast as engine_cast
@@ -39,10 +38,6 @@ _MANIFEST = json.loads((_STATIC / "manifest.json").read_text())
 
 
 _LINK_HOSTS = ("meet.google.com", "zoom.us", "teams.microsoft.com")
-
-
-class OrcFlask(Flask):
-    orc: m.AppContext
 
 
 class PresenceStatus(NamedTuple):
@@ -124,7 +119,8 @@ class QueuedRow(NamedTuple):
 bp = Blueprint("controls", __name__)
 
 
-def start_request() -> None:
+def start_request(ctx: m.AppContext) -> None:
+    g.orc = ctx
     ActiveThread.clear()
     ActiveTrigger.set(m.Trigger("web", log_source=m.LogSource.MANUAL))
 
@@ -173,7 +169,6 @@ def hooks() -> Response:
 
 @bp.route("/system/")
 def cfg() -> str:
-    app = engine_cast.instance(_current_app, OrcFlask)
     today = api.local_now().date()
     tomorrow = today + timedelta(days=1)
     ActiveTrigger.set(m.Trigger("theme", log_source=m.LogSource.SYSTEM))
@@ -190,7 +185,7 @@ def cfg() -> str:
         plugin_htmls=plugin_htmls,
         plugins=config.plugins_in("system"),
         ad_hoc_routines=where(config.ad_hoc_routines, section="system"),
-        snapshots={name: (snap, api.snapshot_counts(snap.routine)) for name, snap in app.orc.engine.snapshots().items()},
+        snapshots={name: (snap, api.snapshot_counts(snap.routine)) for name, snap in g.orc.engine.snapshots().items()},
         today_theme=api.calculate_theme(today),
         tomorrow_theme=api.calculate_theme(tomorrow),
         theme_override=api.current_theme_override(),
@@ -203,7 +198,7 @@ def cfg() -> str:
         device_buttons=device_buttons,
         device_plugins=device_plugins,
         registry=config.registry,
-        scheduled_queues=_scheduled_queues(app.orc, api.local_now()),
+        scheduled_queues=_scheduled_queues(g.orc, api.local_now()),
         base_url=config.settings.base_url or request.url_root.rstrip("/"),
     )
 
@@ -267,27 +262,24 @@ def run_routine(id: str) -> dict[str, Any]:
 
 @bp.route("/api/presence/<name>/checkin")
 def checkin_presence(name: str) -> dict[str, Any]:
-    app = engine_cast.instance(_current_app, OrcFlask)
     _person(name)
     with ActiveThread.open():
-        app.orc.log.write(m.Text(Message.PRESENCE_CHECKED_IN, name=name))
+        g.orc.log.write(m.Text(Message.PRESENCE_CHECKED_IN, name=name))
         api.mark_present([name], api.local_now() + timedelta(hours=config.settings.checkin_hours), forced=True)
     return {}
 
 
 @bp.route("/api/presence/<name>/expire")
 def expire_presence(name: str) -> dict[str, Any]:
-    app = engine_cast.instance(_current_app, OrcFlask)
     _person(name)
     with ActiveThread.open():
-        app.orc.log.write(m.Text(Message.PRESENCE_EXPIRED, name=name))
+        g.orc.log.write(m.Text(Message.PRESENCE_EXPIRED, name=name))
         api.expire_presence([name], force=True)
     return {}
 
 
 @bp.route("/")
 def index() -> str:
-    app = engine_cast.instance(_current_app, OrcFlask)
     durations = api.fetch_durations()
     cells, page_boxes, page_concave_corners = _scene_layout(durations)
 
@@ -301,7 +293,7 @@ def index() -> str:
         boxes=page_boxes,
         concave_corners=page_concave_corners,
         rooms=config.rooms,
-        last_run=app.orc.log.last_action,
+        last_run=g.orc.log.last_action,
         present=len(api.present_names()),
         lights_on=api.lights_on(),
         sounds_playing=api.sounds_playing(),
@@ -381,21 +373,19 @@ def _row(group: list[m.Line]) -> LogRow:
 
 @bp.route("/log/")
 def log() -> str:
-    app = engine_cast.instance(_current_app, OrcFlask)
-    rows = group_log(app.orc.log.lines())
+    rows = group_log(g.orc.log.lines())
     entries_grouped = [(day, list(day_rows)) for day, day_rows in groupby(rows, key=lambda r: r.head.timestamp.date())]
     return render_template("log.html", entries_grouped=entries_grouped)
 
 
 @bp.route("/api/schedule/<queue>/<id>/pause")
 def pause(queue: str, id: str) -> dict[str, Any]:
-    app = engine_cast.instance(_current_app, OrcFlask)
     paused = request.args.get("paused") == "1"
     job = next((job for job in api.fetch_jobs(m.QueueName(queue)) if job.id == id), None)
     if job is None or not api.set_job_paused(id, paused, m.QueueName(queue)):
         abort(404, "Unknown job")
     template = Message.TASK_PAUSED if paused else Message.TASK_UNPAUSED
-    app.orc.log.write(m.Text(template, id=job.name or job.id, when=job.run_at.astimezone(config.settings.tz)))
+    g.orc.log.write(m.Text(template, id=job.name or job.id, when=job.run_at.astimezone(config.settings.tz)))
     return {}
 
 
@@ -448,11 +438,10 @@ def _device_command(kind: str, name: str, state: str) -> tuple[m.Text, m.DeviceC
 
 
 def _devices_api(entries: list[dict[str, str]]) -> dict[str, Any]:
-    app = engine_cast.instance(_current_app, OrcFlask)
     commands = [_device_command(e["kind"], e["name"], e["state"]) for e in entries]
     with ActiveThread.open():
         for line, _ in commands:
-            app.orc.log.write(line)
+            g.orc.log.write(line)
         api.dispatch(tuple(command for _, command in commands), force=True)
     return {}
 
@@ -493,9 +482,8 @@ def presence_state() -> dict[str, Any]:
 
 @bp.route("/api/presence/run")
 def run_presence_check() -> dict[str, Any]:
-    app = engine_cast.instance(_current_app, OrcFlask)
     with ActiveThread.open():
-        app.orc.log.write(m.Text(Message.PRESENCE_RESCAN))
+        g.orc.log.write(m.Text(Message.PRESENCE_RESCAN))
         api.rescan_presence()
     return {}
 
@@ -551,9 +539,8 @@ def set_theme() -> dict[str, Any]:
 
 @bp.route("/api/announce", methods=["POST"])
 def announce() -> dict[str, Any]:
-    app = engine_cast.instance(_current_app, OrcFlask)
     text = request.form["text"]
-    app.orc.log.write(m.Text(Message.ANNOUNCE, text=text))
+    g.orc.log.write(m.Text(Message.ANNOUNCE, text=text))
     api.alert(m.Alarm.WARNING, text=m.Text.literal(text))
     return {}
 
