@@ -7,7 +7,7 @@ from orc.model import AppContext, DeviceStatus, Scheduler
 
 def runtime(ctx: AppContext) -> Runtime:
     """What setup() parsed, and any values that change, are in ctx.plugin_state, keyed by the
-    plugin's module, as one tuple of immutable values. A NamedTuple is one."""
+    plugin's module, as one tuple of hashable values. A NamedTuple is one."""
     config = cast("Config", ctx.plugin_state[example])
     services = ctx.config.services_for(example.Services)
     return Runtime(
