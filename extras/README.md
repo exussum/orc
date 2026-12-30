@@ -85,11 +85,10 @@ directly:
 | `ctx.plugin_state` | per-plugin tuple        | What `setup()` parsed, and the plugin's values that change, as one tuple of immutable values. Keyed by the plugin's module.                                                   |
 
 It is in memory, so a restart clears it. Services and adapters don't go in it:
-pass them as arguments. The tuple holds `m.ImmutableHashable`: `None`, `bool`,
-`int`, `float`, `str`, `datetime`, `timedelta`, `UUID`, the engine's `Watch`, and
-tuples and frozensets of these. mypy refuses anything else. A `NamedTuple` is a
-tuple, so its fields can have names. Where two threads may change it at once, use
-`ctx.plugin_state.update(my_plugin, fn)`, which reads and writes in one step.
+pass them as arguments. Everything in the tuple is hashable, so mypy refuses
+lists, dicts and sets. A `NamedTuple` is a tuple, so its fields can have names.
+Where two threads may change it at once, use `ctx.plugin_state.update(my_plugin, fn)`,
+which reads and writes in one step.
 
 ```python
 class State(NamedTuple):

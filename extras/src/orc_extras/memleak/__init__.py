@@ -1,6 +1,6 @@
 import linecache
 import tracemalloc
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -14,7 +14,7 @@ from orc_engine import cast as engine_cast
 import orc_extras.memleak
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
-from orc.model import AppContext, ImmutableHashable
+from orc.model import AppContext
 
 if TYPE_CHECKING:
     from orc.interfaces.web import OrcFlask
@@ -133,7 +133,7 @@ def _next_snapshot(now: datetime, minute: int) -> datetime:
 def _snapshot(payload: None, *, ctx: AppContext) -> None:
     taken = sample(ctx.api.local_now())
 
-    def add(old: tuple[ImmutableHashable, ...] | None) -> State:
+    def add(old: tuple[Hashable, ...] | None) -> State:
         state = cast("State", old)
         return state._replace(history=(*state.history, taken)[-HISTORY:])
 

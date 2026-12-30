@@ -1,14 +1,15 @@
+from collections.abc import Hashable
 from typing import Any, cast
 
 import orc_extras.lg_ac
-from orc.model import AppContext, DeviceStatus, ImmutableHashable
+from orc.model import AppContext, DeviceStatus
 from orc_extras.lg_ac.dal import capture
 from orc_extras.lg_ac.dal.mqtt.interfaces import Transport
 from orc_extras.lg_ac.model import State
 
 
 def _capture(ctx: AppContext, topic: str, doc: dict[str, Any]) -> None:
-    def add(old: tuple[ImmutableHashable, ...] | None) -> State:
+    def add(old: tuple[Hashable, ...] | None) -> State:
         state = cast("State", old)
         return state._replace(frames=capture.record(state.frames, topic, doc))
 
