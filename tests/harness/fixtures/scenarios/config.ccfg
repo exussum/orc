@@ -24,6 +24,7 @@ provider orc              audio      orc.dal.audio.stub
 provider orc              push       orc.dal.push.stub
 provider orc              findhub    orc.dal.findhub.stub
 provider orc_extras.lg_ac ac         orc_extras.lg_ac.dal.mqtt.stub
+provider orc_extras.yolink cloud     orc_extras.yolink.dal.stub
 
 device define Light
 device add Light LAMP 'bedroom lamp'     --room Bedroom
@@ -39,7 +40,7 @@ device only Button     REMOTE  REMOTE       --room Living
 device only AC         BEDROOM clip-1
 device only LGTV
 device only WebOS
-device only Leak
+device only Leak       SINK leak-1 --name Sink
 
 device define Sensor
 device add Sensor HALL  'entrance motion'
@@ -89,4 +90,5 @@ plugin React             orc_extras.react --section system
 plugin 'LG AC'           orc_extras.lg_ac
 plugin Battery           orc.plugins.battery
 plugin Buttons           orc.plugins.buttons
+plugin YoLink            orc_extras.yolink
 theme 'day off'  ROUTINE_RESET 23:00

@@ -42,7 +42,7 @@ Mechanics: `model/triggers.md`. Plugin specifics:
 - `ActiveTrigger.update(...)` or `ActiveThread.set(...)` in a listener changes them for later listeners of the same status.
 - Entrance keeps `Visit(thread, present_before)` in `plugin_state`. `_on_event` reuses the stored thread or starts one (`uuid4()`), `update(log_source=ENTRANCE)`, `ActiveThread.set(thread)`, writes `TRIGGER_MSG` only for a new visit, queues `_run_motion`. Later motion writes into the same visit.
 - The visit ends in `_run_trigger_sensor_off`: clears `plugin_state` to `None`; its job carries the visit's thread (`_run_motion` scheduled it). Next motion starts a new visit.
-- YoLink's `plugins.py` renames its `Broker` per sensor with `ActiveTrigger.update(name=...)`.
+- YoLink: `dal/yosmart.py`'s `YoLink` is an `Adapter` that keeps the readings; its `start` logs in to YoLink's cloud on its own thread. `stub.py`'s `YoLink` extends it, with a `start` that needs no thread. Both pass reports to `api.receive_mqtt`, so they never touch the house's broker. Whether the cloud is connected is not a reading: it is in `ctx.plugin_state`, set and announced by `plugins._on_connection`. `plugins.py` has the wet and dry rules; low battery is `orc.plugins.battery`.
 
 ## LG AC (`lg_ac/`)
 - Local control over reverse-engineered ThinQ2, no LG cloud: the AC enrols over HTTPS and holds an MQTT session to orc's broker (plugin README). `dal/mqtt/thinq.py` is the `Thinq` adapter; `stub.py` beside it has a `Thinq` whose ACs obey at once. Registered in setup with `ctx.api.register_adapter`; it rides the shared broker connection and builds no trigger (the listener sees the per-message `Broker`).
