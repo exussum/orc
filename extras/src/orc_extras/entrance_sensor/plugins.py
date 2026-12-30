@@ -31,17 +31,13 @@ class State(NamedTuple):
 
 def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> None:
     if _entrance_motion_changed(sensor, status):
-        # The listener runs on the mqtt network thread, where a publish is only
-        # queued until the callback returns: dispatching here holds the light
-        # command behind the chromecast I/O the same dispatch triggers. Run on
-        # the scheduler's coordinator; None grace so a busy coordinator delays, never drops.
-
         visit = _state(ctx).visit or Visit(uuid7(), frozenset(ctx.api.present_names()))
         ActiveTrigger.update(log_source=Log.ENTRANCE)
         ActiveThread.set(visit.thread)
         if not _state(ctx).visit:
             ctx.plugin_state[orc_extras.entrance_sensor] = State(visit)
             ctx.log.write(m.Text(TRIGGER_MSG))
+        # Not run here: this is the mqtt thread, and the lights wouldn't be sent until the speakers were done.
         ctx.scheduler.now(_run_motion, (sensor, status.new), name="Entrance Motion")
 
 
