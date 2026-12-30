@@ -8,7 +8,7 @@ import orc_extras.gmail_sorter
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
-from orc_extras.gmail_sorter import plugins, sqlite
+from orc_extras.gmail_sorter import api, sqlite
 from orc_extras.gmail_sorter.model import Account, Classify, Rule, Settings, State
 
 CONFIG = "orc_extras/gmail_sorter"
@@ -43,4 +43,4 @@ def setup(ctx: AppContext) -> None:
             raise ValueError(f"Unknown account {name!r}: expected one of {names}")
     sqlite.init_db()
     ctx.plugin_state[orc_extras.gmail_sorter] = State(cfg.setting, tuple(cfg.account), tuple(cfg.rule), tuple(cfg.classify))
-    plugins.schedule_cron(ctx, cfg.setting.cron)
+    api.schedule_cron(ctx, cfg.setting.cron)
