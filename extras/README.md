@@ -82,11 +82,13 @@ directly:
 | `ctx.engine`        | `orc_engine` `Runtime`  | The rule evaluator. `ctx.engine.evaluate(...)` answers rules and watches against live reads; scene snapshots go through `ctx.api.override_scene` and `ctx.api.restore_scene`. |
 | `ctx.scheduler`     | `Scheduler` protocol    | Deferred work. `once`, `now`, `cron`, and `cancel` let a plugin queue a follow-up job to run at a later time instead of acting immediately.                                   |
 | `ctx.orc`           | top-level `orc` package | The devices themselves. The enums used to say which device a config applies to.                                                                                               |
-| `ctx.plugin_memory` | per-plugin dict         | What `setup()` parsed from the plugin's `.ccfg`, and anything that doesn't fit in a tuple of hashable values. Keyed by the plugin's module.                                   |
-| `ctx.plugin_state`  | per-plugin tuple        | The plugin's values that change, as one tuple of hashable values. Keyed by the plugin's module.                                                                               |
+| `ctx.plugin_memory` | per-plugin dict         | What `setup()` parsed from the plugin's `.ccfg`, and anything mutable. Keyed by the plugin's module.                                                                          |
+| `ctx.plugin_state`  | per-plugin tuple        | The plugin's values that change, as one tuple of immutable values. Keyed by the plugin's module.                                                                              |
 
 Both are in memory, so a restart clears them. Services and adapters go in
-neither: pass them as arguments.
+neither: pass them as arguments. The tuple holds `m.ImmutableHashable`: `None`,
+`bool`, `int`, `float`, `str`, `datetime`, `UUID`, and tuples and frozensets of
+these. mypy refuses anything else.
 
 ```python
 ctx.plugin_state[my_plugin] = (count, last_seen)

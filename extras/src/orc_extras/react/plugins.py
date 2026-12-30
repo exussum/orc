@@ -1,4 +1,3 @@
-from collections.abc import Hashable
 from dataclasses import replace
 from datetime import datetime
 from typing import Any, cast
@@ -124,7 +123,7 @@ def _recheck(payload: tuple[dict[str, m.DeviceEnum], m.Status, em.Watch[m.Device
     _react(ctx, sources, replace(status, new=current), [watch])
 
 
-def _others(old: tuple[Hashable, ...] | None, name: str) -> Sleeping:
+def _others(old: tuple[m.ImmutableHashable, ...] | None, name: str) -> Sleeping:
     return tuple(rule for rule in cast("Sleeping", old or ()) if rule[0] != name)
 
 

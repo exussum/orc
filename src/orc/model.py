@@ -2,7 +2,7 @@ import importlib
 import math
 import string
 import threading
-from collections.abc import Callable, Hashable, ItemsView, Iterable
+from collections.abc import Callable, ItemsView, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from enum import Enum, EnumType, StrEnum, auto
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 type Listener = Callable[[Status], None]
 type DeviceCommand = em.Command[Any, Devices]
 type Commands = tuple[DeviceCommand, ...]
+type ImmutableHashable = None | bool | int | float | str | datetime | UUID | tuple[ImmutableHashable, ...] | frozenset[ImmutableHashable]
 
 
 SUNRISE = "sunrise"
@@ -635,8 +636,8 @@ class AppContext:
 
     scheduler: Scheduler
     engine: engine.Runtime[Devices]
-    plugin_state: LockedDict[ModuleType, tuple[Hashable, ...]] = field(default_factory=LockedDict)
-    plugin_memory: dict[ModuleType, Any] = field(default_factory=dict)  # settings, and what doesn't fit in a tuple of hashables
+    plugin_state: LockedDict[ModuleType, tuple[ImmutableHashable, ...]] = field(default_factory=LockedDict)
+    plugin_memory: dict[ModuleType, Any] = field(default_factory=dict)  # settings, and anything mutable
     log: Log = field(default_factory=_log)
     config: OrcConfig = field(default_factory=lambda: importlib.import_module("orc").config)
     api: ModuleType = field(default_factory=lambda: importlib.import_module("orc.api"))
