@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sized
 from enum import StrEnum
 from functools import cache
 from itertools import count
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Self
 
 import dlx
 
@@ -25,8 +25,15 @@ _NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 class LockedDict[K, V]:
     def __init__(self, initial: Mapping[K, V] | None = None) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._data: dict[K, V] = dict(initial) if initial else {}
+
+    def __enter__(self) -> Self:
+        self._lock.acquire()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._lock.release()
 
     def __getitem__(self, key: K) -> V:
         with self._lock:

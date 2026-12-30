@@ -1,6 +1,6 @@
 import linecache
 import tracemalloc
-from collections.abc import Hashable, Sequence
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -129,12 +129,9 @@ def _next_snapshot(now: datetime, minute: int) -> datetime:
 
 def _snapshot(payload: None, *, ctx: AppContext) -> None:
     taken = sample(ctx.api.local_now())
-
-    def add(old: tuple[Hashable, ...] | None) -> State:
-        state = engine_cast.instance(old, State)
-        return state._replace(history=(*state.history, taken)[-HISTORY:])
-
-    ctx.plugin_state.update(orc_extras.memleak, add)
+    with ctx.plugin_state as states:
+        state = engine_cast.instance(states[orc_extras.memleak], State)
+        states[orc_extras.memleak] = state._replace(history=(*state.history, taken)[-HISTORY:])
 
 
 def _location(frame: tracemalloc.Frame) -> str:

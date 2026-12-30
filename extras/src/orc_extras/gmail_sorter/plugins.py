@@ -50,7 +50,8 @@ def _state(ctx: m.AppContext) -> State:
 
 
 def _update(ctx: m.AppContext, **changes: Any) -> None:
-    ctx.plugin_state.update(orc_extras.gmail_sorter, lambda old: cast.instance(old, State)._replace(**changes))
+    with ctx.plugin_state as states:
+        states[orc_extras.gmail_sorter] = _state(ctx)._replace(**changes)
 
 
 def _with[V](pairs: tuple[tuple[str, V], ...], address: str, value: V) -> tuple[tuple[str, V], ...]:

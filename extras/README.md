@@ -87,8 +87,8 @@ directly:
 It is in memory, so a restart clears it. Services and adapters don't go in it:
 pass them as arguments. Everything in the tuple is hashable, so mypy refuses
 lists, dicts and sets. A `NamedTuple` is a tuple, so its fields can have names.
-Where two threads may change it at once, use `ctx.plugin_state.update(my_plugin, fn)`,
-which reads and writes in one step.
+Read and write it inside `with`, so no other thread can change it in between. Every
+plugin waits for that block, so keep slow work out of it.
 
 ```python
 from orc_engine import cast
@@ -100,8 +100,9 @@ class State(NamedTuple):
 
 
 ctx.plugin_state[my_plugin] = State(settings)
-state = cast.instance(ctx.plugin_state[my_plugin], State)
-ctx.plugin_state[my_plugin] = state._replace(seen=(*state.seen, name))
+with ctx.plugin_state as states:
+    state = cast.instance(states[my_plugin], State)
+    states[my_plugin] = state._replace(seen=(*state.seen, name))
 ```
 
 For work scheduled to run later (this plugin queues a follow-up job with

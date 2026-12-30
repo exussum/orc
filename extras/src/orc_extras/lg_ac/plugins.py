@@ -1,4 +1,3 @@
-from collections.abc import Hashable
 from typing import Any
 
 from orc_engine import cast
@@ -11,11 +10,9 @@ from orc_extras.lg_ac.model import State
 
 
 def _capture(ctx: AppContext, topic: str, doc: dict[str, Any]) -> None:
-    def add(old: tuple[Hashable, ...] | None) -> State:
-        state = cast.instance(old, State)
-        return state._replace(frames=capture.record(state.frames, topic, doc))
-
-    ctx.plugin_state.update(orc_extras.lg_ac, add)
+    with ctx.plugin_state as states:
+        state = cast.instance(states[orc_extras.lg_ac], State)
+        states[orc_extras.lg_ac] = state._replace(frames=capture.record(state.frames, topic, doc))
 
 
 def _ac_status(transport: Transport, ctx: AppContext) -> list[DeviceStatus]:

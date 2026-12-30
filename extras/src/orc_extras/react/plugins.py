@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -22,7 +22,9 @@ JOB_ID = "react"
 def sleep(ctx: m.AppContext, name: str) -> datetime:
     group = state_of(ctx).group(name)
     until = ctx.api.local_now() + group.pause
-    _update(ctx, lambda state: state._replace(sleeping=(*_without(state.sleeping, name), (name, until))))
+    with ctx.plugin_state as states:
+        state = state_of(ctx)
+        states[orc_extras.react] = state._replace(sleeping=(*_without(state.sleeping, name), (name, until)))
     for watch in group.watches:
         ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
         _forget_delay(ctx, watch)
@@ -31,7 +33,9 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
 
 
 def wake(ctx: m.AppContext, name: str) -> None:
-    _update(ctx, lambda state: state._replace(sleeping=_without(state.sleeping, name)))
+    with ctx.plugin_state as states:
+        state = state_of(ctx)
+        states[orc_extras.react] = state._replace(sleeping=_without(state.sleeping, name))
     ctx.log.write(m.Text(AWAKE, name=name))
 
 
@@ -127,16 +131,16 @@ def state_of(ctx: m.AppContext) -> State:
     return cast.instance(ctx.plugin_state[orc_extras.react], State)
 
 
-def _update(ctx: m.AppContext, change: Callable[[State], State]) -> None:
-    ctx.plugin_state.update(orc_extras.react, lambda old: change(cast.instance(old, State)))
-
-
 def _delay(ctx: m.AppContext, watch: em.Watch[Any], when: datetime) -> None:
-    _update(ctx, lambda state: state._replace(delayed=(*_without(state.delayed, watch), (watch, when))))
+    with ctx.plugin_state as states:
+        state = state_of(ctx)
+        states[orc_extras.react] = state._replace(delayed=(*_without(state.delayed, watch), (watch, when)))
 
 
 def _forget_delay(ctx: m.AppContext, watch: em.Watch[Any]) -> None:
-    _update(ctx, lambda state: state._replace(delayed=_without(state.delayed, watch)))
+    with ctx.plugin_state as states:
+        state = state_of(ctx)
+        states[orc_extras.react] = state._replace(delayed=_without(state.delayed, watch))
 
 
 def _without[K](pairs: tuple[tuple[K, datetime], ...], key: K) -> tuple[tuple[K, datetime], ...]:
