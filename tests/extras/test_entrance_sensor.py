@@ -138,7 +138,7 @@ def test_arrival_react_line_joins_visit(ctx):
     lines = ctx.log.lines()
     assert lines[0].thread is not None
     assert {line.thread for line in lines} == {lines[0].thread}
-    [visit] = group_log(lines)
+    (visit,) = group_log(lines)
     assert render(visit.head.text) == plugins.TRIGGER_MSG
     assert "Running `Arrival lamp`" in [render(child.text) for child in visit.children]
 

@@ -84,7 +84,7 @@ def device_report(ctx):
 @pytest.fixture
 def pending_jobs(ctx, react_rules, device_report):
     device_report("3", {"switch": m.ON}, m.OFF)  # rule 0 has --delay, so it goes pending
-    [job] = queued(ctx)
+    (job,) = queued(ctx)
     return job.id
 
 
@@ -93,7 +93,7 @@ def test_event_queued_not_run_on_mqtt_thread(ctx, react_rules):
     ActiveTrigger.set(EVENT)
     plugins._on_event(ctx, ctx.sources, status)
     ctx.api.dispatch.assert_not_called()
-    [job] = queued(ctx, plugins._run_event)
+    (job,) = queued(ctx, plugins._run_event)
     assert (job.payload, job.name) == ((ctx.sources, status), "React")
 
 
@@ -119,7 +119,7 @@ def dispatches(ctx):
 @pytest.fixture
 def deferred_run(ctx):
     def deferred_run():
-        [job] = queued(ctx, plugins._run_react)
+        (job,) = queued(ctx, plugins._run_react)
         plugins._run_react(job.payload, ctx=ctx)
 
     return deferred_run
@@ -142,7 +142,7 @@ def test_cooldown_option_overrides_default(react_rules):
 
 def test_switch_on_scheds_reaction(ctx, react_rules, device_report):
     device_report("3", {"switch": m.ON}, m.OFF, EVENT)
-    [job] = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, plugins._run_react)
     assert job.id.startswith("react-")
     assert isinstance(job.payload, em.Defer)
 
@@ -183,7 +183,7 @@ def test_queued_run_react_job_dispatches(ctx, ruleset, dispatches, device_report
     # Regression: the queue passes only `ctx` and `payload` by name, so _run_react must name its payload `payload`.
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10), {"3": Light.LAMP})
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     job.context = ctx
     queue_api.run(job)
@@ -277,7 +277,7 @@ def test_if_ac_cool_gates_delayed_rule(ctx, ac_state, fires, ruleset, deferred_r
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ac_report(ac_state)
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires
@@ -289,7 +289,7 @@ def test_if_cast_playing_gates_delayed_rule(ctx, playback, fires, ruleset, defer
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ctx.api.sound_states.return_value = (m.SoundState(Chromecast.KITCHEN, None, 30, playback),)
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires
@@ -301,7 +301,7 @@ def test_if_light_on_gates_delayed_rule(ctx, desk, fires, ruleset, deferred_run,
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF, delay=10, cond=cond), {"3": Light.LAMP})
     ctx.api.device_states.return_value = [m.DeviceState(m.Device("2", "desk", "hubitat"), {"switch": desk}, None)]
     device_report("3", {"switch": m.ON}, m.OFF)
-    [job] = queued(ctx, plugins._run_react)
+    (job,) = queued(ctx, plugins._run_react)
     ctx.frozen.move_to(job.run_at)
     deferred_run()
     assert ctx.api.dispatch.called is fires

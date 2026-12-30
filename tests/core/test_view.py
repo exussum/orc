@@ -98,10 +98,10 @@ def test_delayed_ad_hoc_nests_under_queued_entry(flask_client, ctx, config_ad_ho
     action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), name="r", reset=False, delay=timedelta(minutes=7))
     with config_ad_hoc({"r": action}), time_machine.travel(api.local_now(), tick=False) as frozen:
         flask_client.get("/api/run/r")
-        [job] = ctx.scheduler.jobs(m.Queue.ADHOC)
+        (job,) = ctx.scheduler.jobs(m.Queue.ADHOC)
         frozen.shift(timedelta(minutes=7))
         run_job(job, ctx)
-    [queued] = group_log(api.context().log.lines())
+    (queued,) = group_log(api.context().log.lines())
     assert [render(child.text) for child in queued.children] == ["Running `r`"]
     command_dispatch.assert_called_once_with(action.commands, force=True)
 
@@ -242,8 +242,8 @@ def _noop() -> None:
 def test_pause_sets_state_and_logs(flask_client, ctx, paused, query, text):
     ctx.scheduler.once(_noop, datetime(2100, 1, 1, tzinfo=UTC), id="iot-x", name="Up", queue=m.Queue.IOT)
     flask_client.get(f"/api/schedule/iot/iot-x/pause?paused={query}")
-    [job] = ctx.scheduler.jobs(m.Queue.IOT)
-    [line] = api.context().log.lines()
+    (job,) = ctx.scheduler.jobs(m.Queue.IOT)
+    (line,) = api.context().log.lines()
     assert job.disable is paused
     assert render(line.text).startswith(f"{text}: `Up` (")
 
@@ -281,7 +281,7 @@ def test_dev_kind_picks_handler(flask_client):
 def test_devices_batch_one_row_one_dispatch(flask_client, command_dispatch):
     body = {"devices": [{"kind": "Light", "name": "KITCHEN", "state": "on"}, {"kind": "Light", "name": "DEN", "state": "on"}]}
     assert flask_client.post("/api/devices", json=body).status_code == 200
-    [row] = group_log(api.context().log.lines())
+    (row,) = group_log(api.context().log.lines())
     assert len([row.head, *row.children]) == 2
     (commands,), _ = command_dispatch.call_args
     assert len(commands) == 2
@@ -535,7 +535,7 @@ def test_group_log_rows(lines, rows):
     ids=["skipped_head_flagged", "skipped_children_hideable"],
 )
 def test_group_skipped_flags(flask_client, lines, flags, rows):
-    [row] = group_log(lines)
+    (row,) = group_log(lines)
     assert (row.head.skipped is not None, [c.skipped is not None for c in row.children]) == flags
     assert _page_rows(flask_client, lines) == rows
 

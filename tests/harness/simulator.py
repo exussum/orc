@@ -221,7 +221,7 @@ class Simulator:
         for watch in [outcome.watch for outcome in outcomes if isinstance(outcome, em.Cooldown) and outcome.count > 1]:
             if isinstance(watch.condition, em.Changed):
                 continue  # a rule without "turns" looks at every report, and its cooldown is there to hold it back
-            [step] = copy.deepcopy(watch.rule.steps)  # its "if" may remember what it is asked, so ask a copy
+            (step,) = copy.deepcopy(watch.rule.steps)  # its "if" may remember what it is asked, so ask a copy
             if not step.holds(self.ctx.engine.world(read, changes)):
                 continue
             device = step.command.subject.all()[0]

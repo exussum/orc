@@ -219,9 +219,9 @@ def test_run_job_keeps_trip_on_lookup_failure(ctx, monkeypatch, flight_travel_jo
     now = ARRIVE - timedelta(hours=3)
     ctx.api.local_now.side_effect = lambda: now
     plugins.run_job(flight_travel_job, ctx=ctx)
-    [text] = texts(ctx)
+    (text,) = texts(ctx)
     assert "Couldn't verify flight AA1" in text
-    [job] = queued(ctx)
+    (job,) = queued(ctx)
     assert job.run_at == now + timedelta(minutes=10)
 
 
