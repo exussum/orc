@@ -18,7 +18,8 @@ import orc_extras.lg_ac
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Secrets
-from orc_extras.lg_ac import api, plugins, web
+from orc_extras.lg_ac import plugins, web
+from orc_extras.lg_ac.dal import protocol
 from orc_extras.lg_ac.dal.mqtt import thinq
 from orc_extras.lg_ac.model import Settings, State
 
@@ -62,7 +63,7 @@ def setup(ctx: AppContext) -> None:
     )
     ctx.plugin_state[orc_extras.lg_ac] = State(s)
     secrets: Secrets = ctx.config.secrets
-    api.configure(secrets.other[_SECRET_CA_CERT].encode(), secrets.other[_SECRET_CA_KEY].encode())
+    protocol.configure(secrets.other[_SECRET_CA_CERT].encode(), secrets.other[_SECRET_CA_KEY].encode())
     ctx.api.register_adapter(adapter)
     ctx.api.add_state_provider("AC", partial(plugins.ac_status, adapter, ctx))
 

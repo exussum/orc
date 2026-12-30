@@ -43,7 +43,7 @@ _VALID_TO = datetime.datetime(2036, 6, 1, tzinfo=datetime.UTC)
 # preDeploy payload, e.g. WIN_056905_WW). load_fieldmap() reads a model's map;
 # an unknown model leaves the codec inert (capture-only).
 # Override the directory with LG_AC_FIELDMAP_DIR.
-FIELDMAP_DIR = Path(os.environ.get("LG_AC_FIELDMAP_DIR") or Path(__file__).parent / "fieldmap")
+FIELDMAP_DIR = Path(os.environ.get("LG_AC_FIELDMAP_DIR") or Path(__file__).parent.parent / "fieldmap")
 _ON = (True, "ON", "on", 1)
 
 

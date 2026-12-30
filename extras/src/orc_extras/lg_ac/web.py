@@ -10,8 +10,7 @@ import orc_extras.lg_ac as lg_ac
 from orc import model as m
 from orc.interfaces.web import context
 from orc.log import ActiveTrigger
-from orc_extras.lg_ac import api
-from orc_extras.lg_ac.dal import capture
+from orc_extras.lg_ac.dal import capture, protocol
 from orc_extras.lg_ac.dal.mqtt.thinq import SOURCE
 from orc_extras.lg_ac.model import LogSource, State
 
@@ -22,23 +21,23 @@ lg_ac_bp = Blueprint("lg_ac", __name__)
 def route() -> dict[str, Any] | list[Any]:
     s = _state().settings
     mqtt_ip = socket.gethostbyname(s.fqdn)  # the device connects to the broker by IP
-    return api.route(s.hostname, s.https_advertise, mqtt_ip, s.mqtts_advertise)
+    return protocol.route(s.hostname, s.https_advertise, mqtt_ip, s.mqtts_advertise)
 
 
 @lg_ac_bp.get("/route/certificate")
 def route_certificate() -> dict[str, Any] | list[Any]:
     if request.args.get("name"):
-        return api.cert_response(api.ca().cert_pem)
+        return protocol.cert_response(protocol.ca().cert_pem)
     return {"resultCode": "0000", "result": ["common-server", "aws-iot"]}
 
 
 @lg_ac_bp.post("/device/<device_id>/certificate")
 def device_certificate(device_id: str) -> dict[str, Any] | list[Any]:
     body = request.get_json(force=True)
-    signed = api.sign_device_csr(body["csr"].encode(), device_id)
+    signed = protocol.sign_device_csr(body["csr"].encode(), device_id)
     ActiveTrigger.set(m.Broker(name=device_id, origin=SOURCE, log_source=LogSource.LG_AC))
     context().log.write(m.Text("AC {id}: paired", id=device_id[:8]))
-    return api.cert_response(signed)
+    return protocol.cert_response(signed)
 
 
 @lg_ac_bp.get("/devices")
