@@ -214,7 +214,7 @@ def reset_thinq_stub():
 
 @pytest.fixture
 def web_ctx():
-    return _orc(AC.BEDROOM)
+    return _ctx_with_acs(AC.BEDROOM)
 
 
 @pytest.fixture
@@ -448,7 +448,7 @@ def test_encode_without_fieldmap_fails(mqtt_adapter):
 def test_ac_status_rows_decode_per_dev():
     unit = SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label="Living Room AC")
     stub.set_state(unit, AcState("on", "cool", "low", 72, current_temperature=77))
-    ctx = _orc(unit)
+    ctx = _ctx_with_acs(unit)
     assert plugins.ac_status(stub.Thinq({}, _untapped), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
@@ -459,7 +459,7 @@ def test_ac_status_rows_decode_per_dev():
 
 
 def test_ac_status_disconnected_dev_blank():
-    ctx = _orc(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label=None))
+    ctx = _ctx_with_acs(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label=None))
     assert plugins.ac_status(stub.Thinq({}, _untapped), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
@@ -505,7 +505,7 @@ def test_capture_endpoint_dumps_recorded_frames(flask_client, web_ctx):
     assert frames[-1]["payload"] == {"cmd": "device_packet", "data": "0102"}
 
 
-def _orc(*units):
+def _ctx_with_acs(*units):
     settings = m.Settings(hostname="common.lgthinq.com", fqdn="orc.local", https_advertise=443, mqtts_advertise=8883)
     return SimpleNamespace(
         plugin_state=LockedDict({lg_ac: lg_ac.State(settings)}),
