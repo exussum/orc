@@ -48,10 +48,6 @@ def events() -> str:
 
 
 def _card(destination: EventDestination) -> Card:
-    return destination.summary, api.opener(destination.url), _map(destination.url, destination.address), destination.glyph
-
-
-def _map(url: str, address: str) -> str:
-    if address and not api.is_meeting(url):
-        return str(MAP_URL.with_query(q=address, output="embed"))
-    return ""
+    has_map = destination.address and not api.is_meeting(destination.url)
+    map_url = str(MAP_URL.with_query(q=destination.address, output="embed")) if has_map else ""
+    return destination.summary, api.opener(destination.url), map_url, destination.glyph
