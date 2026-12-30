@@ -24,9 +24,10 @@ from orc import model as m
 from orc.dal import net
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
-from orc.interfaces.web import OrcFlask, bp, start_request
+from orc.interfaces.web import bp, start_request
 from orc.kernel.loader import check_secrets
 from orc.log import ActiveThread, ActiveTrigger, Log, Message
+from orc.webapp import OrcFlask
 
 
 @dataclass
@@ -203,5 +204,5 @@ def _build_flask(ctx: m.AppContext) -> OrcFlask:
     app.before_request(start_request)
     app.register_blueprint(bp)
     for plugin, namespace, plugin_bp in config.registry.blueprints:
-        app.register_blueprint(plugin_bp, url_prefix=f"/api/{plugin}/{namespace}", url_defaults={"ctx": ctx})
+        app.register_blueprint(plugin_bp, url_prefix=f"/api/{plugin}/{namespace}")
     return app

@@ -1,13 +1,14 @@
 from flask import Blueprint, abort, request
 
-from orc import model as m
+from orc.webapp import app
 from orc_extras.react import plugins
 
 react_bp = Blueprint("react", __name__)
 
 
 @react_bp.get("/")
-def rules(*, ctx: m.AppContext) -> dict:
+def rules() -> dict:
+    ctx = app.orc
     state = plugins.state_of(ctx)
     asleep, now = plugins.sleeping(ctx), ctx.api.local_now()
     return {
@@ -24,14 +25,14 @@ def rules(*, ctx: m.AppContext) -> dict:
 
 
 @react_bp.get("/<path:name>/sleep")
-def sleep(name: str, *, ctx: m.AppContext) -> dict:
+def sleep(name: str) -> dict:
     if request.args.get("sleeping") == "1":
-        return {"sleeping_until": plugins.sleep(ctx, _known(ctx, name)).isoformat()}
-    plugins.wake(ctx, _known(ctx, name))
+        return {"sleeping_until": plugins.sleep(app.orc, _known(name)).isoformat()}
+    plugins.wake(app.orc, _known(name))
     return {"sleeping_until": None}
 
 
-def _known(ctx: m.AppContext, name: str) -> str:
-    if name not in {group.name for group in plugins.state_of(ctx).groups}:
+def _known(name: str) -> str:
+    if name not in {group.name for group in plugins.state_of(app.orc).groups}:
         abort(404)
     return name
