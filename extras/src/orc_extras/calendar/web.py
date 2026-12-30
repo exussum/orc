@@ -1,20 +1,17 @@
 from itertools import groupby
-from typing import TYPE_CHECKING
 
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
+from orc_engine import cast
 from werkzeug.wrappers import Response
 from yarl import URL
 
 from orc import model as m
+from orc.interfaces.web import OrcFlask
 from orc_extras.calendar import api, plugins
 from orc_extras.calendar.api import EventDestination
 from orc_extras.calendar.plugins import ALARM
 
-if TYPE_CHECKING:
-    from orc.interfaces.web import OrcFlask
-
 calendar_bp = Blueprint("calendar", __name__, template_folder="templates")
-app: OrcFlask = current_app  # type: ignore[assignment]
 MAP_URL = URL("https://www.google.com/maps")
 
 Card = tuple[str, str, str, str]
@@ -22,6 +19,7 @@ Card = tuple[str, str, str, str]
 
 @calendar_bp.get("/")
 def index() -> str:
+    app = cast.instance(current_app, OrcFlask)
     last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(app.orc.api.local_now().timestamp())]
     alarms = sorted(app.orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
     days = [
@@ -35,6 +33,7 @@ def index() -> str:
 
 @calendar_bp.get("/refresh")
 def refresh() -> Response:
+    app = cast.instance(current_app, OrcFlask)
     app.orc.scheduler.once(
         plugins.schedule_events, app.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
     )

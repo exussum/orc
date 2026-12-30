@@ -121,8 +121,6 @@ class QueuedRow(NamedTuple):
     until: str
 
 
-app: OrcFlask = _current_app  # type: ignore[assignment]
-
 bp = Blueprint("controls", __name__)
 
 
@@ -175,6 +173,7 @@ def hooks() -> Response:
 
 @bp.route("/system/")
 def cfg() -> str:
+    app = engine_cast.instance(_current_app, OrcFlask)
     today = api.local_now().date()
     tomorrow = today + timedelta(days=1)
     ActiveTrigger.set(m.Trigger("theme", log_source=m.LogSource.SYSTEM))
@@ -268,6 +267,7 @@ def run_routine(id: str) -> dict[str, Any]:
 
 @bp.route("/api/presence/<name>/checkin")
 def checkin_presence(name: str) -> dict[str, Any]:
+    app = engine_cast.instance(_current_app, OrcFlask)
     _person(name)
     with ActiveThread.open():
         app.orc.log.write(m.Text(Message.PRESENCE_CHECKED_IN, name=name))
@@ -277,6 +277,7 @@ def checkin_presence(name: str) -> dict[str, Any]:
 
 @bp.route("/api/presence/<name>/expire")
 def expire_presence(name: str) -> dict[str, Any]:
+    app = engine_cast.instance(_current_app, OrcFlask)
     _person(name)
     with ActiveThread.open():
         app.orc.log.write(m.Text(Message.PRESENCE_EXPIRED, name=name))
@@ -286,6 +287,7 @@ def expire_presence(name: str) -> dict[str, Any]:
 
 @bp.route("/")
 def index() -> str:
+    app = engine_cast.instance(_current_app, OrcFlask)
     durations = api.fetch_durations()
     cells, page_boxes, page_concave_corners = _scene_layout(durations)
 
@@ -379,6 +381,7 @@ def _row(group: list[m.Line]) -> LogRow:
 
 @bp.route("/log/")
 def log() -> str:
+    app = engine_cast.instance(_current_app, OrcFlask)
     rows = group_log(app.orc.log.lines())
     entries_grouped = [(day, list(day_rows)) for day, day_rows in groupby(rows, key=lambda r: r.head.timestamp.date())]
     return render_template("log.html", entries_grouped=entries_grouped)
@@ -386,6 +389,7 @@ def log() -> str:
 
 @bp.route("/api/schedule/<queue>/<id>/pause")
 def pause(queue: str, id: str) -> dict[str, Any]:
+    app = engine_cast.instance(_current_app, OrcFlask)
     paused = request.args.get("paused") == "1"
     job = next((job for job in api.fetch_jobs(m.QueueName(queue)) if job.id == id), None)
     if job is None or not api.set_job_paused(id, paused, m.QueueName(queue)):
@@ -444,6 +448,7 @@ def _device_command(kind: str, name: str, state: str) -> tuple[m.Text, m.DeviceC
 
 
 def _devices_api(entries: list[dict[str, str]]) -> dict[str, Any]:
+    app = engine_cast.instance(_current_app, OrcFlask)
     commands = [_device_command(e["kind"], e["name"], e["state"]) for e in entries]
     with ActiveThread.open():
         for line, _ in commands:
@@ -488,6 +493,7 @@ def presence_state() -> dict[str, Any]:
 
 @bp.route("/api/presence/run")
 def run_presence_check() -> dict[str, Any]:
+    app = engine_cast.instance(_current_app, OrcFlask)
     with ActiveThread.open():
         app.orc.log.write(m.Text(Message.PRESENCE_RESCAN))
         api.rescan_presence()
@@ -545,6 +551,7 @@ def set_theme() -> dict[str, Any]:
 
 @bp.route("/api/announce", methods=["POST"])
 def announce() -> dict[str, Any]:
+    app = engine_cast.instance(_current_app, OrcFlask)
     text = request.form["text"]
     app.orc.log.write(m.Text(Message.ANNOUNCE, text=text))
     api.alert(m.Alarm.WARNING, text=m.Text.literal(text))

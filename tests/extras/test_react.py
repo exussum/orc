@@ -2,7 +2,6 @@ from datetime import UTC, timedelta
 
 import pytest
 from command_cfg import ConfigError
-from flask import Flask
 from orc_engine import engine
 from orc_engine import model as em
 from orc_extras import react
@@ -13,6 +12,7 @@ import orc
 from orc import api
 from orc import model as m
 from orc.dal.hub import hubitat
+from orc.interfaces.web import OrcFlask
 from orc.log import ActiveTrigger
 from tests.harness import AC, DEVICES, NOW, Chromecast, Light, Sensor, plugin_config, queued, run_job, texts
 
@@ -508,8 +508,8 @@ def test_sleeping_again_moves_wake_time(ctx, react_rules):
 
 @pytest.fixture
 def flask_client(ctx, react_rules):
-    app = Flask(__name__)
-    app.orc = ctx  # type: ignore[attr-defined]
+    app = OrcFlask(__name__)
+    app.orc = ctx
     app.register_blueprint(web.react_bp)
     return app.test_client()
 

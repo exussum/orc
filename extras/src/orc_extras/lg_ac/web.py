@@ -1,6 +1,6 @@
 import socket
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from flask import Blueprint, current_app, request
 from orc_engine import cast
@@ -8,17 +8,14 @@ from orc_engine import model as em
 
 import orc_extras.lg_ac as lg_ac
 from orc import model as m
+from orc.interfaces.web import OrcFlask
 from orc.log import ActiveTrigger
 from orc_extras.lg_ac import api
 from orc_extras.lg_ac.dal import capture
 from orc_extras.lg_ac.dal.mqtt.thinq import SOURCE
 from orc_extras.lg_ac.model import LogSource, State
 
-if TYPE_CHECKING:
-    from orc.interfaces.web import OrcFlask
-
 lg_ac_bp = Blueprint("lg_ac", __name__)
-app: OrcFlask = current_app  # type: ignore[assignment]
 
 
 @lg_ac_bp.get("/route")
@@ -37,6 +34,7 @@ def route_certificate() -> dict[str, Any] | list[Any]:
 
 @lg_ac_bp.post("/device/<device_id>/certificate")
 def device_certificate(device_id: str) -> dict[str, Any] | list[Any]:
+    app = cast.instance(current_app, OrcFlask)
     body = request.get_json(force=True)
     signed = api.sign_device_csr(body["csr"].encode(), device_id)
     ActiveTrigger.set(m.Broker(name=device_id, origin=SOURCE, log_source=LogSource.LG_AC))
@@ -65,6 +63,7 @@ def state() -> dict[str, Any] | list[Any]:
 
 @lg_ac_bp.post("/command")
 def command() -> dict[str, Any] | list[Any]:
+    app = cast.instance(current_app, OrcFlask)
     units = _units()
     body = dict(request.get_json(force=True))
     device_id: str | None = body.pop("device", None) or next(reversed(units), None)
@@ -89,9 +88,11 @@ def command() -> dict[str, Any] | list[Any]:
 
 
 def _state() -> State:
+    app = cast.instance(current_app, OrcFlask)
     return cast.instance(app.orc.plugin_state[lg_ac], State)
 
 
 def _units() -> dict[str, m.AcState]:
     # in the order they first reported, so the last one is the default
+    app = cast.instance(current_app, OrcFlask)
     return {state.device.id: m.AcState(**state.attributes) for state in app.orc.api.device_states() if state.device.source == SOURCE}

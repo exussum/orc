@@ -5,7 +5,6 @@ from zoneinfo import ZoneInfo
 
 import icalendar
 import pytest
-from flask import Flask
 from orc_engine import cast
 from orc_extras import calendar
 from orc_extras.calendar import api, plugins, web
@@ -14,6 +13,7 @@ from orc_extras.calendar.plugins import ALARM, CONFIG, GRAMMAR, SERIALIZERS, WAR
 
 import orc.interfaces.web
 from orc import model as m
+from orc.interfaces.web import OrcFlask
 from orc.kernel.loader import load_plugin_config
 from tests.harness import plugin_config, queued, render, run_job, texts
 
@@ -191,10 +191,10 @@ def test_only_alarms_that_ran_recorded(ctx, job, recorded):
 
 @pytest.fixture
 def flask_client(ctx):
-    app = Flask(__name__, template_folder=str(Path(orc.interfaces.web.__file__).parent.parent / "templates"))
+    app = OrcFlask(__name__, template_folder=str(Path(orc.interfaces.web.__file__).parent.parent / "templates"))
     app.register_blueprint(orc.interfaces.web.bp)
     app.register_blueprint(web.calendar_bp, url_prefix="/api/calendar/choose")
-    app.orc = ctx  # type: ignore[attr-defined]
+    app.orc = ctx
     return app.test_client()
 
 
