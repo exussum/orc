@@ -372,7 +372,7 @@ def test_once_same_id_replaces_job(scheduler):
     later = soon + timedelta(minutes=7)
     scheduler.once(_noop, soon, id="r", queue=m.Queue.ADHOC)
     scheduler.once(_noop, later, id="r", queue=m.Queue.ADHOC)
-    [job] = scheduler.jobs(m.Queue.ADHOC)
+    (job,) = scheduler.jobs(m.Queue.ADHOC)
     assert job.run_at == later
 
 
@@ -396,7 +396,7 @@ def test_sync_updates_payload_keeps_pause(scheduler):
     scheduler.sync([Job(later, None, _noop, "old", id="a", name="a")], m.Queue.IOT)
     scheduler.pause_job("a", True, m.Queue.IOT)
     scheduler.sync([Job(later, None, _noop, "new", id="a", name="a")], m.Queue.IOT)
-    [job] = scheduler.jobs(m.Queue.IOT)
+    (job,) = scheduler.jobs(m.Queue.IOT)
     assert (job.payload, job.disable) == ("new", True)
 
 
@@ -419,7 +419,7 @@ def test_sync_keeps_unset_fields(scheduler):
     later = utcnow() + timedelta(hours=1)
     scheduler.sync([_Counted(later, None, _noop, "old", id="a", name="a", runs=3)], m.Queue.IOT)
     scheduler.sync([Job(later, None, _noop, "new", id="a", name="a")], m.Queue.IOT)
-    [job] = scheduler.jobs(m.Queue.IOT)
+    (job,) = scheduler.jobs(m.Queue.IOT)
     assert (job.payload, job.runs) == ("new", 3)
 
 

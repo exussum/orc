@@ -160,7 +160,7 @@ def test_fresh_restores_on_raise():
 def test_expired_starts_fresh_thread(log):
     ActiveThread.set(uuid4())
     inbound.on_expired(queue=None, job=SimpleNamespace(name="x", id="x"), ctx=SimpleNamespace(log=log))
-    [line] = log.lines()
+    (line,) = log.lines()
     assert line.thread is None
     assert line.source is m.LogSource.SYSTEM
 
@@ -169,7 +169,7 @@ def test_cancelled_starts_fresh_thread(log):
     ActiveThread.set(uuid4())
     with patch.object(inbound.config, "ad_hoc_routines", {"job1": None}):
         inbound.on_cancelled(queue=None, job=SimpleNamespace(name="x", id="job1"), ctx=SimpleNamespace(log=log))
-    [line] = log.lines()
+    (line,) = log.lines()
     assert line.thread is None
 
 

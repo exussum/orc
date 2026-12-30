@@ -232,7 +232,7 @@ def test_react_ac_follows_motion_during_visit(house):
     house.run_ready_jobs()
 
     cool = AcState(power="on", mode=AcMode.COOL, fan_mode="low", temperature=75)
-    [*_, visit] = house.rows(Log, Set)
+    (*_, visit) = house.rows(Log, Set)
     assert visit == [
         Log("12:13", "entrance", "Entrance sensor triggered"),
         Log("12:13", "entrance", "Applying `Day` rules"),

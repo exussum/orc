@@ -41,7 +41,7 @@ def test_cron_sorts_with_own_rules(ctx, state, monkeypatch) -> None:
 
     plugins._run_cycle(None, ctx=ctx)
 
-    [(address, password, rules, classify, cutoff, scanned, timeout)] = cycles
+    ((address, password, rules, classify, cutoff, scanned, timeout),) = cycles
     assert (address, password) == ("me@gmail.test", "placeholder")
     assert timeout == 120
     assert (rules, classify) == (state.rules, state.classify)
@@ -89,5 +89,5 @@ def test_failed_cycle_is_logged(ctx, state, monkeypatch) -> None:
 
 
 def test_cron_registered_with_crontab(ctx, state) -> None:
-    [job] = ctx.scheduler.jobs(m.Queue.FETCH)
+    (job,) = ctx.scheduler.jobs(m.Queue.FETCH)
     assert (job.id, job.name, job.fn) == ("gmail-sorter-cron", "Gmail Sorter", plugins._run_cycle)
