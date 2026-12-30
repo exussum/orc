@@ -29,12 +29,12 @@ def test_example_cfg_loads(ctx):
         bar_secret="BAR_KEY",
         http_timeout=120,
     )
-    assert rt.widgets == [m.Widget("Alpha", 10), m.Widget("Beta", 20)]
-    assert rt.zones == [
+    assert rt.widgets == (m.Widget("Alpha", 10), m.Widget("Beta", 20))
+    assert rt.zones == (
         m.Zone("Home", "123 Main St, Springfield"),
         m.Zone("Office", "500 Market St, Metropolis"),
         m.Zone("Villa", "9 Beach Rd, Seaside"),
-    ]
+    )
     assert rt.foo is foo_stub
     assert rt.bar is bar_stub
 

@@ -42,5 +42,5 @@ def setup(ctx: AppContext) -> None:
         if name not in names:
             raise ValueError(f"Unknown account {name!r}: expected one of {names}")
     sqlite.init_db()
-    ctx.plugin_memory[orc_extras.gmail_sorter] = State(cfg.setting, list(cfg.account), list(cfg.rule), list(cfg.classify))
+    ctx.plugin_state[orc_extras.gmail_sorter] = State(cfg.setting, tuple(cfg.account), tuple(cfg.rule), tuple(cfg.classify))
     plugins.schedule_cron(ctx, cfg.setting.cron)

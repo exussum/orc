@@ -75,26 +75,31 @@ as the travel and calendar plugins do.
 plugin everything it may touch, so plugins never import orc internals
 directly:
 
-| Field               | What it is              | What it provides                                                                                                                                                              |
-| ------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ctx.api`           | `orc.api` module        | The verbs of the system. Everything a plugin does to the outside world goes through this module.                                                                              |
-| `ctx.config`        | runtime configuration   | What the operator decided. The parsed `config.ccfg` plus environment settings.                                                                                                |
-| `ctx.engine`        | `orc_engine` `Runtime`  | The rule evaluator. `ctx.engine.evaluate(...)` answers rules and watches against live reads; scene snapshots go through `ctx.api.override_scene` and `ctx.api.restore_scene`. |
-| `ctx.scheduler`     | `Scheduler` protocol    | Deferred work. `once`, `now`, `cron`, and `cancel` let a plugin queue a follow-up job to run at a later time instead of acting immediately.                                   |
-| `ctx.orc`           | top-level `orc` package | The devices themselves. The enums used to say which device a config applies to.                                                                                               |
-| `ctx.plugin_memory` | per-plugin dict         | What `setup()` parsed from the plugin's `.ccfg`, and anything mutable. Keyed by the plugin's module.                                                                          |
-| `ctx.plugin_state`  | per-plugin tuple        | The plugin's values that change, as one tuple of immutable values. Keyed by the plugin's module.                                                                              |
+| Field              | What it is              | What it provides                                                                                                                                                              |
+| ------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.api`          | `orc.api` module        | The verbs of the system. Everything a plugin does to the outside world goes through this module.                                                                              |
+| `ctx.config`       | runtime configuration   | What the operator decided. The parsed `config.ccfg` plus environment settings.                                                                                                |
+| `ctx.engine`       | `orc_engine` `Runtime`  | The rule evaluator. `ctx.engine.evaluate(...)` answers rules and watches against live reads; scene snapshots go through `ctx.api.override_scene` and `ctx.api.restore_scene`. |
+| `ctx.scheduler`    | `Scheduler` protocol    | Deferred work. `once`, `now`, `cron`, and `cancel` let a plugin queue a follow-up job to run at a later time instead of acting immediately.                                   |
+| `ctx.orc`          | top-level `orc` package | The devices themselves. The enums used to say which device a config applies to.                                                                                               |
+| `ctx.plugin_state` | per-plugin tuple        | What `setup()` parsed, and the plugin's values that change, as one tuple of immutable values. Keyed by the plugin's module.                                                   |
 
-Both are in memory, so a restart clears them. Services and adapters go in
-neither: pass them as arguments. The tuple holds `m.ImmutableHashable`: `None`,
-`bool`, `int`, `float`, `str`, `datetime`, `UUID`, and tuples and frozensets of
-these. mypy refuses anything else.
+It is in memory, so a restart clears it. Services and adapters don't go in it:
+pass them as arguments. The tuple holds `m.ImmutableHashable`: `None`, `bool`,
+`int`, `float`, `str`, `datetime`, `timedelta`, `UUID`, the engine's `Watch`, and
+tuples and frozensets of these. mypy refuses anything else. A `NamedTuple` is a
+tuple, so its fields can have names. Where two threads may change it at once, use
+`ctx.plugin_state.update(my_plugin, fn)`, which reads and writes in one step.
 
 ```python
-ctx.plugin_state[my_plugin] = (count, last_seen)
-count, last_seen = ctx.plugin_state[my_plugin]
-ctx.plugin_state.get(my_plugin, ())  # when nothing may be there yet
-ctx.plugin_state.update(my_plugin, lambda old: (*(old or ()), name))  # reads and writes in one step
+class State(NamedTuple):
+    settings: Settings  # also a NamedTuple
+    seen: tuple[str, ...] = ()
+
+
+ctx.plugin_state[my_plugin] = State(settings)
+state = cast("State", ctx.plugin_state[my_plugin])
+ctx.plugin_state[my_plugin] = state._replace(seen=(*state.seen, name))
 ```
 
 For work scheduled to run later (this plugin queues a follow-up job with

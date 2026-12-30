@@ -60,16 +60,22 @@ class Reaction(NamedTuple):
 
 
 class Group(NamedTuple):
+    name: str
     watches: tuple[em.Watch[m.Devices], ...]
     pause: timedelta
 
 
-@dataclass
-class State:
+class State(NamedTuple):
     watches: tuple[em.Watch[m.Devices], ...]
-    groups: dict[str, Group]
-    name_of: dict[em.Watch[Any], str]
-    delayed: dict[em.Watch[Any], datetime] = field(default_factory=dict)
+    groups: tuple[Group, ...]
+    delayed: tuple[tuple[em.Watch[Any], datetime], ...] = ()  # when each runs
+    sleeping: tuple[tuple[str, datetime], ...] = ()  # rule name, when it wakes
+
+    def group(self, name: str) -> Group:
+        return next(group for group in self.groups if group.name == name)
+
+    def name_of(self, watch: em.Watch[Any]) -> str:
+        return next(group.name for group in self.groups if watch in group.watches)
 
 
 @dataclass(frozen=True)

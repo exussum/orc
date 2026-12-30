@@ -7,7 +7,6 @@ enrollment routes live on the ``web`` blueprint (mounted at ``/api/lg_ac/enroll`
 nginx presents the LG cert on :443 and rewrites the device's root paths to it.
 """
 
-from collections import deque
 from functools import partial
 from types import ModuleType
 from typing import Any, NamedTuple
@@ -20,9 +19,8 @@ from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Secrets
 from orc_extras.lg_ac import api, plugins, web
-from orc_extras.lg_ac.dal import capture
 from orc_extras.lg_ac.dal.mqtt import thinq
-from orc_extras.lg_ac.model import Settings
+from orc_extras.lg_ac.model import Settings, State
 
 CONFIG = "orc_extras/lg_ac"
 GRAMMAR = """
@@ -36,11 +34,6 @@ _SECRET_CA_KEY = "LG_THINQ_CA_KEY"
 
 class Services(NamedTuple):
     ac: ModuleType = thinq
-
-
-class State(NamedTuple):
-    settings: Settings
-    frames: deque[dict[str, object]]  # the last ones captured
 
 
 def setup(ctx: AppContext) -> None:
@@ -64,12 +57,11 @@ def setup(ctx: AppContext) -> None:
     s = cfg.setting
     if s.fqdn.endswith(".example"):
         raise RuntimeError("lg_ac: set 'fqdn' in lg_ac.ccfg to this server's real FQDN (still the .example placeholder)")
-    state = State(s, deque(maxlen=capture.MAX_FRAMES))
     adapter = ctx.config.services_for(Services).ac.Thinq(
         {str(device.value): device.label or device.name for device in ctx.config.devices.AC},
-        partial(capture.record, state.frames) if s.capture else None,
+        partial(plugins._capture, ctx) if s.capture else None,
     )
-    ctx.plugin_memory[orc_extras.lg_ac] = state
+    ctx.plugin_state[orc_extras.lg_ac] = State(s)
     secrets: Secrets = ctx.config.secrets
     api.configure(secrets.other[_SECRET_CA_CERT].encode(), secrets.other[_SECRET_CA_KEY].encode())
     ctx.api.register_adapter(adapter)

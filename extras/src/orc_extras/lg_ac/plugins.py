@@ -1,5 +1,18 @@
-from orc.model import AppContext, DeviceStatus
+from typing import Any, cast
+
+import orc_extras.lg_ac
+from orc.model import AppContext, DeviceStatus, ImmutableHashable
+from orc_extras.lg_ac.dal import capture
 from orc_extras.lg_ac.dal.mqtt.interfaces import Transport
+from orc_extras.lg_ac.model import State
+
+
+def _capture(ctx: AppContext, topic: str, doc: dict[str, Any]) -> None:
+    def add(old: tuple[ImmutableHashable, ...] | None) -> State:
+        state = cast("State", old)
+        return state._replace(frames=capture.record(state.frames, topic, doc))
+
+    ctx.plugin_state.update(orc_extras.lg_ac, add)
 
 
 def _ac_status(transport: Transport, ctx: AppContext) -> list[DeviceStatus]:

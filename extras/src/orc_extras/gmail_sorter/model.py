@@ -1,4 +1,3 @@
-from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from typing import NamedTuple
 
@@ -35,10 +34,10 @@ class Account(NamedTuple):
     password_secret: str
 
 
-@dataclass
-class State:
+class State(NamedTuple):
     settings: Settings
-    accounts: list[Account]
-    rules: list[Rule]
-    classify: list[Classify]
-    scanned: dict[str, set[str]] = field(default_factory=dict)
+    accounts: tuple[Account, ...]
+    rules: tuple[Rule, ...]
+    classify: tuple[Classify, ...]
+    scanned: tuple[tuple[str, frozenset[str]], ...] = ()  # address, archived mail already looked at
+    notified: tuple[tuple[str, str], ...] = ()  # address, digest of the unread mail it was last told about

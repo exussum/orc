@@ -16,6 +16,17 @@ class Settings(NamedTuple):
     capture: bool = False
 
 
+class Frame(NamedTuple):
+    ts: float
+    topic: str
+    payload: str  # JSON
+
+
+class State(NamedTuple):
+    settings: Settings
+    frames: tuple[Frame, ...] = ()  # the last ones captured
+
+
 class Fieldmap(NamedTuple):
     """One model's TLV vocabulary, loaded from fieldmap/<model>.json."""
 

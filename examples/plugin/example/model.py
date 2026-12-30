@@ -30,16 +30,16 @@ class Zone(NamedTuple):
 
 class Config(NamedTuple):
     settings: Settings
-    widgets: list[Widget]
-    zones: list[Zone]
+    widgets: tuple[Widget, ...]
+    zones: tuple[Zone, ...]
 
 
 class Runtime(NamedTuple):
     foo: FooService
     bar: BarService
     settings: Settings
-    widgets: list[Widget]
-    zones: list[Zone]
+    widgets: tuple[Widget, ...]
+    zones: tuple[Zone, ...]
     foo_key: str
     bar_key: str
 

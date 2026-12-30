@@ -29,16 +29,16 @@ class Place(NamedTuple):
 
 class Config(NamedTuple):
     settings: Settings
-    extras: list[Extra]
-    places: list[Place]
+    extras: tuple[Extra, ...]
+    places: tuple[Place, ...]
 
 
 class Runtime(NamedTuple):
     drive: DriveService
     flight: FlightService
     settings: Settings
-    extras: list[Extra]
-    places: list[Place]
+    extras: tuple[Extra, ...]
+    places: tuple[Place, ...]
     origin: str
     tomtom_key: str
     aerodatabox_key: str

@@ -9,8 +9,9 @@ import orc_extras.lg_ac as lg_ac
 from orc import model as m
 from orc.log import ActiveTrigger
 from orc_extras.lg_ac import api
+from orc_extras.lg_ac.dal import capture
 from orc_extras.lg_ac.dal.mqtt.thinq import SOURCE
-from orc_extras.lg_ac.model import LogSource
+from orc_extras.lg_ac.model import LogSource, State
 
 if TYPE_CHECKING:
     from orc.interfaces.web import OrcFlask
@@ -21,7 +22,7 @@ app = cast("OrcFlask", current_app)
 
 @lg_ac_bp.get("/route")
 def route() -> dict[str, Any] | list[Any]:
-    s = app.orc.plugin_memory[lg_ac].settings
+    s = _state().settings
     mqtt_ip = socket.gethostbyname(s.fqdn)  # the device connects to the broker by IP
     return api.route(s.hostname, s.https_advertise, mqtt_ip, s.mqtts_advertise)
 
@@ -49,7 +50,7 @@ def devices() -> dict[str, Any] | list[Any]:
 
 @lg_ac_bp.get("/capture")
 def capture_dump() -> dict[str, Any] | list[Any]:
-    return list(app.orc.plugin_memory[lg_ac].frames)
+    return capture.dump(_state().frames)
 
 
 @lg_ac_bp.get("/state")
@@ -84,6 +85,10 @@ def command() -> dict[str, Any] | list[Any]:
     app.orc.log.write(m.Text("AC {id}: {asked}", id=device_id[:8], asked=asked))
     app.orc.api.dispatch((em.Command(m.Devices(unit), asked),), force=True)
     return {"status": "sent", "device": device_id, "command": str(asked)}
+
+
+def _state() -> State:
+    return cast("State", app.orc.plugin_state[lg_ac])
 
 
 def _units() -> dict[str, m.AcState]:

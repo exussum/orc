@@ -68,10 +68,7 @@ def setup(ctx: AppContext) -> tuple[em.Watch[Devices], ...]:
         },
     )
     watches = tuple(reaction.watch for reaction in cfg.react)
-    groups = _group(cfg.react)
-    ctx.plugin_memory[orc_extras.react] = model.State(
-        watches, groups, {watch: name for name, group in groups.items() for watch in group.watches}
-    )
+    ctx.plugin_state[orc_extras.react] = model.State(watches, _group(cfg.react))
     sources = {reaction.source.value: reaction.source for reaction in cfg.react}
     ctx.api.add_listener(partial(plugins._on_event, ctx, sources))
     return watches
@@ -112,17 +109,17 @@ class _Namespace(dict[str, Any]):
         return MqttDeviceSubject(self._source, name)
 
 
-def _group(reactions: Iterable[model.Reaction]) -> dict[str, model.Group]:
+def _group(reactions: Iterable[model.Reaction]) -> tuple[model.Group, ...]:
     groups: dict[str, model.Group] = {}
     for reaction in reactions:
         found = groups.get(reaction.name)
         if found is None:
-            groups[reaction.name] = model.Group((reaction.watch,), reaction.pause)
+            groups[reaction.name] = model.Group(reaction.name, (reaction.watch,), reaction.pause)
         elif found.pause != reaction.pause:
             raise ValueError(f"react {reaction.name!r}: every line sharing a name needs the same --pause")
         else:
             groups[reaction.name] = found._replace(watches=(*found.watches, reaction.watch))
-    return groups
+    return tuple(groups.values())
 
 
 def _pause(minutes: int | None) -> timedelta:

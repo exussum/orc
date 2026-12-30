@@ -18,14 +18,14 @@ def state(ctx) -> model.State:
     ctx.config.secrets.other = {"GMAIL_APP_PASSWORD": "placeholder"}
     ctx.api.local_now.side_effect = lambda: NOW
     orc_extras.gmail_sorter.setup(ctx)
-    return ctx.plugin_memory[orc_extras.gmail_sorter]
+    return ctx.plugin_state[orc_extras.gmail_sorter]
 
 
 def test_load_reads_accounts_rules_settings(state: model.State) -> None:
     assert state.settings == model.Settings("*/15 * * * *", 7, 120)
-    assert state.accounts == [model.Account("alice", "me@gmail.test", "GMAIL_APP_PASSWORD")]
-    assert state.rules == [Rule("alice", "*@linkedin.com", "LinkedIn"), Rule("alice", "*ameriprise*", "Ameriprise")]
-    assert state.classify == [Classify("alice", "Notices"), Classify("alice", "Interviewing/Recruiter")]
+    assert state.accounts == (model.Account("alice", "me@gmail.test", "GMAIL_APP_PASSWORD"),)
+    assert state.rules == (Rule("alice", "*@linkedin.com", "LinkedIn"), Rule("alice", "*ameriprise*", "Ameriprise"))
+    assert state.classify == (Classify("alice", "Notices"), Classify("alice", "Interviewing/Recruiter"))
 
 
 def test_declare_requests_password_secrets() -> None:
@@ -40,12 +40,26 @@ def test_cron_sorts_with_own_rules(ctx, state, monkeypatch) -> None:
 
     plugins._run_cycle(None, ctx=ctx)
 
-    ((address, password, rules, classify, cutoff, scanned, timeout),) = cycles
+    ((address, password, rules, classify, cutoff, _, timeout),) = cycles
     assert (address, password) == ("me@gmail.test", "placeholder")
     assert timeout == 120
-    assert (rules, classify) == (state.rules, state.classify)
+    assert (tuple(rules), tuple(classify)) == (state.rules, state.classify)
     assert cutoff == NOW - timedelta(days=7)
-    assert scanned is state.scanned["me@gmail.test"]
+
+
+def test_failed_cycle_keeps_scanned_mail(ctx, state, monkeypatch) -> None:
+    seen = []
+
+    def cycle(*args):
+        seen.append(set(args[5]))
+        args[5].add("7")
+        raise OSError("offline")
+
+    monkeypatch.setattr(plugins.api, "cycle", cycle)
+    plugins._run_cycle(None, ctx=ctx)
+    plugins._run_cycle(None, ctx=ctx)
+
+    assert seen == [set(), {"7"}]
 
 
 def test_cron_pushes_unread_count(ctx, state, monkeypatch) -> None:
