@@ -158,7 +158,7 @@ def test_alarm_runs_only_on_its_theme(ctx, current_theme, job, runs):
 
 def test_alarm_links_choice_page(ctx):
     plugins._run_event(CalendarJob(ALARM, A), ctx=ctx)
-    [line] = ctx.log.lines()
+    (line,) = ctx.log.lines()
     assert line.notified
     assert m.Link(CHOOSER_LINK) in line.metadata
 
