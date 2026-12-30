@@ -1,7 +1,6 @@
 import hashlib
 from datetime import timedelta
 from itertools import starmap
-from typing import Any
 
 from orc_engine import cast
 
@@ -46,9 +45,9 @@ def _state(ctx: m.AppContext) -> State:
     return cast.instance(ctx.plugin_state[orc_extras.gmail_sorter], State)
 
 
-def _update(ctx: m.AppContext, **changes: Any) -> None:
+def _store_notified(ctx: m.AppContext, notified: dict[str, str]) -> None:
     with ctx.plugin_state as states:
-        states[orc_extras.gmail_sorter] = _state(ctx)._replace(**changes)
+        states[orc_extras.gmail_sorter] = _state(ctx)._replace(notified=tuple(starmap(Notice, notified.items())))
 
 
 def _digest(unread: set[str]) -> str:
@@ -56,15 +55,15 @@ def _digest(unread: set[str]) -> str:
 
 
 def _notify_unread(ctx: m.AppContext, account: Account, unread: set[str]) -> None:
-    notified = _state(ctx).notified
+    notified = dict(_state(ctx).notified)
     if not unread:
-        _update(ctx, notified=tuple(notice for notice in notified if notice.address != account.address))
+        notified.pop(account.address, None)
+        _store_notified(ctx, notified)
         return
     digest = _digest(unread)
-    if Notice(account.address, digest) in notified:
+    if notified.get(account.address) == digest:
         return
-    notices = dict(notified) | {account.address: digest}
-    _update(ctx, notified=tuple(starmap(Notice, notices.items())))
+    _store_notified(ctx, notified | {account.address: digest})
     ctx.api.notify(
         m.Text(UNREAD, name=account.name, count=len(unread)),
         m.Notification(("gmail-unread", account.name), f"https://mail.google.com/mail/?authuser={account.address}"),
