@@ -3,6 +3,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, cast
 
 from flask import Blueprint, current_app, request
+from orc_engine import cast as engine_cast
 from orc_engine import model as em
 
 import orc_extras.lg_ac as lg_ac
@@ -88,7 +89,7 @@ def command() -> dict[str, Any] | list[Any]:
 
 
 def _state() -> State:
-    return cast("State", app.orc.plugin_state[lg_ac])
+    return engine_cast.instance(app.orc.plugin_state[lg_ac], State)
 
 
 def _units() -> dict[str, m.AcState]:

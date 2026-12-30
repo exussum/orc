@@ -109,7 +109,7 @@ def test_first_motion_records_who_is_home(ctx, sensor):
     ctx.api.present_names.return_value = set()
     _trigger_sensor(ctx, sensor, "5", "inactive")
     _trigger_sensor(ctx, sensor, "5", "active")
-    assert ctx.plugin_state[entrance_sensor][1] == {"Rex"}
+    assert ctx.plugin_state[entrance_sensor].present_before == {"Rex"}
 
 
 def test_motion_groups_under_trigger_entry(ctx, sensor):
@@ -252,7 +252,7 @@ def _lines(ctx):
 
 def _cleanup(sensor, nobody_home_ctx, present_before=()):
     thread = uuid4()
-    nobody_home_ctx.plugin_state[entrance_sensor] = (thread, frozenset(present_before))
+    nobody_home_ctx.plugin_state[entrance_sensor] = plugins.Visit(thread, frozenset(present_before))
     ActiveTrigger.set(m.Trigger("test", log_source=plugins.Log.ENTRANCE))
     ActiveThread.set(thread)
     plugins._run_trigger_sensor_off(sensor, ctx=nobody_home_ctx)

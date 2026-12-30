@@ -1,6 +1,8 @@
 import hashlib
 from datetime import timedelta
-from typing import Any, cast
+from typing import Any
+
+from orc_engine import cast
 
 import orc_extras.gmail_sorter
 from orc import model as m
@@ -44,11 +46,11 @@ def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
 
 
 def _state(ctx: m.AppContext) -> State:
-    return cast("State", ctx.plugin_state[orc_extras.gmail_sorter])
+    return cast.instance(ctx.plugin_state[orc_extras.gmail_sorter], State)
 
 
 def _update(ctx: m.AppContext, **changes: Any) -> None:
-    ctx.plugin_state.update(orc_extras.gmail_sorter, lambda old: cast("State", old)._replace(**changes))
+    ctx.plugin_state.update(orc_extras.gmail_sorter, lambda old: cast.instance(old, State)._replace(**changes))
 
 
 def _with[V](pairs: tuple[tuple[str, V], ...], address: str, value: V) -> tuple[tuple[str, V], ...]:

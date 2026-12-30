@@ -1,8 +1,9 @@
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
+from orc_engine import cast
 from orc_engine import model as em
 
 import orc_extras.react
@@ -123,11 +124,11 @@ def _recheck(payload: tuple[dict[str, m.DeviceEnum], m.Status, em.Watch[m.Device
 
 
 def state_of(ctx: m.AppContext) -> State:
-    return cast("State", ctx.plugin_state[orc_extras.react])
+    return cast.instance(ctx.plugin_state[orc_extras.react], State)
 
 
 def _update(ctx: m.AppContext, change: Callable[[State], State]) -> None:
-    ctx.plugin_state.update(orc_extras.react, lambda old: change(cast("State", old)))
+    ctx.plugin_state.update(orc_extras.react, lambda old: change(cast.instance(old, State)))
 
 
 def _delay(ctx: m.AppContext, watch: em.Watch[Any], when: datetime) -> None:

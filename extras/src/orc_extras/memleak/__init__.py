@@ -77,7 +77,7 @@ def setup(ctx: AppContext) -> None:
 @bp.get("/")
 def memory() -> dict[str, Any]:
     now = app.orc.api.local_now()
-    state = cast("State", app.orc.plugin_state[orc_extras.memleak])
+    state = engine_cast.instance(app.orc.plugin_state[orc_extras.memleak], State)
     history = state.history
     return {
         "since": history[0].taken.isoformat(),
@@ -134,7 +134,7 @@ def _snapshot(payload: None, *, ctx: AppContext) -> None:
     taken = sample(ctx.api.local_now())
 
     def add(old: tuple[Hashable, ...] | None) -> State:
-        state = cast("State", old)
+        state = engine_cast.instance(old, State)
         return state._replace(history=(*state.history, taken)[-HISTORY:])
 
     ctx.plugin_state.update(orc_extras.memleak, add)

@@ -1,4 +1,6 @@
-from typing import Any, cast
+from typing import Any
+
+from orc_engine import cast
 
 import example
 from example.model import Config, ExampleJob, Plan, Runtime
@@ -8,7 +10,7 @@ from orc.model import AppContext, DeviceStatus, Scheduler
 def runtime(ctx: AppContext) -> Runtime:
     """What setup() parsed, and any values that change, are in ctx.plugin_state, keyed by the
     plugin's module, as one tuple of hashable values. A NamedTuple is one."""
-    config = cast("Config", ctx.plugin_state[example])
+    config = cast.instance(ctx.plugin_state[example], Config)
     services = ctx.config.services_for(example.Services)
     return Runtime(
         foo=services.foo,

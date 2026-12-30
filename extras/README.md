@@ -91,13 +91,16 @@ Where two threads may change it at once, use `ctx.plugin_state.update(my_plugin,
 which reads and writes in one step.
 
 ```python
+from orc_engine import cast
+
+
 class State(NamedTuple):
     settings: Settings  # also a NamedTuple
     seen: tuple[str, ...] = ()
 
 
 ctx.plugin_state[my_plugin] = State(settings)
-state = cast("State", ctx.plugin_state[my_plugin])
+state = cast.instance(ctx.plugin_state[my_plugin], State)
 ctx.plugin_state[my_plugin] = state._replace(seen=(*state.seen, name))
 ```
 
