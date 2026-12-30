@@ -37,7 +37,7 @@ def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> N
         if not _state(ctx).visit:
             ctx.plugin_state[orc_extras.entrance_sensor] = State(visit)
             ctx.log.write(m.Text(TRIGGER_MSG))
-        # Not run here: this is the mqtt thread, and the lights wouldn't be sent until the speakers were done.
+        # Not run here: this is the mqtt thread, and the lights wouldn't be sent until every other command was done.
         ctx.scheduler.now(_run_motion, (sensor, status.new), name="Entrance Motion")
 
 
