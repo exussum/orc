@@ -1,21 +1,24 @@
 import socket
 from dataclasses import asdict
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from flask import Blueprint, request
+from flask import Blueprint, current_app, request
 from orc_engine import cast
 from orc_engine import model as em
 
 import orc_extras.lg_ac as lg_ac
 from orc import model as m
 from orc.log import ActiveTrigger
-from orc.webapp import app
 from orc_extras.lg_ac import api
 from orc_extras.lg_ac.dal import capture
 from orc_extras.lg_ac.dal.mqtt.thinq import SOURCE
 from orc_extras.lg_ac.model import LogSource, State
 
+if TYPE_CHECKING:
+    from orc.interfaces.web import OrcFlask
+
 lg_ac_bp = Blueprint("lg_ac", __name__)
+app: OrcFlask = current_app  # type: ignore[assignment]
 
 
 @lg_ac_bp.get("/route")

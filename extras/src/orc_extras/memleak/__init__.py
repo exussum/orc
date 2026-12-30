@@ -4,18 +4,20 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import psutil
 from command_cfg import scalar
-from flask import Blueprint
+from flask import Blueprint, current_app
 from orc_engine import cast as engine_cast
 
 import orc_extras.memleak
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
-from orc.webapp import app
+
+if TYPE_CHECKING:
+    from orc.interfaces.web import OrcFlask
 
 CONFIG = "orc_extras/memleak"
 CRON_ID = "memleak-cron"
@@ -27,6 +29,7 @@ IMPORT_MACHINERY = ("importlib", "<frozen abc>", "/abc.py", "/enum.py", "/datacl
 ROWS = 25
 
 bp = Blueprint("memleak", __name__)
+app: OrcFlask = current_app  # type: ignore[assignment]
 
 
 class Row(NamedTuple):

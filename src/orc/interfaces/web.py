@@ -12,7 +12,8 @@ from urllib.parse import urlparse
 from uuid import UUID
 
 import psutil
-from flask import Blueprint, abort, redirect, render_template, request
+from flask import Blueprint, Flask, abort, redirect, render_template, request
+from flask import current_app as _current_app
 from flask.wrappers import Response
 from markupsafe import Markup, escape
 from orc_engine import cast as engine_cast
@@ -28,7 +29,6 @@ from orc import model as m
 from orc.collections import Box, ConcaveCorner, boxes, concave_corners, pack, where
 from orc.kernel import cast as kernel_cast
 from orc.log import ActiveThread, ActiveTrigger, Message
-from orc.webapp import app
 
 _DEVICE_TYPE_ORDER = {"Light": 0, "Chromecast": 2, "AC": 3}
 _GRID_WIDTH = 5
@@ -39,6 +39,10 @@ _MANIFEST = json.loads((_STATIC / "manifest.json").read_text())
 
 
 _LINK_HOSTS = ("meet.google.com", "zoom.us", "teams.microsoft.com")
+
+
+class OrcFlask(Flask):
+    orc: m.AppContext
 
 
 class PresenceStatus(NamedTuple):
@@ -116,6 +120,8 @@ class QueuedRow(NamedTuple):
     start: str
     until: str
 
+
+app: OrcFlask = _current_app  # type: ignore[assignment]
 
 bp = Blueprint("controls", __name__)
 

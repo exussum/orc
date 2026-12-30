@@ -1,9 +1,14 @@
-from flask import Blueprint, abort, request
+from typing import TYPE_CHECKING
 
-from orc.webapp import app
+from flask import Blueprint, abort, current_app, request
+
 from orc_extras.react import plugins
 
+if TYPE_CHECKING:
+    from orc.interfaces.web import OrcFlask
+
 react_bp = Blueprint("react", __name__)
+app: OrcFlask = current_app  # type: ignore[assignment]
 
 
 @react_bp.get("/")

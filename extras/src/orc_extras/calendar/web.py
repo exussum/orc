@@ -1,16 +1,20 @@
 from itertools import groupby
+from typing import TYPE_CHECKING
 
-from flask import Blueprint, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, redirect, render_template, request, url_for
 from werkzeug.wrappers import Response
 from yarl import URL
 
 from orc import model as m
-from orc.webapp import app
 from orc_extras.calendar import api, plugins
 from orc_extras.calendar.api import EventDestination
 from orc_extras.calendar.plugins import ALARM
 
+if TYPE_CHECKING:
+    from orc.interfaces.web import OrcFlask
+
 calendar_bp = Blueprint("calendar", __name__, template_folder="templates")
+app: OrcFlask = current_app  # type: ignore[assignment]
 MAP_URL = URL("https://www.google.com/maps")
 
 Card = tuple[str, str, str, str]

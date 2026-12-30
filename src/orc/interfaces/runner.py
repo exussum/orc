@@ -24,10 +24,9 @@ from orc import model as m
 from orc.dal import net
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
-from orc.interfaces.web import bp, start_request
+from orc.interfaces.web import OrcFlask, bp, start_request
 from orc.kernel.loader import check_secrets
 from orc.log import ActiveThread, ActiveTrigger, Log, Message
-from orc.webapp import OrcFlask
 
 
 @dataclass

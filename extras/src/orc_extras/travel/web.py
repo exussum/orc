@@ -1,13 +1,17 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-from flask import Blueprint, request
+from flask import Blueprint, current_app, request
 from orc_engine import cast
 
-from orc.webapp import app
 from orc_extras.travel import plugins
 from orc_extras.travel.model import Submission, TravelJob
 
+if TYPE_CHECKING:
+    from orc.interfaces.web import OrcFlask
+
 travel_bp = Blueprint("travel", __name__)
+app: OrcFlask = current_app  # type: ignore[assignment]
 
 
 @travel_bp.get("/")
