@@ -55,9 +55,9 @@ class Thinq:
     topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
-    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None]) -> None:
+    def __init__(self, names: dict[str, str], on_frame: Callable[[str, dict[str, Any]], None]) -> None:
         self._names = names
-        self._tap = tap
+        self._on_frame = on_frame
         self._publish: Callable[[om.Message], None] | None = None
         # decode (paho's network thread) and Flask workers (fetch_state/snapshot)
         # both touch these; LockedDict serializes them, and each update stores a fresh
@@ -71,7 +71,7 @@ class Thinq:
         self._publish = publish
 
     def decode(self, topic: str, doc: dict[str, Any]) -> tuple[om.Status, ...]:
-        self._tap(topic, doc)
+        self._on_frame(topic, doc)
         model = doc.get("kind")
         if model and model != self._models.get(device_id := topic.rsplit("/", 1)[-1]):
             self._models.update(device_id, lambda cur: model)
