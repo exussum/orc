@@ -1,7 +1,6 @@
 from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
-from itertools import starmap
 from typing import Any
 
 from orc_engine import model as em
@@ -21,12 +20,12 @@ JOB_ID = "react"
 
 
 def sleep(ctx: m.AppContext, name: str) -> datetime:
-    rule = state_of(ctx, orc_extras.react, State).rule(name)
-    until = ctx.api.local_now() + rule.pause
     with ctx.plugin_state as states:
         state = state_of(ctx, orc_extras.react, State)
-        naps = dict(state.sleeping) | {name: until}
-        states[orc_extras.react] = state._replace(sleeping=tuple(starmap(Sleep, naps.items())))
+        rule = state.rule(name)
+        until = ctx.api.local_now() + rule.pause
+        others = tuple(nap for nap in state.sleeping if nap.name != name)
+        states[orc_extras.react] = state._replace(sleeping=(*others, Sleep(name, until)))
     for watch in rule.watches:
         ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
         _forget_delay(ctx, watch)
@@ -132,8 +131,8 @@ def _recheck(payload: tuple[dict[str, m.DeviceEnum], m.Status, em.Watch[m.Device
 def _delay(ctx: m.AppContext, watch: em.Watch[Any], when: datetime) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx, orc_extras.react, State)
-        delays = dict(state.delayed) | {watch: when}
-        states[orc_extras.react] = state._replace(delayed=tuple(starmap(Delay, delays.items())))
+        others = tuple(delay for delay in state.delayed if delay.watch != watch)
+        states[orc_extras.react] = state._replace(delayed=(*others, Delay(watch, when)))
 
 
 def _forget_delay(ctx: m.AppContext, watch: em.Watch[Any]) -> None:
