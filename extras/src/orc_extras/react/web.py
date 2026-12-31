@@ -19,7 +19,7 @@ def rules() -> dict:
                 "delayed_until": delayed.isoformat() if (delayed := api.delayed_until(state, name, now)) else None,
                 "cooling_until": cool.isoformat() if (cool := api.cooling_until(ctx, name)) else None,
             }
-            for name in (group.name for group in state.groups)
+            for name in (rule.name for rule in state.rules)
         ]
     }
 
@@ -33,6 +33,6 @@ def sleep(name: str) -> dict:
 
 
 def _known(name: str) -> str:
-    if name not in {group.name for group in api.state_of(context()).groups}:
+    if name not in {rule.name for rule in api.state_of(context()).rules}:
         abort(404)
     return name
