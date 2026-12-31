@@ -64,5 +64,6 @@ def reboot(ctx: m.AppContext, device: str | None) -> None:
 
 
 def sound_test(ctx: m.AppContext, device: str | None) -> None:
-    for severity in m.Alarm:
-        ctx.api.alert(severity, text=m.Text(Message.SOUND_TEST_TEXT))
+    say = m.Speak(m.Text(Message.SOUND_TEST_TEXT).plain())
+    speakers = (ctx.config.devices.USB, ctx.config.devices.Chromecast)
+    ctx.api.dispatch(tuple(em.Command(m.Devices(kind), say) for kind in speakers), force=True)

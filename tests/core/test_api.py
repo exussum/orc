@@ -212,6 +212,14 @@ def test_back_on_sched_checks_then_replays():
     ctx.api.replay_day.assert_called_once_with(ctx.api.local_now.return_value)
 
 
+def test_sound_test_only_speaks(ctx):
+    sent = []
+    handlers = {kind: lambda ctx, device, command: sent.append((device, command.value)) for kind in config.registry.dispatch_handlers}
+    with patch.dict(config.registry.dispatch_handlers, handlers):
+        plugins.sound_test(ctx, None)
+    assert set(sent) == {(speaker, m.Speak("Test")) for speaker in (*USB, *Chromecast)}
+
+
 def test_button_ad_hoc_snap(ctx, config_ad_hoc, command_dispatch, light_capture):
     action = m.AdhocAction((em.Command(m.Devices(Light.DEN), m.ON),), snapshot=timedelta(hours=3))
     captured = (em.Command(m.Devices(Light.KITCHEN), m.ON),)
