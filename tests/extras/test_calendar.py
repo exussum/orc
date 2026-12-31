@@ -7,9 +7,20 @@ import icalendar
 import pytest
 from orc_engine import cast
 from orc_extras import calendar
-from orc_extras.calendar import api, plugins, web
-from orc_extras.calendar.api import EventDestination, RecentEvent
-from orc_extras.calendar.plugins import ALARM, CONFIG, GRAMMAR, SERIALIZERS, WARNING, CalendarJob, Feed, address, link
+from orc_extras.calendar import api, web
+from orc_extras.calendar.api import (
+    ALARM,
+    CONFIG,
+    GRAMMAR,
+    SERIALIZERS,
+    WARNING,
+    CalendarJob,
+    EventDestination,
+    Feed,
+    RecentEvent,
+    address,
+    link,
+)
 
 import orc.interfaces.web
 from orc import model as m
@@ -125,7 +136,7 @@ def test_event_without_summary_untitled(rebuild):
 
 @pytest.fixture
 def rebuild(ctx, monkeypatch):
-    ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)
+    ctx.scheduler.queue(api.QUEUE, lane=m.Lane.DEVICES)
     ctx.api.local_now.side_effect = lambda: START
     ctx.api.calculate_theme.return_value = "work day"
     ctx.api.fetch_jobs.return_value = []
@@ -134,7 +145,7 @@ def rebuild(ctx, monkeypatch):
     settings = SimpleNamespace(window_hours=20, max_events=50, warning_minutes=2, http_timeout=1)
 
     def run(events):
-        plugins._schedule(SimpleNamespace(fetch_ical=lambda *args: iter(events)), settings, [("work", "ICS_URL", "work day")], ctx=ctx)
+        api._schedule(SimpleNamespace(fetch_ical=lambda *args: iter(events)), settings, [("work", "ICS_URL", "work day")], ctx=ctx)
         jobs = [job.payload for job in queued(ctx)]
         return {job.destination.summary: job.destination for job in jobs if job.event_type == ALARM}
 
@@ -152,12 +163,12 @@ def rebuild(ctx, monkeypatch):
 )
 def test_alarm_runs_only_on_its_theme(ctx, current_theme, job, runs):
     ctx.api.calculate_theme.return_value = current_theme
-    plugins._run_event(job, ctx=ctx)
+    api._run_event(job, ctx=ctx)
     assert len(texts(ctx)) == (1 if runs else 0)
 
 
 def test_alarm_links_choice_page(ctx):
-    plugins._run_event(CalendarJob(ALARM, A), ctx=ctx)
+    api._run_event(CalendarJob(ALARM, A), ctx=ctx)
     (line,) = ctx.log.lines()
     assert line.notified
     assert m.Link(CHOOSER_LINK) in line.metadata
@@ -185,7 +196,7 @@ def test_fetch_hides_hour_old_events():
 )
 def test_only_alarms_that_ran_recorded(ctx, job, recorded):
     ctx.api.calculate_theme.return_value = "day off"
-    plugins._run_event(job, ctx=ctx)
+    api._run_event(job, ctx=ctx)
     assert api.fetch_recent(START.timestamp()) == recorded
 
 
@@ -253,9 +264,9 @@ def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
     frozen_clock.move_to(start)
     ctx.api.local_now.side_effect = lambda: datetime.now(UTC)  # follow the frozen clock, not the fixture's START
     ctx.api.calculate_theme.return_value = None
-    ctx.scheduler.queue(plugins.QUEUE, lane=m.Lane.DEVICES)
-    queue = ctx.scheduler.queues()[plugins.QUEUE]
-    ctx.api.fetch_jobs.side_effect = lambda name: ctx.scheduler.jobs(plugins.QUEUE)
+    ctx.scheduler.queue(api.QUEUE, lane=m.Lane.DEVICES)
+    queue = ctx.scheduler.queues()[api.QUEUE]
+    ctx.api.fetch_jobs.side_effect = lambda name: ctx.scheduler.jobs(api.QUEUE)
     ctx.config.secrets.other = {"ICS": "https://feed.example/a.ics"}
     ical = icalendar.Event()
     ical.add("uid", "A")
@@ -268,11 +279,11 @@ def test_same_alarm_rescheduled_chimes_once(frozen_clock, ctx):
     def chimes():
         return [c for c in ctx.api.alert.call_args_list if "text" in c.kwargs and render(c.kwargs["text"]) == "Standup"]
 
-    plugins._schedule(backend, settings, [("work", "ICS", None)], ctx=ctx)
+    api._schedule(backend, settings, [("work", "ICS", None)], ctx=ctx)
     frozen_clock.move_to(start + timedelta(seconds=1))
     _run_due(queue, ctx)
     frozen_clock.move_to(start + timedelta(minutes=1))
-    plugins._schedule(backend, settings, [("work", "ICS", None)], ctx=ctx)
+    api._schedule(backend, settings, [("work", "ICS", None)], ctx=ctx)
     _run_due(queue, ctx)
     assert len(chimes()) == 1
 
@@ -285,7 +296,7 @@ def test_calendar_declares_feeds_as_urls():
 def test_calendar_cfg_loads(ctx):
     ctx.config.plugin_configs = plugin_config(calendar, "calendar")
     loaded = load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS)
-    assert loaded.setting == calendar.plugins.Settings(
+    assert loaded.setting == calendar.api.Settings(
         cron="10,25,40,55 8-21 * * *",
         window_hours=20,
         max_events=50,

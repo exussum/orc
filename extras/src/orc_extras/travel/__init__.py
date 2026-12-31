@@ -8,7 +8,7 @@ import orc_extras.travel
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Lane
-from orc_extras.travel import plugins
+from orc_extras.travel import api
 from orc_extras.travel.dal import sqlite
 from orc_extras.travel.dal.drive import tomtom
 from orc_extras.travel.dal.flight import aerodatabox
@@ -48,7 +48,7 @@ def declare(config: Any) -> Declaration:
 
 
 def setup(ctx: AppContext) -> None:
-    ctx.scheduler.queue(plugins.QUEUE, lane=Lane.BACKGROUND, persist=True)
+    ctx.scheduler.queue(api.QUEUE, lane=Lane.BACKGROUND, persist=True)
     cfg = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS)
     sqlite.init_db()
     ctx.plugin_state[orc_extras.travel] = Config(cfg.setting, tuple(cfg.extra), tuple(cfg.place))

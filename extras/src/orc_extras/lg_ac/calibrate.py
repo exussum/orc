@@ -15,7 +15,7 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
-from orc_extras.lg_ac import api
+from orc_extras.lg_ac.dal import protocol
 
 # Standard clip TLV ids — the field *ids* are consistent across models; only the
 # value codes (which this script calibrates) differ.
@@ -75,7 +75,7 @@ def main() -> None:
         "temperature": {"divisor": TEMP_DIVISOR, "min": _celsius(min_raw), "max": _celsius(max_raw)},
     }
 
-    path = api.FIELDMAP_DIR / f"{model}.json"
+    path = protocol.FIELDMAP_DIR / f"{model}.json"
     path.write_text(json.dumps(data, indent=2) + "\n")
     client.loop_stop()
     print(f"\nWrote {path}")
@@ -91,7 +91,7 @@ def _on_message(client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> No
     if msg.topic.startswith(_PROVISIONING_PREFIX) and payload.get("kind"):
         _detected_model = payload["kind"]
     elif msg.topic.startswith(_MESSAGE_PREFIX) and payload.get("cmd") == "device_packet":
-        pkt = api.frame_tlv(bytes.fromhex(payload.get("data", "")))
+        pkt = protocol.frame_tlv(bytes.fromhex(payload.get("data", "")))
         if pkt is None:
             return
         with _lock:

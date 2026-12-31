@@ -17,7 +17,7 @@ extras/
     └── orc_extras/
         └── entrance_sensor/
             ├── __init__.py           # grammar, declare(), setup()
-            ├── plugins.py            # everything that runs after boot
+            ├── api.py                # everything that runs after boot
             └── web.py                # Flask blueprint, if any
 ```
 
@@ -55,7 +55,7 @@ plugin 'Entrance Sensor' orc_extras.entrance_sensor
 ```
 
 The entrance sensor in
-[`src/orc_extras/entrance_sensor/plugins.py`](src/orc_extras/entrance_sensor/plugins.py)
+[`src/orc_extras/entrance_sensor/api.py`](src/orc_extras/entrance_sensor/api.py)
 wires itself in its package's `setup()` hook, registered by `declare()` — it
 receives the context and registers an MQTT device listener
 (`ctx.api.add_listener`) and a state-page section
@@ -114,7 +114,7 @@ scheduler passes both by name at run time.
 Add a `plugin` line to `$ORC_CONFIG_DIR/config.ccfg`: a display name, the
 plugin's package, an optional function name (imported from the package
 itself, so it must be re-exported there — for example
-`from orc_extras.lg_tv.plugins import pair_tv` makes the bare name `pair_tv`
+`from orc_extras.lg_tv.api import pair_tv` makes the bare name `pair_tv`
 resolve), `--section` (required when a function is named), and `--icon`:
 
 ```

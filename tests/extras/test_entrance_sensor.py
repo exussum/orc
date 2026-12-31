@@ -5,10 +5,10 @@ from uuid import uuid4
 import pytest
 from orc_engine import model as em
 from orc_extras import entrance_sensor, react
-from orc_extras.entrance_sensor import Settings, plugins
+from orc_extras.entrance_sensor import Settings, api
 
 import orc
-from orc import api
+from orc import api as orc_api
 from orc import model as m
 from orc.dal.hub import hubitat
 from orc.interfaces.web import group_log
@@ -23,7 +23,7 @@ _FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
 
 @pytest.fixture
 def ctx(ctx, frozen_clock):
-    ctx.engine = api.runtime()  # built after frozen_clock sets the UTC timezone
+    ctx.engine = orc_api.runtime()  # built after frozen_clock sets the UTC timezone
     ctx.api.reader.return_value = _no_world
     ctx.api.present_names.return_value = set()
     ctx.config.registry = orc.config.registry
@@ -87,7 +87,7 @@ def test_walk_in_after_shutdown_restores_lights(ctx, sensor):
         em.Command(m.Devices(Light.KITCHEN), m.OFF),  # entrance lights: off because the plugin turned them off
         em.Command(m.Devices(Light.STUDY), m.OFF),
     )
-    ctx.engine.save_snapshot(plugins.SNAPSHOT_NAME, snap)
+    ctx.engine.save_snapshot(api.SNAPSHOT_NAME, snap)
     _trigger_sensor(ctx, sensor, "5", "active")
     executed = ctx.api.dispatch.call_args[0][0]
     assert {c.subject.one(): c.value for c in executed} == {
@@ -100,7 +100,7 @@ def test_walk_in_after_shutdown_restores_lights(ctx, sensor):
 def test_motion_pushes_cleanup_job(ctx, sensor, event):
     _trigger_sensor(ctx, sensor, "5", event)
     jobs = [(job.fn, job.run_at, job.id) for job in queued(ctx)]
-    assert jobs == [(plugins._run_trigger_sensor_off, NOW + timedelta(minutes=2), "trigger-sensor")]
+    assert jobs == [(api._run_trigger_sensor_off, NOW + timedelta(minutes=2), "trigger-sensor")]
 
 
 def test_first_motion_records_who_is_home(ctx, sensor):
@@ -114,7 +114,7 @@ def test_first_motion_records_who_is_home(ctx, sensor):
 
 def test_motion_groups_under_trigger_entry(ctx, sensor):
     _trigger_sensor(ctx, sensor, "5", "active", EVENT)
-    assert texts(ctx) == [plugins.TRIGGER_MSG, "Applying `Day` rules"]
+    assert texts(ctx) == [api.TRIGGER_MSG, "Applying `Day` rules"]
     threads = [line.thread for line in reversed(ctx.log.lines())]
     assert threads[0] is not None and threads[0] == threads[1]
 
@@ -139,7 +139,7 @@ def test_arrival_react_line_joins_visit(ctx):
     assert lines[0].thread is not None
     assert {line.thread for line in lines} == {lines[0].thread}
     (visit,) = group_log(lines)
-    assert render(visit.head.text) == plugins.TRIGGER_MSG
+    assert render(visit.head.text) == api.TRIGGER_MSG
     assert "Running `Arrival lamp`" in [render(child.text) for child in visit.children]
 
 
@@ -159,7 +159,7 @@ def test_people_home_stop_media(sensor, nobody_home_ctx, present):
 def test_listener_alone_restores_and_resumes(sensor, nobody_home_ctx):
     nobody_home_ctx.api.check_presence.return_value = {"Rex"}
     _cleanup(sensor, nobody_home_ctx)
-    nobody_home_ctx.api.restore_scene.assert_called_once_with(plugins.SNAPSHOT_NAME, ())
+    nobody_home_ctx.api.restore_scene.assert_called_once_with(api.SNAPSHOT_NAME, ())
     nobody_home_ctx.api.run_action.assert_called_once_with("AD_HOC_DOG")
     assert _lines(nobody_home_ctx) == [sensor.message.log_absent]
 
@@ -167,10 +167,10 @@ def test_listener_alone_restores_and_resumes(sensor, nobody_home_ctx):
 def test_empty_house_shuts_down_snaps_and_pushes(sensor, nobody_home_ctx):
     _cleanup(sensor, nobody_home_ctx)
     nobody_home_ctx.api.override_scene.assert_called_once_with(
-        plugins.SNAPSHOT_NAME,
+        api.SNAPSHOT_NAME,
         (em.Command(m.Devices(Light.LAMP), m.OFF),),
         NOW + timedelta(minutes=45),
-        plugins.SNAPSHOT_NAME,
+        api.SNAPSHOT_NAME,
     )
     nobody_home_ctx.api.run_action.assert_not_called()
     assert texts(nobody_home_ctx) == [sensor.message.log_shutdown, sensor.message.log_nobody]
@@ -252,24 +252,24 @@ def _lines(ctx):
 
 def _cleanup(sensor, nobody_home_ctx, present_before=()):
     thread = uuid4()
-    nobody_home_ctx.plugin_state[entrance_sensor] = plugins.State(plugins.Visit(thread, frozenset(present_before)))
-    ActiveTrigger.set(m.Trigger("test", log_source=plugins.Log.ENTRANCE))
+    nobody_home_ctx.plugin_state[entrance_sensor] = api.State(api.Visit(thread, frozenset(present_before)))
+    ActiveTrigger.set(m.Trigger("test", log_source=api.Log.ENTRANCE))
     ActiveThread.set(thread)
-    plugins._run_trigger_sensor_off(sensor, ctx=nobody_home_ctx)
+    api._run_trigger_sensor_off(sensor, ctx=nobody_home_ctx)
 
 
 def _trigger_sensor(ctx, sensor, device_id, event, trigger=None):
     old = "inactive" if event == "active" else "active"
     name = "HALL" if device_id == "5" else f"device {device_id}"
     ActiveTrigger.set(trigger or m.Broker(device_id, origin="hubitat", log_source=m.LogSource.EXTERNAL))
-    plugins._on_event(
+    api._on_event(
         ctx,
         sensor,
         m.Status(m.Device(device_id, name, "hubitat"), "motion", old, event, hubitat.HubitatSource.HUBITAT),
     )
-    for job in queued(ctx, plugins._run_motion):
+    for job in queued(ctx, api._run_motion):
         ctx.scheduler.cancel(job.id, m.Queue.ADHOC)
-        plugins._run_motion(job.payload, ctx=ctx)
+        api._run_motion(job.payload, ctx=ctx)
 
 
 def _seed_devices(nobody_home_ctx, *devices):

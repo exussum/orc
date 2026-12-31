@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta
 from itertools import starmap
 
-from orc_extras.memleak import Sample, Size, rank
+from orc_extras.memleak.api import rank
+from orc_extras.memleak.model import Sample, Size
 
 T0 = datetime(2026, 10, 13, 0, 5)
 KB = 1024

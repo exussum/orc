@@ -6,9 +6,8 @@ from yarl import URL
 
 from orc import model as m
 from orc.interfaces.web import context
-from orc_extras.calendar import api, plugins
-from orc_extras.calendar.api import EventDestination
-from orc_extras.calendar.plugins import ALARM
+from orc_extras.calendar import api
+from orc_extras.calendar.api import ALARM, EventDestination
 
 calendar_bp = Blueprint("calendar", __name__, template_folder="templates")
 MAP_URL = URL("https://www.google.com/maps")
@@ -21,7 +20,7 @@ def index() -> str:
     last_hour = [
         _card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(context().api.local_now().timestamp())
     ]
-    alarms = sorted(context().api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
+    alarms = sorted(context().api.fetch_jobs(api.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
     days = [
         (f"{day:%A, %B %-d}", [_card(j.payload.destination) for j in day_jobs])
         for day, day_jobs in groupby(alarms, key=lambda j: j.run_at.date())
@@ -34,7 +33,7 @@ def index() -> str:
 @calendar_bp.get("/refresh")
 def refresh() -> Response:
     context().scheduler.once(
-        plugins.schedule_events, context().api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
+        api.schedule_events, context().api.local_now(), id=api.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
     )
     context().log.write(m.Text("Calendar refreshed"))
     return redirect(url_for("calendar.index"))

@@ -35,8 +35,8 @@ from typing import Any
 
 from orc import model as om
 from orc.collections import LockedDict
-from orc_extras.lg_ac import api
 from orc_extras.lg_ac import model as m
+from orc_extras.lg_ac.dal import protocol
 
 _log = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ class Thinq:
         model = doc.get("kind")
         if model and model != self._models.get(device_id := topic.rsplit("/", 1)[-1]):
             self._models.update(device_id, lambda cur: model)
-            if api.load_fieldmap(model) is None:
+            if protocol.load_fieldmap(model) is None:
                 _log.warning("no field map for model %s; capture-only until one exists", model)
         if topic.startswith(_MESSAGE_PREFIX):
             return self._message(topic[len(_MESSAGE_PREFIX) :], doc)
@@ -96,7 +96,7 @@ class Thinq:
         if om.fuzzy_eq(value, state):
             return ()
         self._asked[device_id] = value
-        return (self._packet(device_id, api.build_command(fm, _wire(value))),)
+        return (self._packet(device_id, protocol.build_command(fm, _wire(value))),)
 
     def snapshot(self) -> tuple[om.DeviceState, ...]:
         return tuple(om.DeviceState(self._device(device_id), asdict(self.fetch_state(device_id)), None) for device_id in self._raw.copy())
@@ -110,13 +110,13 @@ class Thinq:
 
     def start(self) -> None:
         for device_id in self._names:
-            self._send(self._packet(device_id, api.build_query(api.Query.VALUES), retain=True))
+            self._send(self._packet(device_id, protocol.build_query(protocol.Query.VALUES), retain=True))
 
     def fetch_state(self, device_id: str) -> om.AcState:
         fm = self._fieldmap(device_id)
         if fm is None:
             return om.AcState()
-        return api.state_from_raw(fm, self._raw.get(device_id) or {})
+        return protocol.state_from_raw(fm, self._raw.get(device_id) or {})
 
     def devices(self) -> list[str]:
         return list(self._raw.copy())
@@ -126,7 +126,7 @@ class Thinq:
 
     def _fieldmap(self, device_id: str) -> m.Fieldmap | None:
         model = self._models.get(device_id)
-        return api.load_fieldmap(model) if model else None
+        return protocol.load_fieldmap(model) if model else None
 
     def _seen(self, device_id: str) -> None:
         self._raw.update(device_id, lambda cur: cur if cur is not None else {})
@@ -135,16 +135,16 @@ class Thinq:
         cmd = doc.get("cmd")
         if cmd == "completeProvisioning_ack":
             self._seen(device_id)
-            self._send(self._packet(device_id, api.build_query(api.Query.CAPABILITIES)))
-            self._send(self._packet(device_id, api.build_query(api.Query.VALUES)))
+            self._send(self._packet(device_id, protocol.build_query(protocol.Query.CAPABILITIES)))
+            self._send(self._packet(device_id, protocol.build_query(protocol.Query.VALUES)))
         elif cmd == "device_packet":
-            fm, pkt = self._fieldmap(device_id), api.frame_tlv(bytes.fromhex(doc.get("data", "")))
+            fm, pkt = self._fieldmap(device_id), protocol.frame_tlv(bytes.fromhex(doc.get("data", "")))
             if fm is None or pkt is None:
                 return ()  # an unknown model (its raw frames are at /capture for calibration) or not a TLV frame
             values = {f.type_id: f.value for f in pkt.fields}
             old = self._raw.get(device_id) or {}
             self._raw.update(device_id, lambda cur: {**(cur or {}), **values})
-            before, after = api.state_from_raw(fm, old), api.state_from_raw(fm, {**old, **values})
+            before, after = protocol.state_from_raw(fm, old), protocol.state_from_raw(fm, {**old, **values})
             # Until the unit has answered the values query, power is unknown and AcState's
             # equality treats unknown as never equal, so every temperature packet would log "? → ?".
             if old and after.power and not om.fuzzy_eq(before, after):
@@ -164,7 +164,7 @@ class Thinq:
         if device_cmd not in ("preDeploy", "deploy"):
             return  # ignore our own completeProvisioning response echoed back
         self._seen(device_id)
-        self._send(om.Message(_DOWNSTREAM_PREFIX + device_id, api.deploy(device_id, int(time.time() * 1000), device_cmd)))
+        self._send(om.Message(_DOWNSTREAM_PREFIX + device_id, protocol.deploy(device_id, int(time.time() * 1000), device_cmd)))
 
     def _send(self, message: om.Message) -> None:
         if self._publish is not None:
@@ -178,7 +178,7 @@ class Thinq:
 def _wire(state: om.AcState) -> dict[str, object]:
     if state.power == om.OFF:
         return {"mode": "off"}
-    values = {"mode": state.mode, "fan_mode": state.fan_mode, "temperature": state.temperature and api.celsius(state.temperature)}
+    values = {"mode": state.mode, "fan_mode": state.fan_mode, "temperature": state.temperature and protocol.celsius(state.temperature)}
     return {name: v for name, v in values.items() if v is not None}
 
 

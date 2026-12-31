@@ -4,10 +4,10 @@ from unittest.mock import call, patch
 import pytest
 from orc_engine import engine
 from orc_engine import model as em
-from orc_extras.lg_tv import plugins
+from orc_extras.lg_tv import api
 
 import orc
-from orc import api
+from orc import api as orc_api
 from orc import model as m
 from orc.log import ActiveTrigger
 
@@ -28,7 +28,7 @@ def mock_registry(monkeypatch):
         )
         monkeypatch.setattr(orc.config, "registry", registry)
         ctx.config.registry = registry
-        api.set_ctx(ctx)
+        orc_api.set_ctx(ctx)
         return registry
 
     return install
@@ -48,7 +48,7 @@ class TestDispatchLGTV:
 
         self.ctx = ctx
         self.ctx.engine = engine.Runtime(UTC)
-        mock_registry(ctx=self.ctx, LGTV=(LGTV, plugins._dispatch), WebOS=(WebOS, None), BroadLink=(BroadLink, None))
+        mock_registry(ctx=self.ctx, LGTV=(LGTV, api._dispatch), WebOS=(WebOS, None), BroadLink=(BroadLink, None))
         self.lg_tv = LGTV.living_room
         self.webos = WebOS.living_room
         self.bl = BroadLink.living_room
@@ -56,15 +56,15 @@ class TestDispatchLGTV:
 
     @pytest.fixture
     def webos_off(self):
-        with patch.object(plugins, "off") as off:
+        with patch.object(api, "off") as off:
             yield off
 
     def test_off_powers_webos_off(self, webos_off):
-        api.dispatch((em.Command(m.Devices(self.lg_tv), m.OFF),))
+        orc_api.dispatch((em.Command(m.Devices(self.lg_tv), m.OFF),))
         webos_off.assert_called_once_with(self.ctx, self.webos)
 
     @pytest.mark.parametrize(("tv_off", "toggles"), [(True, 1), (False, 0)], ids=["tv_off", "tv_on"])
     def test_on_toggles_broadlink_only_if_off(self, tv_off, toggles):
-        with patch.object(plugins, "is_off", return_value=tv_off):
-            api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),))
+        with patch.object(api, "is_off", return_value=tv_off):
+            orc_api.dispatch((em.Command(m.Devices(self.lg_tv), m.ON),))
         assert self.ctx.api.tv_toggle.call_args_list == [call(self.bl)] * toggles

@@ -8,7 +8,7 @@ fill them in, and delete what you don't need.
 example/
   __init__.py            declare() (all kinds) + setup() (load config, store services, init db, set runtime)
   model.py               shared types: Settings, Widget/Zone, Runtime, ExampleJob
-  plugins.py             core logic
+  api.py                 core logic
   web.py                 Flask blueprint (/api/example/things/)
   static/example.js      scene-button browser hook
   dal/
@@ -34,10 +34,10 @@ No `plugin` line ⇒ the module is never imported (why `example` is inert).
 
 **`__init__.py`** — the loader contract and nothing else: `GRAMMAR`, serializers,
 parse factories, `declare()`, `setup()`. Nothing defined here runs after boot. A
-function a `plugin` line names (`pair_tv`) is defined in `plugins.py`
+function a `plugin` line names (`pair_tv`) is defined in `api.py`
 and imported here so the dotted path resolves.
 
-**`plugins.py`** — everything that runs after boot: listeners, dispatch handlers,
+**`api.py`** — everything that runs after boot: listeners, dispatch handlers,
 state providers, scheduled jobs, plugin-line functions. Bound with
 `partial(fn, ctx, ...)` from `setup()`.
 

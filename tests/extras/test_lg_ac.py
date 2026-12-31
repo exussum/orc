@@ -9,8 +9,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from orc_extras import lg_ac
-from orc_extras.lg_ac import api, plugins, web
+from orc_extras.lg_ac import api, web
 from orc_extras.lg_ac import model as m
+from orc_extras.lg_ac.dal import protocol
 from orc_extras.lg_ac.dal.mqtt import stub
 from orc_extras.lg_ac.dal.mqtt.thinq import Thinq
 
@@ -25,7 +26,7 @@ from tests.harness import AC
 MODEL = "WIN_056905_WW"
 DEVICE_ID = AC.BEDROOM.value
 UNIT = AC.BEDROOM
-FM = api.load_fieldmap(MODEL)
+FM = protocol.load_fieldmap(MODEL)
 assert FM is not None
 
 
@@ -45,7 +46,7 @@ def ca_pem():
     )
     key_pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption())
     cert_pem = cert.public_bytes(serialization.Encoding.PEM)
-    api.configure(cert_pem, key_pem)
+    protocol.configure(cert_pem, key_pem)
     return cert_pem
 
 
@@ -66,7 +67,7 @@ def test_tlv_field_picks_smallest_length(value, length):
 
 def test_dissect_round_trips_encoded_fields():
     fields = [m.TLVField.of(0x1F7, 1), m.TLVField.of(0x1FE, 44), m.TLVField.of(0x1F5, 0x123)]
-    packet = api.dissect(m.DissectedPacket(fields=fields).rebuild())
+    packet = protocol.dissect(m.DissectedPacket(fields=fields).rebuild())
     assert packet.fields == fields
     assert packet.remainder == b""
 
@@ -74,22 +75,22 @@ def test_dissect_round_trips_encoded_fields():
 def test_dissect_keeps_undecodable_tail():
     whole = m.TLVField.of(0x1F7, 1).encode()
     truncated = m.TLVField.of(0x1FE, 0x1234).encode()[:-1]
-    packet = api.dissect(whole + truncated)
+    packet = protocol.dissect(whole + truncated)
     assert packet.fields == [m.TLVField.of(0x1F7, 1)]
     assert packet.remainder == truncated
 
 
 def test_crc16_is_xmodem():
-    assert api._crc16(b"123456789") == 0x31C3
+    assert protocol._crc16(b"123456789") == 0x31C3
 
 
 def test_build_query_frames_tlv_with_crc():
-    frame = api.build_query(api.Query.VALUES)
+    frame = protocol.build_query(protocol.Query.VALUES)
     body = frame[2:-2]
-    tlv = m.TLVField.of(0x1F5, api.Query.VALUES).encode()
+    tlv = m.TLVField.of(0x1F5, protocol.Query.VALUES).encode()
     assert frame[:2] == b"\x01\x01"
     assert body == bytes([0x04, 0x00, 0x00, 0x00, 0x65, 2, 2, 1, len(tlv)]) + tlv
-    assert frame[-2:] == bytes([api._crc16(body) >> 8, api._crc16(body) & 0xFF])
+    assert frame[-2:] == bytes([protocol._crc16(body) >> 8, protocol._crc16(body) & 0xFF])
 
 
 def _device_frame(tlv: bytes, marker: int = 0x87) -> bytes:
@@ -98,7 +99,7 @@ def _device_frame(tlv: bytes, marker: int = 0x87) -> bytes:
 
 def test_frame_tlv_parses_dev_frame():
     tlv = m.TLVField.of(0x1F7, 1).encode() + m.TLVField.of(0x1FE, 44).encode()
-    packet = api.frame_tlv(_device_frame(tlv))
+    packet = protocol.frame_tlv(_device_frame(tlv))
     assert packet is not None
     assert packet.fields == [m.TLVField.of(0x1F7, 1), m.TLVField.of(0x1FE, 44)]
 
@@ -112,12 +113,12 @@ def test_frame_tlv_parses_dev_frame():
     ],
 )
 def test_frame_tlv_rejects_malformed_frames(name, payload):
-    assert api.frame_tlv(payload) is None
+    assert protocol.frame_tlv(payload) is None
 
 
 def test_load_fieldmap_handles_unknown_models():
-    assert api.load_fieldmap("WIN_000000_XX") is None
-    assert api.load_fieldmap(MODEL) is FM
+    assert protocol.load_fieldmap("WIN_000000_XX") is None
+    assert protocol.load_fieldmap(MODEL) is FM
 
 
 @pytest.mark.parametrize(
@@ -133,7 +134,7 @@ def test_load_fieldmap_handles_unknown_models():
     ],
 )
 def test_state_from_raw(raw, state):
-    assert vars(api.state_from_raw(FM, raw)) == vars(state)
+    assert vars(protocol.state_from_raw(FM, raw)) == vars(state)
 
 
 @pytest.mark.parametrize(
@@ -150,33 +151,33 @@ def test_state_from_raw(raw, state):
     ],
 )
 def test_encode_cmd_maps_values_to_tlv(values, fields):
-    packet = api.dissect(api.encode_command(FM, values))
+    packet = protocol.dissect(protocol.encode_command(FM, values))
     assert [(f.type_id, f.value) for f in packet.fields] == [(getattr(FM, name), value) for name, value in fields]
 
 
 def test_encode_cmd_rejects_unknown_fields():
     with pytest.raises(KeyError):
-        api.encode_command(FM, {"swing": 1})
+        protocol.encode_command(FM, {"swing": 1})
 
 
 def test_build_cmd_round_trips_codec():
-    frame = api.build_command(FM, {"mode": "cool", "fan_mode": "low", "temperature": 22})
+    frame = protocol.build_command(FM, {"mode": "cool", "fan_mode": "low", "temperature": 22})
     body = frame[2:-2]
     assert frame[:2] == b"\x01\x01"
     assert body[:9] == bytes([0x04, 0x00, 0x00, 0x00, 0x65, 2, 1, 1, len(body) - 9])
-    raw = {f.type_id: f.value for f in api.dissect(body[9:]).fields}
-    assert api.state_from_raw(FM, raw) == AcState("on", "cool", "low", temperature=72)
+    raw = {f.type_id: f.value for f in protocol.dissect(body[9:]).fields}
+    assert protocol.state_from_raw(FM, raw) == AcState("on", "cool", "low", temperature=72)
 
 
 def test_route_advertises_api_and_mqtt_servers():
-    assert api.route("common.lgthinq.com", 443, "10.0.0.5", 8883) == {
+    assert protocol.route("common.lgthinq.com", 443, "10.0.0.5", 8883) == {
         "resultCode": "0000",
         "result": {"apiServer": "https://common.lgthinq.com", "mqttServer": "ssl://10.0.0.5:8883"},
     }
 
 
 def test_deploy_echoes_requested_phase():
-    payload = api.deploy(DEVICE_ID, 7, "preDeploy")
+    payload = protocol.deploy(DEVICE_ID, 7, "preDeploy")
     assert payload["did"] == DEVICE_ID
     assert payload["mid"] == 7
     assert payload["data"]["provisioningType"] == "preDeploy"
@@ -184,21 +185,21 @@ def test_deploy_echoes_requested_phase():
 
 
 def test_ca_requires_configure(monkeypatch):
-    monkeypatch.setattr(api, "_ca", None)
+    monkeypatch.setattr(protocol, "_ca", None)
     with pytest.raises(RuntimeError):
-        api.ca()
+        protocol.ca()
 
 
 def test_configure_rejects_non_rsa_keys(ca_pem):
     key = ec.generate_private_key(ec.SECP384R1())
     key_pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption())
     with pytest.raises(TypeError):
-        api.configure(ca_pem, key_pem)
+        protocol.configure(ca_pem, key_pem)
 
 
 @pytest.mark.parametrize("encoding", [serialization.Encoding.PEM, serialization.Encoding.DER])
 def test_sign_dev_csr_issues_client_cert(ca_pem, device_csr, encoding):
-    signed = api.sign_device_csr(device_csr.public_bytes(encoding), DEVICE_ID)
+    signed = protocol.sign_device_csr(device_csr.public_bytes(encoding), DEVICE_ID)
     cert = x509.load_pem_x509_certificate(signed)
     assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == DEVICE_ID
     assert cert.issuer == x509.load_pem_x509_certificate(ca_pem).subject
@@ -227,7 +228,7 @@ def flask_client(web_ctx):
 
 def test_route_endpoint_resolves_broker_ip(flask_client, monkeypatch):
     monkeypatch.setattr(web.socket, "gethostbyname", lambda fqdn: {"orc.local": "10.0.0.5"}[fqdn])
-    assert flask_client.get("/route").get_json() == api.route("common.lgthinq.com", 443, "10.0.0.5", 8883)
+    assert flask_client.get("/route").get_json() == protocol.route("common.lgthinq.com", 443, "10.0.0.5", 8883)
 
 
 def test_route_cert_serves_ca(flask_client, ca_pem):
@@ -312,7 +313,10 @@ def test_provisioning_learns_model_and_answers(mqtt_adapter):
 
 def test_provisioning_ack_polls_unit(mqtt_adapter):
     assert mqtt_adapter.decode("clip/message/devices/clip-1", {"cmd": "completeProvisioning_ack"}) == ()
-    assert [_data(r) for r in mqtt_adapter.sent] == [api.build_query(api.Query.CAPABILITIES), api.build_query(api.Query.VALUES)]
+    assert [_data(r) for r in mqtt_adapter.sent] == [
+        protocol.build_query(protocol.Query.CAPABILITIES),
+        protocol.build_query(protocol.Query.VALUES),
+    ]
 
 
 def test_first_packet_updates_state_silently(mqtt_adapter):
@@ -375,8 +379,8 @@ def test_timesync_answered(mqtt_adapter):
 def test_start_nudges_each_unit(mqtt_adapter):
     mqtt_adapter.start()
     assert [(msg.topic, msg.retain, _data(msg)) for msg in mqtt_adapter.sent] == [
-        ("lime/devices/clip-1", True, api.build_query(api.Query.VALUES)),
-        ("lime/devices/clip-2", True, api.build_query(api.Query.VALUES)),
+        ("lime/devices/clip-1", True, protocol.build_query(protocol.Query.VALUES)),
+        ("lime/devices/clip-2", True, protocol.build_query(protocol.Query.VALUES)),
     ]
 
 
@@ -417,7 +421,7 @@ def test_encode_sends_only_unheld_values(mqtt_adapter, held, command, sent):
         assert messages == ()
     else:
         (msg,) = messages
-        assert (msg.topic, _data(msg)) == ("lime/devices/clip-1", api.build_command(FM, sent))
+        assert (msg.topic, _data(msg)) == ("lime/devices/clip-1", protocol.build_command(FM, sent))
 
 
 @pytest.mark.parametrize(("report", "source"), [({"fan_mode": "high"}, Source.ORC), ({"mode": "dry"}, Source.EXTERNAL)])
@@ -449,7 +453,7 @@ def test_ac_status_rows_decode_per_dev():
     unit = SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label="Living Room AC")
     stub.set_state(unit, AcState("on", "cool", "low", 72, current_temperature=77))
     ctx = _ctx_with_acs(unit)
-    assert plugins.ac_status(stub.Thinq({}, _ignore_frame), ctx) == [
+    assert api.ac_status(stub.Thinq({}, _ignore_frame), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label="Living Room AC",
@@ -460,7 +464,7 @@ def test_ac_status_rows_decode_per_dev():
 
 def test_ac_status_disconnected_dev_blank():
     ctx = _ctx_with_acs(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label=None))
-    assert plugins.ac_status(stub.Thinq({}, _ignore_frame), ctx) == [
+    assert api.ac_status(stub.Thinq({}, _ignore_frame), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label=None,
@@ -499,7 +503,7 @@ def test_stub_ac_already_as_asked_says_nothing(ac_statuses):
 
 
 def test_capture_endpoint_dumps_recorded_frames(flask_client, web_ctx):
-    lg_ac.plugins.record_frame(web_ctx, "clip/topic", {"cmd": "device_packet", "data": "0102"})
+    lg_ac.api.record_frame(web_ctx, "clip/topic", {"cmd": "device_packet", "data": "0102"})
     frames = flask_client.get("/capture").get_json()
     assert frames[-1]["topic"] == "clip/topic"
     assert frames[-1]["payload"] == {"cmd": "device_packet", "data": "0102"}
@@ -525,7 +529,7 @@ def _ignore_frame(topic, doc): ...
 
 
 def _frame(values):
-    tlv = api.encode_command(FM, values)
+    tlv = protocol.encode_command(FM, values)
     return (bytes([1, 1, 4, 0, 0, 0, 0x87, 2, 1, 0, len(tlv)]) + tlv + b"\x00\x00").hex()
 
 

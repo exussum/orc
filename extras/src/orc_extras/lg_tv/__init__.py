@@ -4,10 +4,10 @@ from typing import Any, NamedTuple
 
 from orc.kernel.declarations import Declaration
 from orc.model import AppContext
-from orc_extras.lg_tv import plugins
+from orc_extras.lg_tv import api
+from orc_extras.lg_tv.api import pair_tv  # noqa: F401
 from orc_extras.lg_tv.dal import sqlite, webos
 from orc_extras.lg_tv.dal.interfaces import WebOsBackend
-from orc_extras.lg_tv.plugins import pair_tv  # noqa: F401
 
 
 class Services(NamedTuple):
@@ -16,14 +16,14 @@ class Services(NamedTuple):
 
 def setup(ctx: AppContext) -> None:
     sqlite.init_db()
-    ctx.api.add_state_provider("TV", partial(plugins.tv_state, ctx, plugins.backend(ctx)))
+    ctx.api.add_state_provider("TV", partial(api.tv_state, ctx, api.backend(ctx)))
 
 
 def declare(config: Any) -> Declaration:
     return Declaration(
         controllable=["LGTV"],
         icons={"LGTV": "tv"},
-        dispatch={"LGTV": plugins._dispatch},
+        dispatch={"LGTV": api._dispatch},
         services=Services,
         setup=[setup],
         scripts=[Path(__file__).parent / "static" / "lg_tv.js"],

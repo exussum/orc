@@ -6,10 +6,10 @@ from orc_engine import cast
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Lane
-from orc_extras.calendar import plugins, web
+from orc_extras.calendar import api, web
+from orc_extras.calendar.api import CONFIG, GRAMMAR, SERIALIZERS
 from orc_extras.calendar.dal import ical
 from orc_extras.calendar.dal.interfaces import FeedService
-from orc_extras.calendar.plugins import CONFIG, GRAMMAR, SERIALIZERS
 
 
 class Services(NamedTuple):
@@ -28,5 +28,5 @@ def declare(config: Any) -> Declaration:
 
 
 def setup(ctx: AppContext) -> None:
-    ctx.scheduler.queue(plugins.QUEUE, lane=Lane.DEVICES)
-    plugins.schedule_cron(ctx, load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS).setting.cron)
+    ctx.scheduler.queue(api.QUEUE, lane=Lane.DEVICES)
+    api.schedule_cron(ctx, load_plugin_config(CONFIG, ctx.config, GRAMMAR, SERIALIZERS).setting.cron)
