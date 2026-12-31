@@ -10,12 +10,11 @@ nothing here cares whether a shape is a rectangle.
 """
 
 import threading
-from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sized
 from enum import StrEnum
 from functools import cache
 from itertools import count
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Self
 
 import dlx
 
@@ -26,8 +25,19 @@ _NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 class LockedDict[K, V]:
     def __init__(self, initial: Mapping[K, V] | None = None) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._data: dict[K, V] = dict(initial) if initial else {}
+
+    def __enter__(self) -> Self:
+        self._lock.acquire()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._lock.release()
+
+    def __getitem__(self, key: K) -> V:
+        with self._lock:
+            return self._data[key]
 
     def __setitem__(self, key: K, value: V) -> None:
         with self._lock:
@@ -56,28 +66,6 @@ class LockedDict[K, V]:
     def copy(self) -> dict[K, V]:
         with self._lock:
             return dict(self._data)
-
-
-class LockedDeque[T]:
-    def __init__(self, maxlen: int) -> None:
-        self._lock = threading.Lock()
-        self._data: deque[T] = deque(maxlen=maxlen)
-
-    def append(self, item: T) -> None:
-        with self._lock:
-            self._data.append(item)
-
-    def appendleft(self, item: T) -> None:
-        with self._lock:
-            self._data.appendleft(item)
-
-    def clear(self) -> None:
-        with self._lock:
-            self._data.clear()
-
-    def snapshot(self) -> list[T]:
-        with self._lock:
-            return list(self._data)
 
 
 class _Corner(StrEnum):

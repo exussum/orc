@@ -19,10 +19,8 @@ from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext, Secrets
 from orc_extras.lg_ac import api, plugins, web
-from orc_extras.lg_ac.dal.capture import Capture
 from orc_extras.lg_ac.dal.mqtt import thinq
-from orc_extras.lg_ac.dal.mqtt.interfaces import Transport
-from orc_extras.lg_ac.model import Settings
+from orc_extras.lg_ac.model import Settings, State
 
 CONFIG = "orc_extras/lg_ac"
 GRAMMAR = """
@@ -38,12 +36,6 @@ class Services(NamedTuple):
     ac: ModuleType = thinq
 
 
-class State(NamedTuple):
-    settings: Settings
-    transport: Transport
-    capture: Capture
-
-
 def setup(ctx: AppContext) -> None:
     cfg = load_plugin_config(
         CONFIG,
@@ -57,7 +49,6 @@ def setup(ctx: AppContext) -> None:
                     "fqdn": cast.fqdn,
                     "https_advertise": cast.int,
                     "mqtts_advertise": cast.int,
-                    "capture": cast.bool,
                 },
             ),
         },
@@ -65,15 +56,15 @@ def setup(ctx: AppContext) -> None:
     s = cfg.setting
     if s.fqdn.endswith(".example"):
         raise RuntimeError("lg_ac: set 'fqdn' in lg_ac.ccfg to this server's real FQDN (still the .example placeholder)")
-    capture = Capture()
     adapter = ctx.config.services_for(Services).ac.Thinq(
-        {str(device.value): device.label or device.name for device in ctx.config.devices.AC}, capture.record if s.capture else None
+        {str(device.value): device.label or device.name for device in ctx.config.devices.AC},
+        partial(plugins.record_frame, ctx),
     )
-    ctx.plugin_state[orc_extras.lg_ac] = State(s, adapter, capture)
+    ctx.plugin_state[orc_extras.lg_ac] = State(s)
     secrets: Secrets = ctx.config.secrets
     api.configure(secrets.other[_SECRET_CA_CERT].encode(), secrets.other[_SECRET_CA_KEY].encode())
     ctx.api.register_adapter(adapter)
-    ctx.api.add_state_provider("AC", partial(plugins._ac_status, adapter, ctx))
+    ctx.api.add_state_provider("AC", partial(plugins.ac_status, adapter, ctx))
 
 
 def declare(config: Any) -> Declaration:

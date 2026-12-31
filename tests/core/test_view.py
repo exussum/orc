@@ -5,7 +5,6 @@ from uuid import UUID
 
 import pytest
 import time_machine
-from flask import Flask
 from orc_engine import model as em
 from orc_queue import Job
 
@@ -13,7 +12,7 @@ import orc
 from orc import api, config
 from orc import model as m
 from orc.interfaces.runner import _build_flask
-from orc.interfaces.web import bp, group_log, start_request
+from orc.interfaces.web import OrcFlask, bp, group_log, start_request
 from orc.log import ActiveThread, ActiveTrigger
 from tests.harness import Chromecast, Light, render, run_job
 
@@ -43,7 +42,7 @@ def duration_lookup():
 
 @pytest.fixture
 def flask_client(ctx):
-    app = Flask(__name__, template_folder="../../src/orc/templates")
+    app = OrcFlask(__name__, template_folder="../../src/orc/templates")
     app.before_request(start_request)
     app.register_blueprint(bp)
     app.orc = ctx

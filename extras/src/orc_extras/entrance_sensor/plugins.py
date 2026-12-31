@@ -1,13 +1,15 @@
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any, NamedTuple
-from uuid import UUID, uuid4
+from uuid import UUID, uuid7
 
+from orc_engine import cast
 from orc_engine import model as em
 
 import orc_extras.entrance_sensor
 from orc import model as m
 from orc.log import ActiveThread, ActiveTrigger
+from orc.plugins import state_of
 
 SNAPSHOT_NAME = "entrance_sensor"
 CLEANUP_JOB_ID = "trigger-sensor"
@@ -15,42 +17,37 @@ TRIGGER_MSG = "Entrance sensor triggered"
 APPLYING = "Applying {name!c} rules"
 
 
-class Visit(NamedTuple):
-    thread: UUID
-    present_before: set[str]
-
-
 class Log(m.LogSourceEnum):
     ENTRANCE = "entrance"
 
 
+class Visit(NamedTuple):
+    thread: UUID
+    present_before: frozenset[str]
+
+
+class State(NamedTuple):
+    visit: Visit | None = None
+
+
 def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> None:
-    device, attribute, old, new = status.device, status.attribute, status.old, status.new
-    if _entrance_motion_changed(sensor, device, attribute, old, new):
-        # The listener runs on the mqtt network thread, where a publish is only
-        # queued until the callback returns: dispatching here holds the light
-        # command behind the chromecast I/O the same dispatch triggers. Run on
-        # the scheduler's coordinator; None grace so a busy coordinator delays, never drops.
-
-        previous = ctx.plugin_state[orc_extras.entrance_sensor]
-        if previous:
-            thread, present_before = previous.thread, previous.present_before
-        else:
-            thread, present_before = uuid4(), set(ctx.api.present_names())
-        ctx.plugin_state[orc_extras.entrance_sensor] = Visit(thread, present_before)
+    if _entrance_motion_changed(sensor, status):
+        visit = state_of(ctx, orc_extras.entrance_sensor, State).visit or Visit(uuid7(), frozenset(ctx.api.present_names()))
         ActiveTrigger.update(log_source=Log.ENTRANCE)
-        ActiveThread.set(thread)
-        if not previous:
+        ActiveThread.set(visit.thread)
+        if not state_of(ctx, orc_extras.entrance_sensor, State).visit:
+            ctx.plugin_state[orc_extras.entrance_sensor] = State(visit)
             ctx.log.write(m.Text(TRIGGER_MSG))
-        ctx.scheduler.now(_run_motion, (sensor, new), name="Entrance Motion")
+        # Not run here: this is the mqtt thread, and the lights wouldn't be sent until every other command was done.
+        ctx.scheduler.now(_run_motion, (sensor, status.new), name="Entrance Motion")
 
 
-def _entrance_motion_changed(sensor: SimpleNamespace, device: m.Device, attribute: str, old: Any, new: Any) -> bool:
+def _entrance_motion_changed(sensor: SimpleNamespace, status: m.Status) -> bool:
     return (
-        attribute == "motion"
-        and old != new
-        and device.id == sensor.setting.entrance.value
-        and new in (sensor.setting.active_event, sensor.setting.inactive_event)
+        status.attribute == "motion"
+        and status.old != status.new
+        and status.device.id == sensor.setting.entrance.value
+        and status.new in (sensor.setting.active_event, sensor.setting.inactive_event)
     )
 
 
@@ -76,8 +73,8 @@ def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> N
 
 
 def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> None:
-    visit = ctx.plugin_state[orc_extras.entrance_sensor]
-    ctx.plugin_state[orc_extras.entrance_sensor] = None
+    visit = state_of(ctx, orc_extras.entrance_sensor, State).visit
+    ctx.plugin_state[orc_extras.entrance_sensor] = State()
     present = ctx.api.check_presence(probe=True)
     ctx.api.resume_presence()
     ctx.scheduler.release_queue(m.Queue.IOT)
@@ -95,7 +92,7 @@ def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> N
         end = ctx.api.local_now() + timedelta(minutes=payload.setting.snapshot)
         ctx.api.override_scene(SNAPSHOT_NAME, ctx.config.ad_hoc_routines[payload.rules.shutdown].commands, end, SNAPSHOT_NAME)
         ctx.log.write(m.Text.literal(payload.message.log_shutdown))
-        if not visit.present_before and not present:
+        if not cast.instance(visit, Visit).present_before and not present:
             ctx.log.write(m.Text.literal(payload.message.log_nobody), notification=m.Notification(("entrance",), "/presence/"))
 
 

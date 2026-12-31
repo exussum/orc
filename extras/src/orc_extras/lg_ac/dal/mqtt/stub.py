@@ -24,7 +24,7 @@ class Thinq:
     topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
-    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:
+    def __init__(self, names: dict[str, str], on_frame: Callable[[str, dict[str, Any]], None]) -> None:
         self._names = names
 
     def attach(self, publish: Callable[[m.Message], None]) -> None:
@@ -52,9 +52,6 @@ class Thinq:
 
     def devices(self) -> list[str]:
         return list(_states)
-
-    def default_device(self) -> str | None:
-        return next(reversed(_states), None)
 
     def _device(self, id: str) -> m.Device:
         return m.Device(id, self._names[id], "lg_ac")

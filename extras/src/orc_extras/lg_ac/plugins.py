@@ -1,8 +1,20 @@
+from typing import Any
+
+import orc_extras.lg_ac
 from orc.model import AppContext, DeviceStatus
+from orc.plugins import state_of
+from orc_extras.lg_ac.dal import capture
 from orc_extras.lg_ac.dal.mqtt.interfaces import Transport
+from orc_extras.lg_ac.model import State
 
 
-def _ac_status(transport: Transport, ctx: AppContext) -> list[DeviceStatus]:
+def record_frame(ctx: AppContext, topic: str, doc: dict[str, Any]) -> None:
+    with ctx.plugin_state as states:
+        state = state_of(ctx, orc_extras.lg_ac, State)
+        states[orc_extras.lg_ac] = state._replace(frames=capture.record(state.frames, topic, doc))
+
+
+def ac_status(transport: Transport, ctx: AppContext) -> list[DeviceStatus]:
     rows = []
     connected = transport.devices()
     for device in ctx.config.devices.AC:

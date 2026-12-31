@@ -1,12 +1,6 @@
-from typing import TYPE_CHECKING, cast
-
-from flask import Blueprint, current_app
-
-if TYPE_CHECKING:
-    from orc.interfaces.web import OrcFlask
+from flask import Blueprint
 
 example_bp = Blueprint("example", __name__)
-app = cast("OrcFlask", current_app)
 
 
 @example_bp.route("/", methods=["GET"])

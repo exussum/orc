@@ -55,14 +55,14 @@ class Thinq:
     topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
-    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None] | None = None) -> None:
+    def __init__(self, names: dict[str, str], on_frame: Callable[[str, dict[str, Any]], None]) -> None:
         self._names = names
-        self._tap = tap
+        self._on_frame = on_frame
         self._publish: Callable[[om.Message], None] | None = None
-        # decode (paho's network thread) and Flask workers (fetch_state/default_device)
+        # decode (paho's network thread) and Flask workers (fetch_state/snapshot)
         # both touch these; LockedDict serializes them, and each update stores a fresh
         # dict so a reader iterating a returned snapshot never races an in-place
-        # mutation. Keys are in first-seen order, so default_device() is the last key.
+        # mutation.
         self._raw: LockedDict[str, dict[int, int]] = LockedDict()
         self._models: LockedDict[str, str] = LockedDict()
         self._asked: LockedDict[str, om.AcState] = LockedDict()  # the state the last command asked for, until a report shows it
@@ -71,8 +71,7 @@ class Thinq:
         self._publish = publish
 
     def decode(self, topic: str, doc: dict[str, Any]) -> tuple[om.Status, ...]:
-        if self._tap is not None:
-            self._tap(topic, doc)
+        self._on_frame(topic, doc)
         model = doc.get("kind")
         if model and model != self._models.get(device_id := topic.rsplit("/", 1)[-1]):
             self._models.update(device_id, lambda cur: model)
@@ -122,9 +121,6 @@ class Thinq:
     def devices(self) -> list[str]:
         return list(self._raw.copy())
 
-    def default_device(self) -> str | None:
-        return next(reversed(self._raw.copy()), None)
-
     def _device(self, device_id: str) -> om.Device:
         return om.Device(device_id, self._names.get(device_id, device_id), SOURCE)
 
@@ -144,7 +140,7 @@ class Thinq:
         elif cmd == "device_packet":
             fm, pkt = self._fieldmap(device_id), api.frame_tlv(bytes.fromhex(doc.get("data", "")))
             if fm is None or pkt is None:
-                return ()  # an unknown model (enable capture to log its raw frames for calibration) or not a TLV frame
+                return ()  # an unknown model (its raw frames are at /capture for calibration) or not a TLV frame
             values = {f.type_id: f.value for f in pkt.fields}
             old = self._raw.get(device_id) or {}
             self._raw.update(device_id, lambda cur: {**(cur or {}), **values})

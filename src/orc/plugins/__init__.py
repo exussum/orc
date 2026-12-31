@@ -1,8 +1,12 @@
 import os
 import signal
 import time
+from collections.abc import Hashable
 from datetime import timedelta
+from types import ModuleType
+from typing import Any
 
+from orc_engine import cast
 from orc_engine import model as em
 
 from orc import model as m
@@ -11,6 +15,14 @@ from orc.log import Message
 
 _LIGHT_TEST_WINDOW = timedelta(minutes=10)
 _LIGHT_TEST_SETTLE_SECONDS = 10
+
+
+def state_of[T](ctx: m.AppContext, plugin: ModuleType, cls: type[T]) -> T:
+    return cast.instance(ctx.plugin_state[plugin], cls)
+
+
+def without[R: tuple[Any, ...]](rows: tuple[R, ...], key: Hashable) -> tuple[R, ...]:
+    return tuple(row for row in rows if row[0] != key)
 
 
 def back_on_schedule(ctx: m.AppContext, device: str | None) -> None:

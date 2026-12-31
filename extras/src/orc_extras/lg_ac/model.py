@@ -13,7 +13,17 @@ class Settings(NamedTuple):
     fqdn: str  # this server's own FQDN; resolves to the mqtt IP the device connects to. *.example = unset
     https_advertise: int  # port advertised for the api server (nginx :443)
     mqtts_advertise: int  # the broker's tls port the device is told to connect to
-    capture: bool = False
+
+
+class Frame(NamedTuple):
+    ts: float
+    topic: str
+    payload: str
+
+
+class State(NamedTuple):
+    settings: Settings
+    frames: tuple[Frame, ...] = ()
 
 
 class Fieldmap(NamedTuple):

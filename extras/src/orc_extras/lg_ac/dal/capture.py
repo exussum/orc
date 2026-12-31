@@ -1,17 +1,15 @@
+import json
 import time
 from typing import Any
 
-from orc.collections import LockedDeque
+from orc_extras.lg_ac.model import Frame
 
-_MAX = 1000
+MAX_FRAMES = 50
 
 
-class Capture:
-    def __init__(self) -> None:
-        self._buffer: LockedDeque[dict[str, object]] = LockedDeque(maxlen=_MAX)
+def record(frames: tuple[Frame, ...], topic: str, doc: dict[str, Any]) -> tuple[Frame, ...]:
+    return (*frames, Frame(time.time(), topic, json.dumps(doc)))[-MAX_FRAMES:]
 
-    def record(self, topic: str, doc: dict[str, Any]) -> None:
-        self._buffer.append({"ts": time.time(), "topic": topic, "payload": doc})
 
-    def dump(self) -> list[dict[str, object]]:
-        return self._buffer.snapshot()
+def dump(frames: tuple[Frame, ...]) -> list[dict[str, Any]]:
+    return [{**frame._asdict(), "payload": json.loads(frame.payload)} for frame in frames]

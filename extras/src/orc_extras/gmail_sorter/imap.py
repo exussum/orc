@@ -3,7 +3,7 @@ import email
 import imaplib
 import re
 import ssl
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from email import policy
@@ -20,7 +20,7 @@ HEAD_BYTES = 8192
 FETCH_QUERY = f"(BODY.PEEK[]<0.{HEAD_BYTES}>)"
 STATE_QUERY = "(X-GM-MSGID X-GM-LABELS FLAGS INTERNALDATE)"
 FETCH_BATCH = 50
-ARCHIVED_UNLABELLED_QUERY = '"has:nouserlabels -in:inbox -in:trash -in:spam"'
+ARCHIVED_UNLABELLED_QUERY = '"has:nouserlabels -in:inbox -in:trash -in:spam -from:me"'
 SENDER_QUERY = "(BODY.PEEK[HEADER.FIELDS (FROM)])"
 BATCH = 500
 # A whole FETCH response line; a literal's closing `)` arrives as its own item and doesn't match.
@@ -178,8 +178,8 @@ class Mailbox:
             if labels:
                 self._store(uids, change, "(" + " ".join(_label_arg(label) for label in labels) + ")")
 
-    def list_archived_senders(self, skip: Collection[str]) -> dict[str, str]:
-        uids = [uid for uid in self._search("X-GM-RAW", ARCHIVED_UNLABELLED_QUERY) if uid not in skip]
+    def list_archived_senders(self) -> dict[str, str]:
+        uids = self._search("X-GM-RAW", ARCHIVED_UNLABELLED_QUERY)
         return {_uid(prefix): _head(body).sender for prefix, body in self._fetch(uids, SENDER_QUERY, BATCH)}
 
     def list_unread(self, label: str) -> list[str]:

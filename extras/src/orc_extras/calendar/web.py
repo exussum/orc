@@ -1,20 +1,16 @@
 from itertools import groupby
-from typing import TYPE_CHECKING, cast
 
-from flask import Blueprint, current_app, redirect, render_template, request, url_for
+from flask import Blueprint, redirect, render_template, request, url_for
 from werkzeug.wrappers import Response
 from yarl import URL
 
 from orc import model as m
+from orc.interfaces.web import context
 from orc_extras.calendar import api, plugins
 from orc_extras.calendar.api import EventDestination
 from orc_extras.calendar.plugins import ALARM
 
-if TYPE_CHECKING:
-    from orc.interfaces.web import OrcFlask
-
 calendar_bp = Blueprint("calendar", __name__, template_folder="templates")
-app = cast("OrcFlask", current_app)
 MAP_URL = URL("https://www.google.com/maps")
 
 Card = tuple[str, str, str, str]
@@ -22,8 +18,10 @@ Card = tuple[str, str, str, str]
 
 @calendar_bp.get("/")
 def index() -> str:
-    last_hour = [_card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(app.orc.api.local_now().timestamp())]
-    alarms = sorted(app.orc.api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
+    last_hour = [
+        _card(EventDestination(e.title, e.url, e.address, e.glyph)) for e in api.fetch_recent(context().api.local_now().timestamp())
+    ]
+    alarms = sorted(context().api.fetch_jobs(plugins.QUEUE, lambda j: j.event_type == ALARM), key=lambda j: j.run_at)
     days = [
         (f"{day:%A, %B %-d}", [_card(j.payload.destination) for j in day_jobs])
         for day, day_jobs in groupby(alarms, key=lambda j: j.run_at.date())
@@ -35,10 +33,10 @@ def index() -> str:
 
 @calendar_bp.get("/refresh")
 def refresh() -> Response:
-    app.orc.scheduler.once(
-        plugins.schedule_events, app.orc.api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
+    context().scheduler.once(
+        plugins.schedule_events, context().api.local_now(), id=plugins.REFRESH_ID, name="Calendar Refresh", queue=m.Queue.FETCH
     )
-    app.orc.log.write(m.Text("Calendar refreshed"))
+    context().log.write(m.Text("Calendar refreshed"))
     return redirect(url_for("calendar.index"))
 
 
@@ -50,10 +48,6 @@ def events() -> str:
 
 
 def _card(destination: EventDestination) -> Card:
-    return destination.summary, api.opener(destination.url), _map(destination.url, destination.address), destination.glyph
-
-
-def _map(url: str, address: str) -> str:
-    if address and not api.is_meeting(url):
-        return str(MAP_URL.with_query(q=address, output="embed"))
-    return ""
+    has_map = destination.address and not api.is_meeting(destination.url)
+    map_url = str(MAP_URL.with_query(q=destination.address, output="embed")) if has_map else ""
+    return destination.summary, api.opener(destination.url), map_url, destination.glyph

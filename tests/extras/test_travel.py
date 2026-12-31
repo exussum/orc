@@ -40,19 +40,18 @@ def test_travel_declares_cfg_keys():
 
 
 def test_travel_cfg_loads(ctx):
-    ctx.plugin_state = {}
     ctx.config.secrets.other = {"TOMTOM_KEY": "placeholder", "AERODATABOX_KEY": "placeholder"}
     ctx.config.plugin_configs = plugin_config(travel, "travel")
     ctx.config.services = {travel.Services: travel.Services(drive_stub, flight_stub)}
     travel.setup(ctx)
-    rt = ctx.plugin_state[travel]
+    rt = plugins.runtime(ctx)
     assert rt.settings == m.Settings(
         tomtom_secret="TOMTOM_KEY",
         aerodatabox_secret="AERODATABOX_KEY",
         http_timeout=120,
     )
-    assert rt.places == [m.Place("Home", "123 Main St, Springfield"), m.Place("Office", "500 Market St, Metropolis")]
-    assert rt.extras == [m.Extra("Coffee", 10), m.Extra("Parking", 20)]
+    assert rt.places == (m.Place("Home", "123 Main St, Springfield"), m.Place("Office", "500 Market St, Metropolis"))
+    assert rt.extras == (m.Extra("Coffee", 10), m.Extra("Parking", 20))
     assert rt.drive is drive_stub and rt.flight is flight_stub
 
 
@@ -239,7 +238,9 @@ def test_run_job_syncs_arrive_to_verified_time(ctx, monkeypatch, flight_travel_j
 
 def _with_runtime(ctx, rt):
     ctx.scheduler.queue(plugins.QUEUE, lane=orc.model.Lane.BACKGROUND, persist=True)
-    ctx.plugin_state = {travel: rt}
+    ctx.plugin_state[travel] = m.Config(rt.settings, rt.extras, rt.places)
+    ctx.config.secrets.other = {rt.settings.tomtom_secret: "", rt.settings.aerodatabox_secret: ""}
+    ctx.config.services = {travel.Services: travel.Services(rt.drive, rt.flight)}
     return ctx
 
 

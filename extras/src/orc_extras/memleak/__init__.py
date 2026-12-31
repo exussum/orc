@@ -1,23 +1,22 @@
 import linecache
 import tracemalloc
-from collections import deque
+from collections.abc import Sequence
 from datetime import datetime, timedelta
-from itertools import pairwise
+from itertools import pairwise, starmap
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import Any, NamedTuple
 
 import psutil
 from command_cfg import scalar
-from flask import Blueprint, current_app
+from flask import Blueprint
 from orc_engine import cast as engine_cast
 
 import orc_extras.memleak
+from orc.interfaces.web import context
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
-
-if TYPE_CHECKING:
-    from orc.interfaces.web import OrcFlask
+from orc.plugins import state_of
 
 CONFIG = "orc_extras/memleak"
 CRON_ID = "memleak-cron"
@@ -29,7 +28,6 @@ IMPORT_MACHINERY = ("importlib", "<frozen abc>", "/abc.py", "/enum.py", "/datacl
 ROWS = 25
 
 bp = Blueprint("memleak", __name__)
-app = cast("OrcFlask", current_app)
 
 
 class Row(NamedTuple):
@@ -41,9 +39,14 @@ class Row(NamedTuple):
     since_boot_kb: float
 
 
+class Size(NamedTuple):
+    location: str
+    bytes: int
+
+
 class Sample(NamedTuple):
     taken: datetime
-    sizes: dict[str, int]
+    sizes: tuple[Size, ...]
     rss: int
     heap: int
     tracer: int
@@ -56,7 +59,7 @@ class Settings(NamedTuple):
 
 class State(NamedTuple):
     settings: Settings
-    history: deque[Sample]
+    history: tuple[Sample, ...]
 
 
 _SERIALIZERS = {"setting": scalar(Settings, types={"threshold_kb": engine_cast.float, "snapshot_minute": engine_cast.int})}
@@ -70,16 +73,15 @@ def setup(ctx: AppContext) -> None:
     if not tracemalloc.is_tracing():
         tracemalloc.start()
     settings = load_plugin_config(CONFIG, ctx.config, GRAMMAR, _SERIALIZERS).setting
-    state = State(settings, deque([sample(ctx.api.local_now())], maxlen=HISTORY))
-    ctx.plugin_state[orc_extras.memleak] = state
+    ctx.plugin_state[orc_extras.memleak] = State(settings, (sample(ctx.api.local_now()),))
     ctx.scheduler.cron(_snapshot, f"{settings.snapshot_minute} * * * *", id=CRON_ID, name="Memory Cron")
 
 
 @bp.get("/")
 def memory() -> dict[str, Any]:
-    now = app.orc.api.local_now()
-    state = app.orc.plugin_state[orc_extras.memleak]
-    history = list(state.history)
+    now = context().api.local_now()
+    state = state_of(context(), orc_extras.memleak, State)
+    history = state.history
     return {
         "since": history[0].taken.isoformat(),
         "samples": len(history),
@@ -101,24 +103,25 @@ def sample(now: datetime) -> Sample:
     for stat in snapshot.statistics("lineno"):
         key = _location(stat.traceback[0])
         sizes[key] = sizes.get(key, 0) + stat.size
-    return Sample(now, sizes, rss, heap, tracer)
+    return Sample(now, tuple(starmap(Size, sizes.items())), rss, heap, tracer)
 
 
-def rank(history: list[Sample], threshold_kb: float) -> list[Row]:
+def rank(history: Sequence[Sample], threshold_kb: float) -> list[Row]:
     first, last = history[0], history[-1]
+    sizes = [dict(each.sizes) for each in history]
     hours = max((last.taken - first.taken).total_seconds() / 3600, 1)
     rows = []
-    for key, size in last.sizes.items():
-        since_boot = size - first.sizes.get(key, 0)
+    for key, size in last.sizes:
+        since_boot = size - sizes[0].get(key, 0)
         if since_boot < threshold_kb * 1024:
             continue
-        grown = sum(1 for a, b in pairwise(history) if b.sizes.get(key, 0) > a.sizes.get(key, 0))
+        grown = sum(1 for a, b in pairwise(sizes) if b.get(key, 0) > a.get(key, 0))
         rows.append(Row(key, size / 1024, since_boot / 1024 / hours, grown, len(history) - 1, since_boot / 1024))
     rows.sort(key=lambda r: (r.grown, r.kb_per_hour), reverse=True)
     return rows[:ROWS]
 
 
-def _total(history: list[Sample], name: str) -> dict[str, float]:
+def _total(history: Sequence[Sample], name: str) -> dict[str, float]:
     first, last = getattr(history[0], name), getattr(history[-1], name)
     return {"mb": last / 1024 / 1024, "since_boot_mb": (last - first) / 1024 / 1024}
 
@@ -131,7 +134,10 @@ def _next_snapshot(now: datetime, minute: int) -> datetime:
 
 
 def _snapshot(payload: None, *, ctx: AppContext) -> None:
-    ctx.plugin_state[orc_extras.memleak].history.append(sample(ctx.api.local_now()))
+    taken = sample(ctx.api.local_now())
+    with ctx.plugin_state as states:
+        state = state_of(ctx, orc_extras.memleak, State)
+        states[orc_extras.memleak] = state._replace(history=(*state.history, taken)[-HISTORY:])
 
 
 def _location(frame: tracemalloc.Frame) -> str:

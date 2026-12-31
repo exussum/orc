@@ -2,7 +2,7 @@ import importlib
 import math
 import string
 import threading
-from collections.abc import Callable, ItemsView, Iterable
+from collections.abc import Callable, Hashable, ItemsView, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from enum import Enum, EnumType, StrEnum, auto
@@ -16,6 +16,8 @@ from zoneinfo import ZoneInfo
 from orc_engine import cast, engine
 from orc_engine import model as em
 from orc_queue import AnyJob, Event, Job, JobQueue
+
+from orc.collections import LockedDict
 
 if TYPE_CHECKING:
     from cryptography import x509
@@ -633,7 +635,7 @@ class AppContext:
 
     scheduler: Scheduler
     engine: engine.Runtime[Devices]
-    plugin_state: dict[ModuleType, Any] = field(default_factory=dict)
+    plugin_state: LockedDict[ModuleType, tuple[Hashable, ...]] = field(default_factory=LockedDict)
     log: Log = field(default_factory=_log)
     config: OrcConfig = field(default_factory=lambda: importlib.import_module("orc").config)
     api: ModuleType = field(default_factory=lambda: importlib.import_module("orc.api"))

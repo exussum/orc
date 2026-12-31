@@ -59,18 +59,33 @@ class Reaction(NamedTuple):
     source: m.DeviceEnum
 
 
-class Group(NamedTuple):
+class ReactRule(NamedTuple):
+    name: str
     watches: tuple[em.Watch[m.Devices], ...]
     pause: timedelta
 
 
-@dataclass
-class State:
+class Delay(NamedTuple):
+    watch: em.Watch[Any]
+    until: datetime
+
+
+class Sleep(NamedTuple):
+    name: str
+    until: datetime
+
+
+class State(NamedTuple):
     watches: tuple[em.Watch[m.Devices], ...]
-    groups: dict[str, Group]
-    name_of: dict[em.Watch[Any], str]
-    disabled: dict[str, datetime] = field(default_factory=dict)
-    delayed: dict[em.Watch[Any], datetime] = field(default_factory=dict)
+    rules: tuple[ReactRule, ...]
+    delayed: tuple[Delay, ...] = ()
+    sleeping: tuple[Sleep, ...] = ()
+
+    def rule(self, name: str) -> ReactRule:
+        return next(rule for rule in self.rules if rule.name == name)
+
+    def name_of(self, watch: em.Watch[Any]) -> str:
+        return next(rule.name for rule in self.rules if watch in rule.watches)
 
 
 @dataclass(frozen=True)
