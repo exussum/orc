@@ -43,8 +43,9 @@ The label is the name used in every log line and notification. With no
   minute, since the client reconnects transient ones itself.
 - The report interval only shows on the state page.
 - Notifications carry the tag `leak:<name>` for water, `battery:<name>` for
-  the battery and `yolink:YoLink` for the cloud connection, so a phone shows
-  one current line for each and the dry line replaces the wet one.
+  the battery and `yolink:YoLink` for a lost cloud connection, so a phone
+  shows one line for each and the dry line replaces the wet one. The cloud
+  connection returning is logged and spoken, not pushed.
 - Pressing a sensor's row in **YoLink Sensor** sounds the leak alarm for
   that sensor and announces it cleared five seconds later, unless it really
   is wet: a drill for the alert devices that leaves its state alone.
