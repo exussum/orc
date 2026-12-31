@@ -24,7 +24,7 @@ class Thinq:
     topic_roots: tuple[str, ...] = ("clip", "lime")
     device_types: tuple[str, ...] = ("AC",)
 
-    def __init__(self, names: dict[str, str], tap: Callable[[str, dict[str, Any]], None]) -> None:
+    def __init__(self, names: dict[str, str], on_frame: Callable[[str, dict[str, Any]], None]) -> None:
         self._names = names
 
     def attach(self, publish: Callable[[m.Message], None]) -> None:
