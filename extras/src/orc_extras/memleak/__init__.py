@@ -16,6 +16,7 @@ from orc.interfaces.web import context
 from orc.kernel.declarations import Declaration
 from orc.kernel.loader import load_plugin_config
 from orc.model import AppContext
+from orc.plugins import state_of
 
 CONFIG = "orc_extras/memleak"
 CRON_ID = "memleak-cron"
@@ -79,7 +80,7 @@ def setup(ctx: AppContext) -> None:
 @bp.get("/")
 def memory() -> dict[str, Any]:
     now = context().api.local_now()
-    state = engine_cast.instance(context().plugin_state[orc_extras.memleak], State)
+    state = state_of(context(), orc_extras.memleak, State)
     history = state.history
     return {
         "since": history[0].taken.isoformat(),
@@ -135,7 +136,7 @@ def _next_snapshot(now: datetime, minute: int) -> datetime:
 def _snapshot(payload: None, *, ctx: AppContext) -> None:
     taken = sample(ctx.api.local_now())
     with ctx.plugin_state as states:
-        state = engine_cast.instance(states[orc_extras.memleak], State)
+        state = state_of(ctx, orc_extras.memleak, State)
         states[orc_extras.memleak] = state._replace(history=(*state.history, taken)[-HISTORY:])
 
 

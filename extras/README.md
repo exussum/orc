@@ -91,7 +91,7 @@ Read and write it inside `with`, so no other thread can change it in between. Ev
 plugin waits for that block, so keep slow work out of it.
 
 ```python
-from orc_engine import cast
+from orc.plugins import state_of
 
 
 class State(NamedTuple):
@@ -101,7 +101,7 @@ class State(NamedTuple):
 
 ctx.plugin_state[my_plugin] = State(settings)
 with ctx.plugin_state as states:
-    state = cast.instance(states[my_plugin], State)
+    state = state_of(ctx, my_plugin, State)
     states[my_plugin] = state._replace(seen=(*state.seen, name))
 ```
 
