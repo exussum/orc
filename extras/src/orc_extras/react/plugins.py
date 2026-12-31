@@ -21,13 +21,13 @@ JOB_ID = "react"
 
 
 def sleep(ctx: m.AppContext, name: str) -> datetime:
-    group = state_of(ctx).group(name)
-    until = ctx.api.local_now() + group.pause
+    rule = state_of(ctx).rule(name)
+    until = ctx.api.local_now() + rule.pause
     with ctx.plugin_state as states:
         state = state_of(ctx)
         naps = dict(state.sleeping) | {name: until}
         states[orc_extras.react] = state._replace(sleeping=tuple(starmap(Sleep, naps.items())))
-    for watch in group.watches:
+    for watch in rule.watches:
         ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
         _forget_delay(ctx, watch)
     ctx.log.write(m.Text(SLEEPING, name=name, until=until))
@@ -47,14 +47,14 @@ def sleeping(ctx: m.AppContext) -> dict[str, datetime]:
 
 
 def delayed_until(state: State, name: str, now: datetime) -> datetime | None:
-    watches = state.group(name).watches
+    watches = state.rule(name).watches
     ends = [delay.until for delay in state.delayed if delay.watch in watches]
     until = max(ends, default=None)
     return until if until and until > now else None
 
 
 def cooling_until(ctx: m.AppContext, name: str) -> datetime | None:
-    return max(filter(None, (ctx.engine.cooling_until(w) for w in state_of(ctx).group(name).watches)), default=None)
+    return max(filter(None, (ctx.engine.cooling_until(w) for w in state_of(ctx).rule(name).watches)), default=None)
 
 
 def _reader(ctx: m.AppContext) -> em.Read:

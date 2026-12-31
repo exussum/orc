@@ -61,4 +61,4 @@ Mechanics: `model/triggers.md`. Plugin specifics:
 - `label_archive` fetches the sender of every unlabelled archived mail on each run, 500 per call. The search leaves out mail you sent (`-from:me`).
 
 ## Not yet covered
-`calendar`, `lg_tv`, `memleak`, `travel`, `yolink` behavior; lg_ac protocol and pairing; react's `State`/`Group` bookkeeping and web endpoints.
+`calendar`, `lg_tv`, `memleak`, `travel`, `yolink` behavior; lg_ac protocol and pairing; react's `State`/`ReactRule` bookkeeping and web endpoints.

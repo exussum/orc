@@ -60,7 +60,9 @@ def deliver(ctx, status, trigger=None):
 @pytest.fixture
 def ruleset(ctx):
     def ruleset(watches, sources):
-        ctx.plugin_state[react] = model.State(tuple(watches), tuple(model.Group(w.rule.name, (w,), model.DEFAULT_PAUSE) for w in watches))
+        ctx.plugin_state[react] = model.State(
+            tuple(watches), tuple(model.ReactRule(w.rule.name, (w,), model.DEFAULT_PAUSE) for w in watches)
+        )
         ctx.sources = sources
 
     return ruleset
@@ -471,8 +473,8 @@ def test_presence_gates_range_rule(ctx, people, home, fires, ruleset, device_rep
 
 def test_each_line_keeps_pause(ctx, react_rules):
     state = ctx.plugin_state[react]
-    assert state.group("Lights off") == model.Group("Lights off", (react_rules[0], react_rules[1]), timedelta(minutes=10))
-    assert state.group("Desk cools").pause == timedelta(minutes=30)
+    assert state.rule("Lights off") == model.ReactRule("Lights off", (react_rules[0], react_rules[1]), timedelta(minutes=10))
+    assert state.rule("Desk cools").pause == timedelta(minutes=30)
 
 
 def test_rule_pause_expires(ctx, react_rules):
@@ -517,12 +519,12 @@ def flask_client(ctx, react_rules):
 def test_rules_endpoint_groups_rules_by_name(flask_client, react_rules):
     body = flask_client.get("/").get_json()
     assert [r["name"] for r in body["rules"]] == [
-        "Lights off",
         "Desk cools",
         "Desk stops AC",
         "Lamp cools",
-        "Lamp off with desk",
         "Lamp off while playing",
+        "Lamp off with desk",
+        "Lights off",
         "Motion lamp",
     ]
     assert all(r["sleeping_until"] is None for r in body["rules"])
@@ -533,7 +535,8 @@ def test_sleep_endpoint_disables_rules_and_logs(flask_client, ctx, react_rules):
     until = NOW + timedelta(minutes=10)
     assert (response.status_code, response.get_json()) == (200, {"sleeping_until": until.isoformat()})
     assert plugins.sleeping(ctx) == {"Lights off": until}
-    assert flask_client.get("/").get_json()["rules"][0]["sleeping_until"] == until.isoformat()
+    sleeping = {rule["name"]: rule["sleeping_until"] for rule in flask_client.get("/").get_json()["rules"]}
+    assert sleeping["Lights off"] == until.isoformat()
     assert texts(ctx)[-1] == "`Lights off` sleeping until 15:10"
 
 

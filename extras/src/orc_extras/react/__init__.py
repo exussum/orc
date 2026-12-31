@@ -1,6 +1,8 @@
 from collections.abc import Callable, Iterable, Mapping
 from datetime import timedelta
 from functools import partial
+from itertools import groupby, pairwise
+from operator import attrgetter
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -64,11 +66,11 @@ def setup(ctx: AppContext) -> tuple[em.Watch[Devices], ...]:
         GRAMMAR,
         serializers={
             "phrase": each(_phrase, default=dict),
-            "react": each(_rule, default=list, types={"delay": int, "pause": int, "cooldown": int}),
+            "react": each(_reactions, default=list, types={"delay": int, "pause": int, "cooldown": int}),
         },
     )
     watches = tuple(reaction.watch for reaction in cfg.react)
-    ctx.plugin_state[orc_extras.react] = model.State(watches, _group(cfg.react))
+    ctx.plugin_state[orc_extras.react] = model.State(watches, _group_reactions_by_name(cfg.react))
     sources = {reaction.source.value: reaction.source for reaction in cfg.react}
     ctx.api.add_listener(partial(plugins._on_event, ctx, sources))
     return watches
@@ -109,17 +111,16 @@ class _Namespace(dict[str, Any]):
         return MqttDeviceSubject(self._source, name)
 
 
-def _group(reactions: Iterable[model.Reaction]) -> tuple[model.Group, ...]:
-    groups: dict[str, model.Group] = {}
-    for reaction in reactions:
-        found = groups.get(reaction.name)
-        if found is None:
-            groups[reaction.name] = model.Group(reaction.name, (reaction.watch,), reaction.pause)
-        elif found.pause != reaction.pause:
-            raise ValueError(f"react {reaction.name!r}: every line sharing a name needs the same --pause")
-        else:
-            groups[reaction.name] = found._replace(watches=(*found.watches, reaction.watch))
-    return tuple(groups.values())
+def _group_reactions_by_name(reactions: Iterable[model.Reaction]) -> tuple[model.ReactRule, ...]:
+    key = attrgetter("name", "pause")
+    rules = tuple(
+        model.ReactRule(name, tuple(reaction.watch for reaction in found), pause)
+        for (name, pause), found in groupby(sorted(reactions, key=key), key=key)
+    )
+    for rule, following in pairwise(rules):
+        if rule.name == following.name:
+            raise ValueError(f"react {rule.name!r}: every line sharing a name needs the same --pause")
+    return rules
 
 
 def _pause(minutes: int | None) -> timedelta:
@@ -144,7 +145,7 @@ def _phrase(objects: dict[str, Any], args: Any) -> None:
     objects["phrase"][args.name] = " ".join(args.condition)
 
 
-def _rule(objects: dict[str, Any], args: Any) -> None:
+def _reactions(objects: dict[str, Any], args: Any) -> None:
     types = objects["device"].enums
     target, action = _parse_target(args.target, cast.state(args.action), types)
     delay = timedelta(seconds=args.delay) if args.delay else timedelta()
