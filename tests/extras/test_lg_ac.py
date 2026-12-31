@@ -292,7 +292,7 @@ def test_state_prints_as_cmd():
 
 @pytest.fixture
 def mqtt_adapter():
-    adapter = Thinq({"clip-1": "Living AC", "clip-2": "Bedroom AC"}, _untapped)
+    adapter = Thinq({"clip-1": "Living AC", "clip-2": "Bedroom AC"}, _ignore_frame)
     adapter.sent = []
     adapter.attach(adapter.sent.append)
     return adapter
@@ -385,7 +385,7 @@ def test_start_nudges_each_unit(mqtt_adapter):
 
 
 def test_unattached_adapter_runs():
-    adapter = Thinq({"clip-1": "Living AC"}, _untapped)
+    adapter = Thinq({"clip-1": "Living AC"}, _ignore_frame)
     adapter.start()
     adapter.decode("clip/message/devices/clip-1", {"cmd": "req_timesync"})
 
@@ -453,7 +453,7 @@ def test_ac_status_rows_decode_per_dev():
     unit = SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label="Living Room AC")
     stub.set_state(unit, AcState("on", "cool", "low", 72, current_temperature=77))
     ctx = _ctx_with_acs(unit)
-    assert api.ac_status(stub.Thinq({}, _untapped), ctx) == [
+    assert api.ac_status(stub.Thinq({}, _ignore_frame), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label="Living Room AC",
@@ -464,7 +464,7 @@ def test_ac_status_rows_decode_per_dev():
 
 def test_ac_status_disconnected_dev_blank():
     ctx = _ctx_with_acs(SimpleNamespace(value="clip-1", name="LIVING_ROOM_AC", label=None))
-    assert api.ac_status(stub.Thinq({}, _untapped), ctx) == [
+    assert api.ac_status(stub.Thinq({}, _ignore_frame), ctx) == [
         DeviceStatus(
             name="LIVING_ROOM_AC",
             label=None,
@@ -477,7 +477,7 @@ def test_ac_status_disconnected_dev_blank():
 def ac_statuses():
     statuses = []
     orc_api.add_listener(statuses.append)
-    hub.register(stub.Thinq({AC.BEDROOM.value: "Bedroom"}, _untapped))
+    hub.register(stub.Thinq({AC.BEDROOM.value: "Bedroom"}, _ignore_frame))
     hub.start(inbound.on_message)
     return statuses
 
@@ -525,7 +525,7 @@ def _reported(web_ctx, *states):
     web_ctx.api.device_states.return_value = [*units, hall]
 
 
-def _untapped(topic, doc): ...
+def _ignore_frame(topic, doc): ...
 
 
 def _frame(values):
