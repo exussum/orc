@@ -118,10 +118,12 @@ def test_later_logins_say_nothing(ctx, adapter):
     assert texts(ctx) == ["YoLink connected"]
 
 
-def test_first_connection_is_not_pushed(ctx, adapter):
+def test_only_a_lost_connection_is_pushed(ctx, adapter):
     adapter.start()
     api._on_connection(ctx, False)
-    assert [line.notified for line in ctx.log.lines()] == [True, False]  # newest first
+    adapter.start()
+    assert texts(ctx) == ["YoLink connected", "YoLink disconnected", "YoLink connected"]
+    assert [line.notified for line in ctx.log.lines()] == [False, True, False]
 
 
 def _end_drill(ctx):

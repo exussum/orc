@@ -12,7 +12,7 @@ STATE_WET = "alert"
 
 
 class State(NamedTuple):
-    connected: bool | None = None  # unknown until the first login
+    connected: bool = False
 
 
 class Msg:
@@ -40,7 +40,7 @@ def leak_state(ctx: m.AppContext) -> list[m.DeviceStatus]:
             action="Test Leak Alarm",
             details={
                 "state": leak.attributes.get("state"),
-                "connected": bool(connected),
+                "connected": connected,
                 "online": leak.attributes.get("online"),
                 "battery": leak.attributes.get("battery"),
                 "interval": leak.attributes.get("interval"),
@@ -70,7 +70,7 @@ def _on_connection(ctx: m.AppContext, connected: bool) -> None:
     ctx.plugin_state[orc_extras.yolink] = State(connected)
     if connected != before:
         ActiveTrigger.set(m.Broker("YoLink", origin=Source.YOLINK, log_source=m.LogSource.PLUGIN))
-        push = m.Notification((Source.YOLINK, "YoLink")) if before is not None else None
+        push = None if connected else m.Notification((Source.YOLINK, "YoLink"))
         _announce(ctx, m.Text(Msg.CONNECTED if connected else Msg.DISCONNECTED), push, m.Alarm.ATTENTION)
 
 
