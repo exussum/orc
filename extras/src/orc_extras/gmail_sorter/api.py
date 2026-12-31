@@ -3,13 +3,12 @@ from collections import defaultdict
 from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
 from email.utils import parseaddr
-from itertools import starmap
 from typing import TYPE_CHECKING
 
 import orc_extras.gmail_sorter
 from orc import model as m
 from orc.log import ActiveTrigger
-from orc.plugins import state_of
+from orc.plugins import state_of, without
 from orc_extras.gmail_sorter import imap, sqlite
 from orc_extras.gmail_sorter.imap import Head, InboxMessage, Mailbox
 from orc_extras.gmail_sorter.model import Account, Classify, Log, Notice, Rule, State
@@ -98,25 +97,15 @@ def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
 
 
 def _notify_unread(ctx: m.AppContext, account: Account, unread: set[str]) -> None:
-    notified = dict(state_of(ctx, orc_extras.gmail_sorter, State).notified)
-    if not unread:
-        notified.pop(account.address, None)
-        _store_notified(ctx, notified)
-        return
-    digest = _digest(unread)
-    if notified.get(account.address) == digest:
-        return
-    _store_notified(ctx, notified | {account.address: digest})
-    ctx.api.notify(
-        m.Text(UNREAD, name=account.name, count=len(unread)),
-        m.Notification(("gmail-unread", account.name), f"https://mail.google.com/mail/?authuser={account.address}"),
-    )
-
-
-def _store_notified(ctx: m.AppContext, notified: dict[str, str]) -> None:
+    notice = Notice(account.address, _digest(unread))
     with ctx.plugin_state as states:
-        states[orc_extras.gmail_sorter] = state_of(ctx, orc_extras.gmail_sorter, State)._replace(
-            notified=tuple(starmap(Notice, notified.items()))
+        state = state_of(ctx, orc_extras.gmail_sorter, State)
+        others = without(state.notified, account.address)
+        states[orc_extras.gmail_sorter] = state._replace(notified=(*others, notice) if unread else others)
+    if unread and notice not in state.notified:
+        ctx.api.notify(
+            m.Text(UNREAD, name=account.name, count=len(unread)),
+            m.Notification(("gmail-unread", account.name), f"https://mail.google.com/mail/?authuser={account.address}"),
         )
 
 
