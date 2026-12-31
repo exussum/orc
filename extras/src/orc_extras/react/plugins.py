@@ -9,7 +9,7 @@ import orc_extras.react
 from orc import model as m
 from orc.collections import partition
 from orc.log import ActiveTrigger
-from orc.plugins import state_of
+from orc.plugins import state_of, without
 from orc_extras.react.model import AcSubject, CastSubject, Delay, Device, FormulaSubject, Log, MqttDeviceSubject, Sleep, State
 
 RUNNING = "Running {name!c}"
@@ -24,8 +24,7 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
         state = state_of(ctx, orc_extras.react, State)
         rule = state.rule(name)
         until = ctx.api.local_now() + rule.pause
-        others = tuple(nap for nap in state.sleeping if nap.name != name)
-        states[orc_extras.react] = state._replace(sleeping=(*others, Sleep(name, until)))
+        states[orc_extras.react] = state._replace(sleeping=(*without(state.sleeping, name), Sleep(name, until)))
     for watch in rule.watches:
         ctx.scheduler.cancel(_job(watch), m.Queue.ADHOC)
         _forget_delay(ctx, watch)
@@ -36,7 +35,7 @@ def sleep(ctx: m.AppContext, name: str) -> datetime:
 def wake(ctx: m.AppContext, name: str) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx, orc_extras.react, State)
-        states[orc_extras.react] = state._replace(sleeping=tuple(nap for nap in state.sleeping if nap.name != name))
+        states[orc_extras.react] = state._replace(sleeping=without(state.sleeping, name))
     ctx.log.write(m.Text(AWAKE, name=name))
 
 
@@ -131,14 +130,13 @@ def _recheck(payload: tuple[dict[str, m.DeviceEnum], m.Status, em.Watch[m.Device
 def _delay(ctx: m.AppContext, watch: em.Watch[Any], when: datetime) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx, orc_extras.react, State)
-        others = tuple(delay for delay in state.delayed if delay.watch != watch)
-        states[orc_extras.react] = state._replace(delayed=(*others, Delay(watch, when)))
+        states[orc_extras.react] = state._replace(delayed=(*without(state.delayed, watch), Delay(watch, when)))
 
 
 def _forget_delay(ctx: m.AppContext, watch: em.Watch[Any]) -> None:
     with ctx.plugin_state as states:
         state = state_of(ctx, orc_extras.react, State)
-        states[orc_extras.react] = state._replace(delayed=tuple(delay for delay in state.delayed if delay.watch != watch))
+        states[orc_extras.react] = state._replace(delayed=without(state.delayed, watch))
 
 
 def _job(watch: em.Watch[Any]) -> str:
