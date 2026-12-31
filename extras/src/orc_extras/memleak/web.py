@@ -1,10 +1,10 @@
 from typing import Any
 
 from flask import Blueprint
-from orc_engine import cast
 
 import orc_extras.memleak
 from orc.interfaces.web import context
+from orc.plugins import state_of
 from orc_extras.memleak import api
 from orc_extras.memleak.model import State
 
@@ -14,7 +14,7 @@ memleak_bp = Blueprint("memleak", __name__)
 @memleak_bp.get("/")
 def memory() -> dict[str, Any]:
     now = context().api.local_now()
-    state = cast.instance(context().plugin_state[orc_extras.memleak], State)
+    state = state_of(context(), orc_extras.memleak, State)
     history = state.history
     return {
         "since": history[0].taken.isoformat(),

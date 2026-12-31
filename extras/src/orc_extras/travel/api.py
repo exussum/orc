@@ -2,12 +2,11 @@ import re
 from datetime import datetime, time, timedelta
 from typing import Any
 
-from orc_engine import cast
-
 import orc_extras.travel
 from orc import model as m
 from orc.log import ActiveTrigger
 from orc.model import Alarm, AppContext
+from orc.plugins import state_of
 from orc_extras.travel.model import Arrival, Config, Extra, Log, Runtime, Schedule, TravelJob
 
 LATE = "You're running late for {target}. Leaving now, you'll arrive around {eta:%I:%M %p}."
@@ -20,7 +19,7 @@ QUEUE = m.QueueName("travel")
 
 
 def runtime(ctx: AppContext) -> Runtime:
-    config = cast.instance(ctx.plugin_state[orc_extras.travel], Config)
+    config = state_of(ctx, orc_extras.travel, Config)
     services = ctx.config.services_for(orc_extras.travel.Services)
     return Runtime(
         drive=services.drive,

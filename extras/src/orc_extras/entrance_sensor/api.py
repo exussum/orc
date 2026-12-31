@@ -9,6 +9,7 @@ from orc_engine import model as em
 import orc_extras.entrance_sensor
 from orc import model as m
 from orc.log import ActiveThread, ActiveTrigger
+from orc.plugins import state_of
 
 SNAPSHOT_NAME = "entrance_sensor"
 CLEANUP_JOB_ID = "trigger-sensor"
@@ -31,18 +32,14 @@ class State(NamedTuple):
 
 def _on_event(ctx: m.AppContext, sensor: SimpleNamespace, status: m.Status) -> None:
     if _entrance_motion_changed(sensor, status):
-        visit = _state(ctx).visit or Visit(uuid7(), frozenset(ctx.api.present_names()))
+        visit = state_of(ctx, orc_extras.entrance_sensor, State).visit or Visit(uuid7(), frozenset(ctx.api.present_names()))
         ActiveTrigger.update(log_source=Log.ENTRANCE)
         ActiveThread.set(visit.thread)
-        if not _state(ctx).visit:
+        if not state_of(ctx, orc_extras.entrance_sensor, State).visit:
             ctx.plugin_state[orc_extras.entrance_sensor] = State(visit)
             ctx.log.write(m.Text(TRIGGER_MSG))
         # Not run here: this is the mqtt thread, and the lights wouldn't be sent until every other command was done.
         ctx.scheduler.now(_run_motion, (sensor, status.new), name="Entrance Motion")
-
-
-def _state(ctx: m.AppContext) -> State:
-    return cast.instance(ctx.plugin_state[orc_extras.entrance_sensor], State)
 
 
 def _entrance_motion_changed(sensor: SimpleNamespace, status: m.Status) -> bool:
@@ -76,7 +73,7 @@ def _run_motion(payload: tuple[SimpleNamespace, Any], *, ctx: m.AppContext) -> N
 
 
 def _run_trigger_sensor_off(payload: SimpleNamespace, *, ctx: m.AppContext) -> None:
-    visit = _state(ctx).visit
+    visit = state_of(ctx, orc_extras.entrance_sensor, State).visit
     ctx.plugin_state[orc_extras.entrance_sensor] = State()
     present = ctx.api.check_presence(probe=True)
     ctx.api.resume_presence()

@@ -1,7 +1,10 @@
 from flask import Blueprint, abort, request
 
+import orc_extras.react
 from orc.interfaces.web import context
+from orc.plugins import state_of
 from orc_extras.react import api
+from orc_extras.react.model import State
 
 react_bp = Blueprint("react", __name__)
 
@@ -9,7 +12,7 @@ react_bp = Blueprint("react", __name__)
 @react_bp.get("/")
 def rules() -> dict:
     ctx = context()
-    state = api.state_of(ctx)
+    state = state_of(ctx, orc_extras.react, State)
     asleep, now = api.sleeping(ctx), ctx.api.local_now()
     return {
         "rules": [
@@ -33,6 +36,6 @@ def sleep(name: str) -> dict:
 
 
 def _known(name: str) -> str:
-    if name not in {rule.name for rule in api.state_of(context()).rules}:
+    if name not in {rule.name for rule in state_of(context(), orc_extras.react, State).rules}:
         abort(404)
     return name

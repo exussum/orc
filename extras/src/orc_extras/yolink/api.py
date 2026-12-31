@@ -1,11 +1,10 @@
 from datetime import timedelta
 from typing import NamedTuple
 
-from orc_engine import cast
-
 import orc_extras.yolink
 from orc import model as m
 from orc.log import ActiveTrigger
+from orc.plugins import state_of
 from orc_extras.yolink.dal.yosmart import Source
 
 STATE_DRY = "normal"
@@ -33,7 +32,7 @@ def test_alarm(ctx: m.AppContext, device: str) -> None:
 
 
 def leak_state(ctx: m.AppContext) -> list[m.DeviceStatus]:
-    connected = _state(ctx).connected
+    connected = state_of(ctx, orc_extras.yolink, State).connected
     return [
         m.DeviceStatus(
             name=leak.device.name,
@@ -66,12 +65,8 @@ def _on_event(ctx: m.AppContext, status: m.Status) -> None:
             _announce(ctx, m.Text(Msg.ONLINE if new else Msg.OFFLINE, name=name))
 
 
-def _state(ctx: m.AppContext) -> State:
-    return cast.instance(ctx.plugin_state[orc_extras.yolink], State)
-
-
 def _on_connection(ctx: m.AppContext, connected: bool) -> None:
-    before = _state(ctx).connected
+    before = state_of(ctx, orc_extras.yolink, State).connected
     ctx.plugin_state[orc_extras.yolink] = State(connected)
     if connected != before:
         ActiveTrigger.set(m.Broker("YoLink", origin=Source.YOLINK, log_source=m.LogSource.PLUGIN))

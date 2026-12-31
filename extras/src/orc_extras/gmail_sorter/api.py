@@ -6,11 +6,10 @@ from email.utils import parseaddr
 from itertools import starmap
 from typing import TYPE_CHECKING
 
-from orc_engine import cast
-
 import orc_extras.gmail_sorter
 from orc import model as m
 from orc.log import ActiveTrigger
+from orc.plugins import state_of
 from orc_extras.gmail_sorter import imap, sqlite
 from orc_extras.gmail_sorter.imap import Head, InboxMessage, Mailbox
 from orc_extras.gmail_sorter.model import Account, Classify, Log, Notice, Rule, State
@@ -79,7 +78,7 @@ def rule_label(rules: Sequence[Rule], sender: str) -> str | None:
 
 
 def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
-    state = _state(ctx)
+    state = state_of(ctx, orc_extras.gmail_sorter, State)
     cutoff = ctx.api.local_now() - timedelta(days=state.settings.archive_after_days)
     for account in state.accounts:
         ActiveTrigger.set(m.Trigger(account.name, log_source=Log.GMAIL))
@@ -99,7 +98,7 @@ def _run_cycle(payload: None, *, ctx: m.AppContext) -> None:
 
 
 def _notify_unread(ctx: m.AppContext, account: Account, unread: set[str]) -> None:
-    notified = dict(_state(ctx).notified)
+    notified = dict(state_of(ctx, orc_extras.gmail_sorter, State).notified)
     if not unread:
         notified.pop(account.address, None)
         _store_notified(ctx, notified)
@@ -116,11 +115,9 @@ def _notify_unread(ctx: m.AppContext, account: Account, unread: set[str]) -> Non
 
 def _store_notified(ctx: m.AppContext, notified: dict[str, str]) -> None:
     with ctx.plugin_state as states:
-        states[orc_extras.gmail_sorter] = _state(ctx)._replace(notified=tuple(starmap(Notice, notified.items())))
-
-
-def _state(ctx: m.AppContext) -> State:
-    return cast.instance(ctx.plugin_state[orc_extras.gmail_sorter], State)
+        states[orc_extras.gmail_sorter] = state_of(ctx, orc_extras.gmail_sorter, State)._replace(
+            notified=tuple(starmap(Notice, notified.items()))
+        )
 
 
 def _digest(unread: set[str]) -> str:

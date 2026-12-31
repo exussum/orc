@@ -6,10 +6,10 @@ from itertools import pairwise, starmap
 from typing import NamedTuple
 
 import psutil
-from orc_engine import cast
 
 import orc_extras.memleak
 from orc.model import AppContext
+from orc.plugins import state_of
 from orc_extras.memleak.model import Sample, Size, State
 
 CRON_ID = "memleak-cron"
@@ -75,7 +75,7 @@ def next_snapshot(now: datetime, minute: int) -> datetime:
 def _run_snapshot(payload: None, *, ctx: AppContext) -> None:
     taken = sample(ctx.api.local_now())
     with ctx.plugin_state as states:
-        state = cast.instance(states[orc_extras.memleak], State)
+        state = state_of(ctx, orc_extras.memleak, State)
         states[orc_extras.memleak] = state._replace(history=(*state.history, taken)[-HISTORY:])
 
 
