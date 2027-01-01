@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from command_cfg import each
+from orc_engine import cast as engine_cast
 from orc_engine import model as em
 
 import orc_extras.react
@@ -133,7 +134,7 @@ def _pause(minutes: int | None) -> timedelta:
 
 def _cooldown(seconds: int | None) -> timedelta:
     if seconds is None:
-        return model.COOLDOWN
+        return timedelta()
     elif seconds <= 0:
         raise ValueError(f"Invalid --cooldown {seconds!r}: expected a positive number of seconds")
     return timedelta(seconds=seconds)
@@ -263,6 +264,7 @@ VOCABULARY: Mapping[str, Any] = {
     "Has": em.Has,
     "In": em.In,
     "Never": em.Never,
+    "During": lambda start, stop: em.During(engine_cast.clock(start), engine_cast.clock(stop)),
     "Became": _became,
     "Range": Range,
     "Entered": lambda subject, low, high: Range(subject, low, high, edge=True),

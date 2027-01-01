@@ -33,7 +33,7 @@ A `phrase` line names a condition once; every `if` can then use it as
 | `<action>`   | `on`, `off`, a brightness, a Chromecast state (`pause`), a colour `hue:<hue>:<saturation>` or `ct:<kelvin>`, or an AC command `ac:mode[:fan[:temp]]` such as `ac:cool:low:72`; an unsaid part keeps what the device has. |
 | `--delay`    | Seconds to wait before setting. A `turns` rule drops a pending command if the attribute changes again first.                                                                                                             |
 | `--pause`    | Minutes the System page's sleep switch silences the rule (default 10).                                                                                                                                                   |
-| `--cooldown` | Seconds before the rule may run again for the same device (default 10, at least 1). Stops two rules that undo each other from looping.                                                                                   |
+| `--cooldown` | Seconds before the rule may run again for the same device (at least 1; without it, there is no wait). Stops two rules that undo each other from looping.                                                                 |
 
 `CrossedUp` and `CrossedDown` are edges like `Entered`, but a wobble inside the
 dead band between `low` and `high` cannot fire them twice: each re-arms only
@@ -69,6 +69,7 @@ inside it are strings, so use the other quote: `if 'Eq(switch, "on")'`.
 | `Playing(Chromecast.<member>)`  | That Chromecast is playing.                                                                    |
 | `Present("alice", "bob")`       | Any of the named people is home.                                                               |
 | `Anyone()` / `Nobody()`         | Someone / no one is home.                                                                      |
+| `During("22:00", "10:00")`      | The time is in `start <= now < stop`; a window may cross midnight.                             |
 
 Names resolve in two layers:
 
@@ -93,6 +94,7 @@ react 'Dry'        Sensor.LIVING_ROOM if 'And(Present("alice","bob"), Entered(de
 react 'Dry off'    Sensor.LIVING_ROOM if 'And(AcIs(AC.LIVING_ROOM, "on"), Entered(dewpoint(self, "temperature", "humidity"), 0, 56))' set AC off
 react Arrive Sensor.ENTRANCE_SENSOR turns active set Light      on
 react Arrive Sensor.ENTRANCE_SENSOR turns active set Chromecast pause
+react 'Hall light' Sensor.ENTRANCE_SENSOR turns active if 'During("22:00", "10:00")' set Light.HALL 1
 ```
 
 A long expression can continue on indented lines:

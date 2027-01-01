@@ -1,4 +1,4 @@
-from datetime import UTC, timedelta
+from datetime import UTC, time, timedelta
 
 import pytest
 from command_cfg import ConfigError
@@ -136,8 +136,8 @@ def test_cfg_compiles_rules(ctx, react_rules):
     assert ctx.api.add_listener.call_args.args[0].args[1] == {"3": Light.LAMP, "2": Light.DEN, "5": Sensor.HALL}
 
 
-def test_cooldown_option_overrides_default(react_rules):
-    assert react_rules[0].cooldown == model.COOLDOWN
+def test_cooldown_only_when_configured(react_rules):
+    assert react_rules[0].cooldown == timedelta()
     assert react_rules[2].cooldown == timedelta(seconds=60)
 
 
@@ -194,7 +194,6 @@ def test_queued_run_react_job_dispatches(ctx, ruleset, dispatches, device_report
 def test_fires_log_as_react(ctx, ruleset, device_report):
     ruleset(_make(m.Devices(Light.LAMP), "switch", m.ON, m.OFF), {"3": Light.LAMP})
     device_report("3", {"switch": m.ON}, m.OFF, EVENT)
-    ctx.frozen.move_to(NOW + timedelta(seconds=model.COOLDOWN.total_seconds() + 1))
     device_report("3", {"switch": m.ON}, m.OFF, EVENT)
     assert [line.source for line in ctx.log.lines()] == [model.Log.REACT, model.Log.REACT]
 
@@ -405,15 +404,12 @@ def test_range_fires_only_on_entry(ctx, ruleset, dispatches, device_report):
     assert dispatches() == [(AC.BEDROOM, ac)]
 
     ctx.api.dispatch.reset_mock()
-    ctx.frozen.move_to(_past_cooldown(1))
     device_report(Sensor.HALL.value, {"temperature": 71})
     ctx.api.dispatch.assert_not_called()
 
-    ctx.frozen.move_to(_past_cooldown(2))
     device_report(Sensor.HALL.value, {"temperature": 80})
     ctx.api.dispatch.assert_not_called()
 
-    ctx.frozen.move_to(_past_cooldown(3))
     device_report(Sensor.HALL.value, {"temperature": 71})
     assert dispatches() == [(AC.BEDROOM, ac)]
 
@@ -600,7 +596,7 @@ def _make(devices, attribute, state, action, target=None, delay=None, cond=None)
     for source in devices.all():
         command = em.Command(target or m.Devices(source), action)
         trigger = model.Transition(model.MqttDeviceSubject(source, attribute), state)
-        watches.append(em.Watch(trigger, em.Rule((em.Step(cond, command),), name="rule"), span, model.COOLDOWN))
+        watches.append(em.Watch(trigger, em.Rule((em.Step(cond, command),), name="rule"), span))
     return watches
 
 
@@ -608,7 +604,7 @@ def _dewpoint_of(sensor):
     return model.FormulaSubject(react.FUNCTIONS["dewpoint"], (m.Devices(sensor), "temperature", "humidity"))
 
 
-def _make_range(sensor, subject, low, high, target, action, people=None, cooldown=model.COOLDOWN):
+def _make_range(sensor, subject, low, high, target, action, people=None, cooldown=timedelta()):
     watched = []
     if isinstance(people, m.Anyone):
         watched.append(em.Eq(m.AnyoneSubject(), True))
@@ -620,17 +616,15 @@ def _make_range(sensor, subject, low, high, target, action, people=None, cooldow
     return [em.Watch(em.Changed(model.Device(sensor)), rule, cooldown=cooldown)]
 
 
-def _past_cooldown(steps):
-    return NOW + timedelta(seconds=steps * (model.COOLDOWN.total_seconds() + 1))
-
-
-def test_rules_endpoint_reports_cooldown(flask_client, ctx, react_rules, device_report):
-    device_report("3", {"switch": m.ON}, m.OFF)
+def test_rules_endpoint_reports_cooldown(flask_client, ctx, react_rules, device_report, ac_report):
+    ac_report(m.AcState(m.ON))
+    device_report("2", {"switch": m.ON}, m.OFF)
     rules = {r["name"]: r for r in flask_client.get("/").get_json()["rules"]}
-    assert rules["Lights off"]["cooling_until"] == (NOW + model.COOLDOWN).isoformat()
-    assert rules["Desk cools"]["cooling_until"] is None
-    ctx.frozen.move_to(NOW + model.COOLDOWN)
-    assert api.cooling_until(ctx, "Lights off") is None
+    end = NOW + timedelta(seconds=60)
+    assert rules["Desk cools"]["cooling_until"] == end.isoformat()
+    assert rules["Lights off"]["cooling_until"] is None
+    ctx.frozen.move_to(end)
+    assert api.cooling_until(ctx, "Desk cools") is None
 
 
 def test_rules_endpoint_reports_pending_run(flask_client, ctx, react_rules, device_report, deferred_run):
@@ -686,6 +680,10 @@ def test_crossed_thresholds_any_order_not_equal():
 def test_crossed_conds_parse_in_vocab(ctx):
     built = react._eval("CrossedUp(Outside.temperature, 55, 52)", {**react.VOCABULARY})
     assert isinstance(built, model.CrossedUp) and (built.high, built.low) == (55, 52)
+
+
+def test_during_parses_clock_times():
+    assert react._eval('During("22:00", "10:00")', {**react.VOCABULARY}) == em.During(time(22), time(10))
 
 
 def test_crossed_up_in_cooldown_waits_next_rise(ctx, ruleset, dispatches, device_report):

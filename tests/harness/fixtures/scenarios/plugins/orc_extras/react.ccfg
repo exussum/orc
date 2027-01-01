@@ -1,7 +1,7 @@
-react 'Lamp on at arrival' Sensor.HALL turns active set Light.LAMP on
-react 'Lamp off after desk' Light.DEN turns on set off --delay=600
+react 'Lamp on at arrival' Sensor.HALL turns active set Light.LAMP on --cooldown=10
+react 'Lamp off after desk' Light.DEN turns on set off --delay=600 --cooldown=10
 react 'Living room on at arrival' Sensor.HALL turns active set Light.DEN on
 react 'AC cool on arrival' Sensor.HALL turns active set AC.BEDROOM ac:cool:low:75
 react 'AC off on clear' Sensor.HALL turns inactive set AC.BEDROOM off
-react 'AC cool when warm' Sensor.FRONT if 'Range(temperature, 80, 100)' set AC.BEDROOM ac:cool:low:75
-react 'Lamp on when warmer' Sensor.PATIO turns open if 'CrossedUp(Sensor.PATIO.temperature, 80, 78)' set Light.LAMP on
+react 'AC cool when warm' Sensor.FRONT if 'Range(temperature, 80, 100)' set AC.BEDROOM ac:cool:low:75 --cooldown=10
+react 'Lamp on when warmer' Sensor.PATIO turns open if 'CrossedUp(Sensor.PATIO.temperature, 80, 78)' set Light.LAMP on --cooldown=10
