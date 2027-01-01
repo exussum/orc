@@ -564,16 +564,10 @@ def test_fn_args_resolve(ctx):
         dewpoint(namespace["temperature"], "humidity")
 
 
-def test_phrases_expand_to_same_cond(ctx):
-    ctx.config.plugin_configs = plugin_config(react, "react_phrase")
-    phrased, inline = react.setup(ctx)
-    assert phrased.rule.steps[0].condition == inline.rule.steps[0].condition
-
-
-def test_phrase_name_cannot_repeat(ctx):
-    ctx.config.plugin_configs = plugin_config(react, "react_phrase_duplicate")
-    with pytest.raises(ConfigError, match="already taken"):
-        react.setup(ctx)
+def test_let_expands_to_same_cond(ctx):
+    ctx.config.plugin_configs = plugin_config(react, "react_let")
+    named, inline = react.setup(ctx)
+    assert named.rule.steps[0].condition == inline.rule.steps[0].condition
 
 
 def _world_read(mock):

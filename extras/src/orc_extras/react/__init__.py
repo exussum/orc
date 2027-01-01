@@ -45,7 +45,6 @@ from orc_extras.react.web import react_bp
 CONFIG = "orc_extras/react"
 _OPTIONS = "[--delay=<seconds>] [--pause=<minutes>] [--cooldown=<seconds>]"
 GRAMMAR = f"""
-phrase <name> <condition>...
 react <name> <devices> turns <to> [if <condition>...] set <action> {_OPTIONS}
 react <name> <devices> turns <to> [if <condition>...] set <target> <action> {_OPTIONS}
 react <name> <devices> if <condition>... set <action> {_OPTIONS}
@@ -66,7 +65,6 @@ def setup(ctx: AppContext) -> tuple[em.Watch[Devices], ...]:
         ctx.config,
         GRAMMAR,
         serializers={
-            "phrase": each(_phrase, default=dict),
             "react": each(_reactions, default=list, types={"delay": int, "pause": int, "cooldown": int}),
         },
     )
@@ -140,12 +138,6 @@ def _cooldown(seconds: int | None) -> timedelta:
     return timedelta(seconds=seconds)
 
 
-def _phrase(objects: dict[str, Any], args: Any) -> None:
-    if args.name in objects["phrase"]:
-        raise ValueError(f"react phrase {args.name!r}: that name is already taken")
-    objects["phrase"][args.name] = " ".join(args.condition)
-
-
 def _reactions(objects: dict[str, Any], args: Any) -> None:
     types = objects["device"].enums
     target, action = _parse_target(args.target, cast.state(args.action), types)
@@ -153,7 +145,7 @@ def _reactions(objects: dict[str, Any], args: Any) -> None:
     pause = _pause(args.pause)
     condition = " ".join(args.condition) if args.condition else None
     for source in cast.resolve_device(args.devices, types).all():
-        guards = [_build(source, condition, types, objects["phrase"])] if condition else []
+        guards = [_eval(condition, build_namespace(source, types))] if condition else []
         if args.to is None:
             trigger: em.Condition = em.Changed(Device(source))
             cancel: em.Condition = em.NEVER
@@ -194,14 +186,6 @@ def _ac_state(value: str) -> AcState:
     if not isinstance(state, AcState):
         raise ValueError(f"Invalid AC state {value!r}: expected on, off, or ac:mode[:fan[:temp]]")
     return state
-
-
-def _build(source: DeviceEnum, text: str, types: Mapping[str, type[DeviceEnum]], phrases: Mapping[str, str]) -> em.Condition:
-    namespace = build_namespace(source, types)
-    namespace["Phrase"] = built = SimpleNamespace()
-    for name, phrase in phrases.items():
-        setattr(built, name, _eval(phrase, namespace))
-    return _eval(text, namespace)
 
 
 def _eval(text: str, namespace: _Namespace) -> em.Condition:

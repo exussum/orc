@@ -15,13 +15,13 @@ load once at startup.
 ## Grammar
 
 ```
-phrase <name> <condition>...
 react <name> <devices> turns <to> [if <condition>...] set [<target>] <action> [--delay=<seconds>] [--pause=<minutes>] [--cooldown=<seconds>]
 react <name> <devices> if <condition>...            set [<target>] <action> [--delay=<seconds>] [--pause=<minutes>] [--cooldown=<seconds>]
 ```
 
-A `phrase` line names a condition once; every `if` can then use it as
-`Phrase.<name>`. A phrase may use phrases defined above it.
+A `let <NAME> <value>` line names a device set or a condition once; the lines
+below it can then use it as `${NAME}`, other `let` lines included. A name can't
+be defined twice or be an environment variable such as `HOME`.
 
 | Part         | Meaning                                                                                                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -80,7 +80,6 @@ Names resolve in two layers:
 - `dewpoint(self, "temperature", "humidity")` is the dew point (°F) computed
   from those two attributes, averaged over the devices given; `self` is the
   rule's own device, and `Sensor.LIVING_ROOM` or a bare `Sensor` work too.
-- `Phrase.<name>` is a condition a `phrase` line defined.
 - `Outside.temperature` is the outside temperature (°F) from the weather
   provider, fetched at most once an hour; use it with `Range`, since the
   weather doesn't report changes.

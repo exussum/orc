@@ -1,0 +1,4 @@
+let OCCUPIED 'And(Anyone(), Eq(Light.DEN.switch, "on"))'
+let MUGGY    'And(${OCCUPIED}, Entered(dewpoint(self, "temperature", "humidity"), 55, 100))'
+react 'Named'  Sensor.HALL if 'And(${MUGGY}, Range(Outside.temperature, 66, 120))' set AC ac:cool:low:77
+react 'Inline' Sensor.HALL if 'And(And(And(Anyone(), Eq(Light.DEN.switch, "on")), Entered(dewpoint(self, "temperature", "humidity"), 55, 100)), Range(Outside.temperature, 66, 120))' set AC ac:cool:low:77
