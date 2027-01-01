@@ -134,7 +134,7 @@ def _pause(minutes: int | None) -> timedelta:
 
 def _cooldown(seconds: int | None) -> timedelta:
     if seconds is None:
-        return model.COOLDOWN
+        return timedelta()
     elif seconds <= 0:
         raise ValueError(f"Invalid --cooldown {seconds!r}: expected a positive number of seconds")
     return timedelta(seconds=seconds)

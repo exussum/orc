@@ -33,7 +33,7 @@ A `phrase` line names a condition once; every `if` can then use it as
 | `<action>`   | `on`, `off`, a brightness, a Chromecast state (`pause`), a colour `hue:<hue>:<saturation>` or `ct:<kelvin>`, or an AC command `ac:mode[:fan[:temp]]` such as `ac:cool:low:72`; an unsaid part keeps what the device has. |
 | `--delay`    | Seconds to wait before setting. A `turns` rule drops a pending command if the attribute changes again first.                                                                                                             |
 | `--pause`    | Minutes the System page's sleep switch silences the rule (default 10).                                                                                                                                                   |
-| `--cooldown` | Seconds before the rule may run again for the same device (default 10, at least 1). Stops two rules that undo each other from looping.                                                                                   |
+| `--cooldown` | Seconds before the rule may run again for the same device (at least 1; without it, there is no wait). Stops two rules that undo each other from looping.                                                                 |
 
 `CrossedUp` and `CrossedDown` are edges like `Entered`, but a wobble inside the
 dead band between `low` and `high` cannot fire them twice: each re-arms only
