@@ -43,4 +43,4 @@
 
 ## In tests
 - Autouse `reset_process_state` clears trigger and `ActiveThread` around every test.
-- The scenario house (`Simulator`, `tests/harness/simulator.py`) reports through the stub hub, so the app builds triggers, and runs jobs on the real scheduler. `house.rows()` groups by log thread, like the log page (header = oldest line), but doesn't roll up `Collapse` lines.
+- The scenario house (`tests.md`) reports through the stub hub, so the app builds the triggers. `house.rows()` groups by log thread like the log page, but doesn't roll up `Collapse` lines.
