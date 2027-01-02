@@ -25,6 +25,8 @@ printf '%s\n' "$ADDED" | grep -E '[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{
 [ -n "$HOME" ] && printf '%s\n' "$ADDED" | grep -F -- "$HOME"
 [ -n "$E" ] && printf '%s\n' "$ADDED" | grep -F -- "$E"
 [ -n "$N" ] && printf '%s\n' "$ADDED" | grep -F -- "$N"
+P=$(sed -n 's/^- `\([^`]*\)`.*/\1/p' ~/.claude/projects/*/memory/private-names.md)
+printf '%s\n' "$ADDED" | grep -F -- "$P"
 ```
 
 The first grep: emails, home paths, hostnames (`*.int.*`, `.lan`, `.local`, ...), IPv4. The rest: this home dir, git user name and email. Also `grep -F` each string listed in `~/.claude/projects/*/memory/private-names.md` (never written here), as its "How to apply" says; any hit blocks. File missing: stop and report; don't commit.
