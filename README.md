@@ -145,7 +145,9 @@ Two config surfaces:
    people, routines, themes, room configs, ad-hoc routines, plugins, button
    highlights, and the secrets and weather providers. One command per line
    with shell-style quoting and `#` comments; a `.` repeats the token in the
-   same position on the line above. The grammar lives in
+   same position on the line above. Lines are read in order, so define devices,
+   people, commands and routines above the lines that use them; `setting` lines
+   can go anywhere. The grammar lives in
    `orc.kernel.loader.GRAMMAR` and is parsed by the `command-cfg` package:
 
    ```

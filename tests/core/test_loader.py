@@ -335,7 +335,7 @@ def test_plugin_cmd_imports_callable():
     assert plugin.delay == timedelta()
 
 
-def test_include_copies_steps_before_def():
+def test_include_copies_steps():
     parsed = parse("command_include")
     light, cc = parsed.enums["Light"], parsed.enums["Chromecast"]["CC"]
     night = (
