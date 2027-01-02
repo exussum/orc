@@ -349,6 +349,12 @@ def test_include_copies_steps():
     ]
 
 
+def test_device_set_keeps_config_order():
+    kinds = parse("command_include").enums
+    found = loader.cast.resolve_device("{Chromecast.CC, Light.C, Light.B, Light.A}", kinds)
+    assert found.all() == (*kinds["Light"], *kinds["Chromecast"])
+
+
 def test_include_minus_drops_devs_and_empty_steps():
     parsed = parse("command_include")
     light, cc = parsed.enums["Light"], parsed.enums["Chromecast"]["CC"]
