@@ -1,0 +1,27 @@
+12:00  LAMP on
+12:00  DEN on
+12:00  LAMP on
+12:00  DEN on
+12:00  BEDROOM cool:low:75
+12:00  check Light on: ok
+12:00  check AC.BEDROOM ac:cool: ok
+12:10  DEN off
+12:10  KITCHEN stop
+12:10  check Chromecast.KITCHEN stopped: ok
+12:10  DESK 100
+12:10  KITCHEN http://orc.internal.example/media/alert-78f81603a2bbbd3f.mp4
+12:10  DESK Water detected in Sink
+12:10  Push Water detected in Sink
+12:10  check USB.DESK 100: ok
+12:10  check Sensor.HALL motion active: ok
+12:12  LAMP on
+12:12  DEN on
+12:22  DEN off
+01:00  LAMP off
+01:00  DEN off
+02:00  LAMP off
+02:00  DEN off
+03:10  check Presence.Ann home: ok
+01:00  LAMP off
+01:00  DEN off
+03:10  check Light off: ok

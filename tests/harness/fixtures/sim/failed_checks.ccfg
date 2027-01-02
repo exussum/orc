@@ -1,0 +1,18 @@
+set Light.LAMP         40
+set Light.DEN          hue:8:87
+set AC.BEDROOM         ac:cool:low:75
+set Chromecast.KITCHEN playing
+set Chromecast.KITCHEN 30
+set USB.DESK           50
+set Presence.Ann       home
+
+start 2024-01-01 12:00-05:00
+
+check Light              off
+check Light.LAMP         ct:4000
+check AC.BEDROOM         off
+check Chromecast.KITCHEN paused
+check Chromecast.KITCHEN 20
+check USB.DESK           100
+check Sensor.HALL        motion active
+check Presence.Ann       away

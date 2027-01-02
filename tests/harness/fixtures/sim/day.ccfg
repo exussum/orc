@@ -1,0 +1,22 @@
+weather sunny 40
+set Chromecast.KITCHEN playing
+set Presence.Ann       home
+
+start 2024-01-01 12:00-05:00
+
+set Sensor.HALL motion active
+check Light on
+check AC.BEDROOM ac:cool
+wait 10m
+run AD_HOC_SILENCE
+check Chromecast.KITCHEN stopped
+set Leak.SINK state alert
+check USB.DESK 100
+check Sensor.HALL motion active
+
+# the 2:00 routine needs Ann home: it runs the first night and not the second
+wait 15h
+check Presence.Ann home
+set Presence.Ann away
+wait 24h
+check Light off

@@ -186,6 +186,14 @@ class Simulator:
     def on_network(self, *people: str) -> None:
         self._on_network = set(people)
 
+    def arrive(self, person: str) -> None:
+        self._on_network.add(person)
+        self.press_checkin(person)
+
+    def leave(self, person: str) -> None:
+        self._on_network.discard(person)
+        self.press_expire(person)
+
     def check_presence(self) -> None:
         inbound.check_presence_cron(None, ctx=self.ctx)
 

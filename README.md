@@ -392,6 +392,49 @@ Two backends are for development against a real house:
   real broker named by `mqtt_host` but drops every publish, so you can
   watch the house's devices without being able to command them.
 
+### Trying a config
+
+`orc-sim` prints what a config's rules tell each device and phone, without a
+house. Say how the house is, when orc starts, and what happens after that:
+
+```
+set Light.LIVING_ROOM  40
+set Chromecast.BEDROOM playing
+
+start 2026-01-06 18:30-05:00
+
+set Button.LIVING_ROOM_REMOTE pushed 1
+check Light 100
+wait 10m
+run AD_HOC_SILENCE
+check Chromecast.BEDROOM playing
+```
+
+```
+$ uv run orc-sim house.ccfg src
+18:30  BEDROOM_LAMP 100
+18:30  LIVING_ROOM 100
+18:30  check Light 100: ok
+18:40  LIVING_ROOM stop
+18:40  BEDROOM stop
+18:40  check Chromecast.BEDROOM playing: FAILED, BEDROOM is stopped at 0
+```
+
+- `set` takes a device and a value as in a config, or `playing`, `paused` or
+  `stopped` for a Chromecast. A sensor or button also takes what it reports:
+  `set Sensor.HALL temperature 72`. Rules only hear readings below `start`.
+- `set Presence.<person>` is `home` or `away`.
+- Until the file says otherwise, lights and ACs are off, Chromecasts are
+  stopped, motion is inactive, doors are closed and nobody is home. Other
+  readings, such as temperature, are missing until set.
+- `weather cloudy 30` is the sky (`sunny` or `cloudy`) and the temperature.
+- `check` is written like `set` and says how a thing should be by then. If any
+  check fails, the command exits with status 1.
+- `wait` takes `s`, `m` or `h`. It, `run` and `check` go below `start`.
+
+Every service is its stub; the Gmail Sorter plugin has none and is left out.
+Outside this checkout, install `orc_extras[sim]`.
+
 ### Layout
 
 - `src/`: the `orc` package and the sample `config.ccfg` the dev server runs against
