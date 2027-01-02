@@ -134,7 +134,7 @@ class Simulator:
 
     def at(self, when: datetime) -> None:
         self.run_until(when)
-        self.clock.move_to(when)
+        self.clock.shift(when - api.local_now())
         self.history.clear()
 
     def wait(self, **delta: int) -> None:
@@ -150,7 +150,7 @@ class Simulator:
         def tick(at: datetime) -> None:
             nonlocal count
             if at > api.local_now():  # moving to the same time again would shuffle the jobs due then
-                self.clock.move_to(at)
+                self.clock.shift(at - api.local_now())  # move_to sets TZ each time, and macOS is slow at that with every core busy
                 count = itertools.count(1)
             elif next(count) > MAX_JOBS:
                 raise RuntimeError(f"still going after {MAX_JOBS} jobs at once: something keeps setting itself off")
