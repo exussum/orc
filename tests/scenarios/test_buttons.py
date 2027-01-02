@@ -1,8 +1,8 @@
 from orc_engine import model as em
+from orc_extras.sim.simulator import Log, Set, status
 
 from orc import config
 from orc import model as m
-from tests.harness.simulator import Log, Set, status
 
 RESUME, MOVIE, RESTORE = 1, 2, 3  # what the config has each button on the remote run
 

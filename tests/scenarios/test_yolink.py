@@ -1,8 +1,8 @@
+from orc_extras.sim.simulator import Log, Push, Set, status
 from orc_extras.yolink.api import STATE_DRY, STATE_WET
 
 from orc import api, config
 from orc import model as m
-from tests.harness.simulator import Log, Push, Set, status
 
 
 def test_sink_leak_alerts_at_full_volume(house):

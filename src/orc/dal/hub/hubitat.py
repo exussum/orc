@@ -82,7 +82,7 @@ def encode(device: m.DeviceEnum, command: Any) -> tuple[m.Message, ...]:
     if hub_id is None:
         raise RuntimeError(f"hub not yet seen; cannot command {device.name}")
     asked = light_state(device, command)
-    current = _current(device.value)
+    current = current_light(device.value)
     if current is not None and m.fuzzy_eq(asked, current):
         return ()
     _commanded[device.value] = asked
@@ -219,7 +219,7 @@ def light_state(device: m.DeviceEnum, command: Any) -> m.LightState:
     raise ValueError(f"{device.name} does not support ChangeLevel; cannot set brightness {command}")
 
 
-def _current(device_id: str) -> m.LightState | None:
+def current_light(device_id: str) -> m.LightState | None:
     known = _devices.get(device_id)
     return _record(known.attributes) if known is not None else None
 

@@ -1,0 +1,8 @@
+12:00  check Light off: FAILED, LAMP is 40 ct:2700, DEN is 100 hue:8:87
+12:00  check Light.LAMP ct:4000: FAILED, LAMP is 40 ct:2700
+12:00  check AC.BEDROOM off: FAILED, BEDROOM is cool:low:75
+12:00  check Chromecast.KITCHEN paused: FAILED, KITCHEN is playing at 30
+12:00  check Chromecast.KITCHEN 20: FAILED, KITCHEN is playing at 30
+12:00  check USB.DESK 100: FAILED, DESK is 50
+12:00  check Sensor.HALL motion active: FAILED, HALL motion is inactive
+12:00  check Presence.Ann away: FAILED, Ann is home

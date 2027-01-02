@@ -16,7 +16,7 @@ import orc  # noqa: E402
 from orc import api, decorators  # noqa: E402
 from orc import model as m  # noqa: E402
 from orc.collections import LockedDict  # noqa: E402
-from orc.dal import audio, broker, chromecast, net, sqlite, weather  # noqa: E402
+from orc.dal import audio, broker, chromecast, net, secrets, sqlite, weather  # noqa: E402
 from orc.dal.hub import hubitat  # noqa: E402
 from orc.dal.scheduler import Scheduler  # noqa: E402
 from orc.dal.sqlite import init_db  # noqa: E402
@@ -25,6 +25,7 @@ from orc.log import ActiveThread, ActiveTrigger  # noqa: E402
 from tests.harness import DEVICES, manual_coordinator  # noqa: E402
 
 orc.config.load()
+secrets.stub.fetch_secrets().other["LG_THINQ_CA_CERT"]  # makes the stub's key now, when no test's time limit is running
 
 
 _SECONDS = {
@@ -32,6 +33,10 @@ _SECONDS = {
     "tests/extras/test_gmail_sorter_api.py": 8,  # the first to train loads sklearn
     "tests/live": 0,  # no limit: real devices take as long as they take
 }
+
+
+def pytest_xdist_auto_num_workers() -> int:
+    return os.process_cpu_count() - 2  # with every core busy, tests run past their time limit
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

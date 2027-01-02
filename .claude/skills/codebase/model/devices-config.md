@@ -14,6 +14,7 @@
 
 ## Config syntax (command_cfg)
 - A `.` token (not first) repeats the token at that position on the previous parsed line, whatever its command, across blank lines.
+- Lines run in file order, so devices, people, commands and routines are defined above the lines that use them. `setting` lines run last.
 - An indented line continues the previous command. `${NAME-default}` expands from the environment.
 - Every complete config needs one `version <n>` line (`loader.CONFIG_VERSION`); `validate` rejects a missing one and the parser any number this orc doesn't read. When to bump it: `commit` skill.
 - Config is hand-edited on purpose; the UI Configuration view stays read-only. Routines and ad hocs have an id (`ROUTINE_*`, `AD_HOC_*`) and a display name: references, run requests, job ids and arrow use the id; log and pages show the name.

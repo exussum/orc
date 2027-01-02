@@ -15,8 +15,15 @@ dependencies = [
     "scikit-learn==1.9.1",
 ]
 
+[project.optional-dependencies]
+sim = [
+    "more-itertools==11.2.1",
+    "time-machine==3.6.0",
+]
+
 [project.scripts]
 lg-ac-calibrate = "orc_extras.lg_ac.calibrate:main"
+orc-sim = "orc_extras.sim.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/orc_extras"]

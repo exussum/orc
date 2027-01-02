@@ -1,4 +1,4 @@
-from tests.harness.simulator import Log, Set
+from orc_extras.sim.simulator import Log, Set
 
 
 def test_scene_turns_off_lights_it_doesnt_use(house):

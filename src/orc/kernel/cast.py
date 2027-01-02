@@ -59,7 +59,7 @@ def section(value: str | None) -> str | None:
 
 def resolve_device(value: str, devices: Mapping[str, type[m.DeviceEnum]]) -> m.Devices:
     try:
-        return m.Devices(eval(value, dict(devices)))  # nosemgrep: python.lang.security.audit.eval-detected.eval-detected
+        found = eval(value, dict(devices))  # nosemgrep: python.lang.security.audit.eval-detected.eval-detected
     except NameError as exc:
         raise ValueError(f"{exc} — device types must be defined and sealed first") from None
     except AttributeError:
@@ -68,6 +68,8 @@ def resolve_device(value: str, devices: Mapping[str, type[m.DeviceEnum]]) -> m.D
         raise ValueError(f"Unknown {type_name} device {member!r}: expected one of {options}") from None
     except SyntaxError as exc:
         raise ValueError(str(exc)) from None
+    in_config = [device for kind in devices.values() for device in kind]
+    return m.Devices(sorted(m.Devices(found).all(), key=in_config.index))
 
 
 def _ac(value: str) -> m.AcState:
