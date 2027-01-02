@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
-from functools import partial, wraps
+from functools import cache, partial, wraps
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any, override
@@ -23,7 +23,7 @@ from orc_engine import model as em
 from orc_queue import AnyJob, ManualCoordinator, aware
 
 import orc
-from orc import alerts, api, config
+from orc import alerts, api, config, security
 from orc import model as m
 from orc.dal import net
 from orc.dal.scheduler import Scheduler
@@ -43,6 +43,8 @@ ACTIVE = "active"
 INACTIVE = "inactive"
 
 MAX_JOBS = 50
+
+_load_ca = cache(security.load_ca)  # slow, and the stub's key never changes
 
 
 class Attribute(StrEnum):
@@ -290,6 +292,7 @@ def simulator(config_dir: Path, now: datetime) -> Iterator[Simulator]:
         patch.object(net, "_PROBE_SECONDS", 0),  # a tag that answers has already been heard
         patch.object(ThreadPoolExecutor, "map", _map_in_order),
         patch.object(alerts, "render_alert_video", lambda text: b""),
+        patch.object(security, "load_ca", _load_ca),
         tempfile.TemporaryDirectory() as folder,
     ):
         config.load()
