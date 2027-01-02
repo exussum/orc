@@ -282,11 +282,10 @@ def status(device: m.DeviceEnum, attribute: str, new: Any) -> m.Status:
 
 @contextmanager
 def simulator(config_dir: Path, now: datetime) -> Iterator[Simulator]:
-    """A house that has not started yet. Every service is its stub, whatever the config names."""
     with (
         patch.dict(os.environ, ORC_CONFIG_DIR=str(config_dir), ORC_QUIET_STUBS="1"),  # first, as travel undoes TZ itself
         time_machine.travel(now, tick=False) as clock,
-        patch.dict(vars(config)),  # puts back whatever was loaded before
+        patch.dict(vars(config)),
         patch.object(orc, "pick_services", _pick_stubs),
         patch.object(net, "_PROBE_SECONDS", 0),  # a tag that answers has already been heard
         patch.object(ThreadPoolExecutor, "map", _map_in_order),

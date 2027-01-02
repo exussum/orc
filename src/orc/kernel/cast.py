@@ -69,7 +69,7 @@ def resolve_device(value: str, devices: Mapping[str, type[m.DeviceEnum]]) -> m.D
     except SyntaxError as exc:
         raise ValueError(str(exc)) from None
     in_config = [device for kind in devices.values() for device in kind]
-    return m.Devices(sorted(m.Devices(found).all(), key=in_config.index))  # a set comes out in a different order each run
+    return m.Devices(sorted(m.Devices(found).all(), key=in_config.index))
 
 
 def _ac(value: str) -> m.AcState:

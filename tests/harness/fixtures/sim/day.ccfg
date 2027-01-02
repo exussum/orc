@@ -14,7 +14,6 @@ set Leak.SINK state alert
 check USB.DESK 100
 check Sensor.HALL motion active
 
-# the 2:00 routine needs Ann home: it runs the first night and not the second
 wait 15h
 check Presence.Ann home
 set Presence.Ann away

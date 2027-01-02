@@ -90,10 +90,9 @@ class Parse:
 
 
 def play(lines: list[Any], config_dir: Path) -> list[Event]:
-    """What orc told each device and phone, and how each check came out."""
     before, (start,), after = split_at(lines, lambda line: isinstance(line, Start), keep_separator=True)
     with simulator(config_dir, start.now) as house:
-        for sensor in config.devices.Sensor:  # a config does not say which kind each one is
+        for sensor in config.devices.Sensor:
             house.do(status(sensor, Attribute.MOTION, INACTIVE))
             house.do(status(sensor, Attribute.CONTACT, CLOSED))
         for line in before:
@@ -129,7 +128,6 @@ def _do(house: Simulator, line: Any) -> None:
 
 
 def _compare(check: Check) -> Iterator[tuple[bool, str]]:
-    """Whether each thing is as expected, and how it is now."""
     match check:
         case Check(person, "home" | "away" as where):
             name, home = person.removeprefix("Presence."), api.present_names()
