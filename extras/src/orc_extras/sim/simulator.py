@@ -1,6 +1,9 @@
 import copy
 import itertools
-from collections.abc import Callable, Iterator
+import os
+import string
+import tempfile
+from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -8,28 +11,31 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import partial, wraps
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any, override
+from unittest.mock import patch
 from uuid import UUID
 
 import orc_queue as oq
-import pytest
 import time_machine
+from orc_engine import cast
 from orc_engine import model as em
-from orc_extras.lg_ac.dal.mqtt import stub as lg_ac
-from orc_extras.yolink.dal import stub as yolink
 from orc_queue import AnyJob, ManualCoordinator, aware
 
+import orc
 from orc import alerts, api, config
 from orc import model as m
 from orc.dal import net
 from orc.dal.scheduler import Scheduler
 from orc.interfaces import inbound
 from orc.interfaces.runner import Boot, _build_flask, _start_services
+from orc.kernel.declarations import Declaration
+from orc.kernel.loader import pick_services
 from orc.log import ActiveThread, ActiveTrigger
 from orc.log import Log as ActivityLog
 from orc.security import FMDN_SERVICE_UUID, fmdn_eids
-from tests.harness import NOON, render
+from orc_extras.lg_ac.dal.mqtt import stub as lg_ac
+from orc_extras.yolink.dal import stub as yolink
 
 OPEN = "open"
 CLOSED = "closed"
@@ -87,7 +93,7 @@ class Simulator:
         self.scheduler = _ManualScheduler(config.settings.jobs_db, config.settings.tz)
         oq.on(self.scheduler.events, oq.Event.FAILED, lambda *, error, **_: self._errors.append(error))
         self.ctx = m.AppContext(self.scheduler, api.runtime(), log=_RecordingLog(self._note))
-        self.ctx.engine.evaluate = partial(self._evaluate, self.ctx.engine.evaluate)
+        self.ctx.engine.evaluate = partial(self._evaluate, self.ctx.engine.evaluate)  # type: ignore[method-assign]
         hub, speakers, usb = config.providers.broker, config.providers.chromecast, config.providers.audio
         self._set_state: dict[str, Callable[[m.DeviceEnum, Any], None]] = {
             "Light": hub.set_state,
@@ -172,7 +178,7 @@ class Simulator:
             key = self.tag_keys[person]
             eid = fmdn_eids(key.eik, int(api.local_now().timestamp()) - key.anchor)[0]
             presence._index = net._eid_index(presence._tags, presence._clocks.copy(), presence._now())
-            presence._seen(None, SimpleNamespace(service_data={FMDN_SERVICE_UUID: bytes([0x40]) + eid}))
+            presence._seen(None, SimpleNamespace(service_data={FMDN_SERVICE_UUID: bytes([0x40]) + eid}))  # type: ignore[arg-type]
 
     def tags_answer(self, *people: str) -> None:
         self._tags_answering = set(people)
@@ -267,31 +273,46 @@ def status(device: m.DeviceEnum, attribute: str, new: Any) -> m.Status:
 
 
 @contextmanager
-def scenario_simulator(config_dir: Path) -> Iterator[Simulator]:
-    saved = dict(vars(config))
-    with pytest.MonkeyPatch.context() as patch, time_machine.travel(NOON, tick=False) as clock:
-        patch.setenv("ORC_CONFIG_DIR", str(config_dir))
-        try:
-            config.load()
-            config.settings = config.settings._replace(jobs_db=":memory:")
-            lg_ac.reset()
-            house = Simulator(clock)
-            for name in ("fetch_state", "speak", "pause", "play", "resume", "stop", "set_volume"):
-                chromecast = config.providers.chromecast
-                patch.setattr(chromecast, name, house._guard(f"chromecast.{name}", vars(chromecast)[name]))
-            patch.setattr(config.providers.push, "send", house._push)
-            api.subscribe_push(m.PushSubscription("phone", "", ""))
-            patch.setattr(net, "scan_presence", house._scan)
-            patch.setattr(net, "_PROBE_SECONDS", 0)  # a tag that answers has already been heard
-            patch.setattr(net.presence, "probe", partial(house._probe, net.presence.probe))
-            patch.setattr(ThreadPoolExecutor, "map", _map_in_order)
-            patch.setattr(alerts, "render_alert_video", lambda text: b"")
-            house.start()
+def simulator(config_dir: Path, now: datetime) -> Iterator[Simulator]:
+    """A house that has not started yet. Every service is its stub, whatever the config names."""
+    with (
+        patch.dict(os.environ, ORC_CONFIG_DIR=str(config_dir), ORC_QUIET_STUBS="1"),  # first, as travel undoes TZ itself
+        time_machine.travel(now, tick=False) as clock,
+        patch.dict(vars(config)),  # puts back whatever was loaded before
+        patch.object(orc, "pick_services", _pick_stubs),
+        patch.object(net, "_PROBE_SECONDS", 0),  # a tag that answers has already been heard
+        patch.object(ThreadPoolExecutor, "map", _map_in_order),
+        patch.object(alerts, "render_alert_video", lambda text: b""),
+        tempfile.TemporaryDirectory() as folder,
+    ):
+        config.load()
+        config.settings = config.settings._replace(jobs_db=f"{folder}/jobs.sqlite", media_dir=folder)
+        hooks = config.registry.setup_hooks
+        hooks[:] = [hook for hook in hooks if hook.__module__ != "orc_extras.gmail_sorter"]  # has no stub: it would log in to Gmail
+        lg_ac.reset()
+        house = Simulator(clock)
+        api.subscribe_push(m.PushSubscription("phone", "", ""))
+        chromecast = config.providers.chromecast
+        calls = ("fetch_state", "speak", "pause", "play", "resume", "stop", "set_volume")
+        with (
+            patch.multiple(chromecast, **{name: house._guard(f"chromecast.{name}", vars(chromecast)[name]) for name in calls}),
+            patch.object(config.providers.push, "send", house._push),
+            patch.object(net, "scan_presence", house._scan),
+            patch.object(net.presence, "probe", partial(house._probe, net.presence.probe)),
+        ):
             yield house
-            assert not house.network_calls, f"device calls made while handling a report: {house.network_calls}"
-        finally:
-            vars(config).clear()
-            vars(config).update(saved)
+
+
+def render(text: m.Text) -> str:
+    return _RENDER.format(text.template, **text.values)
+
+
+def _pick_stubs(declarations: Mapping[str, Declaration], overrides: dict[str, dict[str, ModuleType]]) -> dict[type[Any], Any]:
+    return {kind: kind(*map(_stub, services)) for kind, services in pick_services(declarations, overrides).items()}
+
+
+def _stub(service: ModuleType) -> ModuleType:
+    return cast.module(f"{service.__name__.rpartition('.')[0]}.stub")
 
 
 def _map_in_order(pool: Any, fn: Any, items: Any, **_: Any) -> Iterator[Any]:
@@ -319,7 +340,7 @@ class _RecordingLog(ActivityLog):
 
 
 class _ManualScheduler(Scheduler):
-    _coordinator: ManualCoordinator[Any]
+    _coordinator: ManualCoordinator[Any]  # type: ignore[assignment]
 
     @override
     def start(self, ctx: m.AppContext) -> None:
@@ -337,3 +358,12 @@ class _ManualScheduler(Scheduler):
 
     def run_until(self, when: datetime, tick: Callable[[datetime], None]) -> None:
         self._coordinator.run_until(aware(when), tick=tick)
+
+
+class _RenderFormatter(string.Formatter):
+    @override
+    def convert_field(self, value: Any, conversion: str | None) -> Any:
+        return f"`{value}`" if conversion == "c" else super().convert_field(value, conversion)
+
+
+_RENDER = _RenderFormatter()

@@ -1,8 +1,9 @@
 from datetime import timedelta
 
+from orc_extras.sim.simulator import ACTIVE, INACTIVE, Attribute, Log, Push, status
+
 from orc import config
 from tests.harness import NOON
-from tests.harness.simulator import ACTIVE, INACTIVE, Attribute, Log, Push, status
 
 
 def test_sensor_critical_is_pushed_once(house):

@@ -1202,7 +1202,7 @@ test = [
 [package.dev-dependencies]
 dev = [
     { name = "orc-example" },
-    { name = "orc-extras" },
+    { name = "orc-extras", extra = ["sim"] },
 ]
 
 [package.metadata]
@@ -1252,7 +1252,7 @@ provides-extras = ["test", "lint"]
 [package.metadata.requires-dev]
 dev = [
     { name = "orc-example", editable = "examples/plugin" },
-    { name = "orc-extras", editable = "extras" },
+    { name = "orc-extras", extras = ["sim"], editable = "extras" },
 ]
 
 [[package]]
@@ -1288,11 +1288,18 @@ dependencies = [
     { name = "scikit-learn" },
 ]
 
+[package.optional-dependencies]
+sim = [
+    { name = "time-machine" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "orc", editable = "." },
     { name = "scikit-learn", specifier = "==1.9.1" },
+    { name = "time-machine", marker = "extra == 'sim'", specifier = "==3.6.0" },
 ]
+provides-extras = ["sim"]
 
 [[package]]
 name = "orc-queue"

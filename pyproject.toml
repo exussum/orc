@@ -100,6 +100,11 @@ root_packages = ["orc", "orc_extras"]
 name = "Plugins are independent"
 type = "independence"
 modules = ["orc_extras.*"]
+# orc-sim plays the part of these two devices, so it drives their stubs
+ignore_imports = [
+    "orc_extras.sim.simulator -> orc_extras.lg_ac.dal.mqtt.stub",
+    "orc_extras.sim.simulator -> orc_extras.yolink.dal.stub",
+]
 
 [[tool.importlinter.contracts]]
 name = "Core never imports plugins"
@@ -123,7 +128,7 @@ path = "scripts/hatch_build.py"
 
 [dependency-groups]
 dev = [
-    "orc_extras",
+    "orc_extras[sim]",
     "orc_example",
 ]
 

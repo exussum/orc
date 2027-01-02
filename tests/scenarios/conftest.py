@@ -1,7 +1,6 @@
 import pytest
 
-from tests.harness import SCENARIOS
-from tests.harness.simulator import scenario_simulator
+from tests.harness import SCENARIOS, scenario_simulator
 
 
 @pytest.fixture

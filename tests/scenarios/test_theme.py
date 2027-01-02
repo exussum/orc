@@ -1,7 +1,8 @@
 from datetime import datetime
 
+from orc_extras.sim.simulator import Log, Set
+
 from orc import api, config
-from tests.harness.simulator import Log, Set
 
 
 def test_day_off_moves_reset_from_1am_to_11pm(house):

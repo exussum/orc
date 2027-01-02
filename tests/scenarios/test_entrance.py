@@ -1,11 +1,11 @@
 from datetime import datetime
 
 from orc_engine import model as em
+from orc_extras.sim.simulator import ACTIVE, INACTIVE, OPEN, Attribute, Log, Set, status
 
 from orc import api, config
 from orc import model as m
 from orc.model import AcMode, AcState
-from tests.harness.simulator import ACTIVE, INACTIVE, OPEN, Attribute, Log, Set, status
 
 
 def test_day_visit_lights_off_when_nobody_home(house):

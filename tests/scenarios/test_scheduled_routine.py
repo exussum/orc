@@ -1,7 +1,8 @@
 from datetime import datetime
 
+from orc_extras.sim.simulator import Log
+
 from orc import api, config
-from tests.harness.simulator import Log
 
 
 def test_work_day_reset_runs_at_1am(house):

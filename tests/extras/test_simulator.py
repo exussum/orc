@@ -3,13 +3,16 @@ from uuid import uuid4
 
 import pytest
 from orc_engine import model as em
+from orc_extras.sim import simulator
+from orc_extras.sim.simulator import ACTIVE, CLOSED, INACTIVE, OPEN, Attribute, Log, Set, status
 
 from orc import api, config
 from orc import model as m
+from orc.dal.interfaces import Services
 from orc.interfaces import runner
+from orc.kernel.declarations import Declaration
 from orc.log import ActiveThread, ActiveTrigger, LogContext
-from tests.harness import SCENARIOS, texts
-from tests.harness.simulator import ACTIVE, CLOSED, INACTIVE, OPEN, Attribute, Log, Set, scenario_simulator, status
+from tests.harness import SCENARIOS, scenario_simulator, texts
 
 
 @pytest.fixture
@@ -44,6 +47,11 @@ def _note(payload):
 
 def _fail(payload):
     raise ValueError("broken")
+
+
+def test_real_services_become_stubs():
+    (services,) = simulator._pick_stubs({"orc": Declaration(services=Services)}, {}).values()
+    assert {service.__name__.rpartition(".")[2] for service in services} == {"stub"}
 
 
 def test_history_holds_lines_then_commands(house):

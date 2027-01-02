@@ -1,8 +1,8 @@
-import string
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
+from orc_extras.sim.simulator import render, simulator
 from orc_queue import api as oq
 
 from orc import model as m
@@ -48,13 +48,17 @@ def plugin_config(plugin, name: str) -> dict[str, str]:
     return {plugin.CONFIG: (PLUGINS / f"{name}.ccfg").read_text()}
 
 
+@contextmanager
+def scenario_simulator(config_dir: Path):
+    with simulator(config_dir, NOON) as house:
+        house.start()
+        yield house
+        assert not house.network_calls, f"device calls made while handling a report: {house.network_calls}"
+
+
 def manual_coordinator(scheduler: Scheduler, ctx: m.AppContext) -> None:
     # pause_job, cancel and run read the coordinator that start() builds; tests never start the scheduler thread
     scheduler._coordinator = oq.ManualCoordinator(*scheduler.queues().values(), context=ctx)
-
-
-def render(text: m.Text) -> str:
-    return _RENDER.format(text.template, **text.values)
 
 
 def texts(ctx: m.AppContext) -> list[str]:
@@ -70,11 +74,3 @@ def run_job(job, ctx=None):
     on_running(None, job)
     job.context = ctx
     return oq.run(job)
-
-
-class _RenderFormatter(string.Formatter):
-    def convert_field(self, value: Any, conversion: str | None) -> Any:
-        return f"`{value}`" if conversion == "c" else super().convert_field(value, conversion)
-
-
-_RENDER = _RenderFormatter()

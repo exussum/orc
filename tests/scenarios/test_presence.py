@@ -1,5 +1,6 @@
+from orc_extras.sim.simulator import Log, Probe
+
 from orc import api
-from tests.harness.simulator import Log, Probe
 
 
 def test_repeat_sighting_is_silent(house):

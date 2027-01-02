@@ -15,6 +15,11 @@ dependencies = [
     "scikit-learn==1.9.1",
 ]
 
+[project.optional-dependencies]
+sim = [
+    "time-machine==3.6.0",
+]
+
 [project.scripts]
 lg-ac-calibrate = "orc_extras.lg_ac.calibrate:main"
 
