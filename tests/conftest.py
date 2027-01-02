@@ -34,6 +34,10 @@ _SECONDS = {
 }
 
 
+def pytest_xdist_auto_num_workers() -> int:
+    return os.process_cpu_count() - 2  # with every core busy, tests run past their time limit
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         for where, seconds in _SECONDS.items():
