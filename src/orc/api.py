@@ -750,6 +750,7 @@ def _almanac(lat: float, long: float) -> tuple[Any, Any]:
     return load.timescale(), almanac.dark_twilight_day(ephemeris, wgs84.latlon(lat, long))
 
 
+@lru_cache(maxsize=2)  # today and tomorrow
 def _sun_times(midnight: datetime, lat: float, long: float, sunset_lead_hours: int) -> tuple[datetime, datetime]:
     ts, twilight = _almanac(lat, long)
     start, end = ts.from_datetime(midnight), ts.from_datetime(midnight + timedelta(days=1))
