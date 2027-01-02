@@ -7,6 +7,7 @@ import pytest
 from orc_extras.gmail_sorter import api, imap, sqlite
 from orc_extras.gmail_sorter.imap import Head, InboxMessage
 from orc_extras.gmail_sorter.model import Classify, Rule
+from sklearn import feature_extraction, naive_bayes, pipeline  # noqa: F401  # slow to load, so not inside a test's time limit
 
 ADDRESS = "me@gmail-sorter.test"
 LABELS = ["Application", "Interview", "Interviewing/Recruiter", "Recruiter", "Work", "Ameriprise"]

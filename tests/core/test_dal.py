@@ -16,7 +16,6 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from orc_engine import model as em
 from orc_queue import Job, utcnow
 from pychromecast.error import RequestTimeout
-from pykeepass import create_database
 from pywebpush import WebPushException
 
 from orc import config, security
@@ -30,7 +29,7 @@ from orc.dal.secrets import bws, keepass
 from orc.dal.weather import open_meteo
 from orc.dal.weather import stub as weather_stub
 from orc.model import BleKey
-from tests.harness import USB, Chromecast
+from tests.harness import FIXTURES, USB, Chromecast
 
 TRIGGER = m.Trigger("test", log_source=m.LogSource.SYSTEM)
 VAPID_PRIVATE_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"
@@ -585,30 +584,16 @@ class TestLanTargets:
 
 
 class TestKeepass:
-    @pytest.fixture(scope="session")
-    @classmethod
-    def keepass_db(cls, tmp_path_factory):
-        path = tmp_path_factory.mktemp("keepass")
-        kp = create_database(path / "secrets.kdbx", password="open sesame")
-        kp.add_entry(kp.root_group, "MARKET_HOLIDAYS_URL", "", "https://m")
-        kp.add_entry(kp.root_group, "FEED_URL", "", "https://x")
-        # KeePass makes every open slow (0.19s) so passwords are hard to guess. This file is a throwaway, so turn that off:
-        # I = rounds, M = bytes of memory, P = threads.
-        params = kp.kdbx.header.value.dynamic_header.kdf_parameters.data.dict
-        params["I"].value, params["M"].value, params["P"].value = 1, 1 << 14, 1
-        kp.save()
-        return str(path)
-
     @pytest.fixture(autouse=True)
-    def config_dir(self, keepass_db):
-        with patch.object(config, "config_dir", keepass_db):
+    def config_dir(self):
+        with patch.object(config, "config_dir", str(FIXTURES / "keepass")):
             yield
 
-    def test_typed_password_opens_db(self, keepass_db):
+    def test_typed_password_opens_db(self):
         with patch("orc.dal.secrets.keepass.getpass", return_value="open sesame"):
             assert keepass.fetch_secrets() == m.Secrets(market_holidays_url="https://m", other={"FEED_URL": "https://x"})
 
-    def test_wrong_password_cfg_error(self, keepass_db):
+    def test_wrong_password_cfg_error(self):
         with patch("orc.dal.secrets.keepass.getpass", return_value="nope"):
             with pytest.raises(ConfigError):
                 keepass.fetch_secrets()

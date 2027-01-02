@@ -27,18 +27,10 @@ from tests.harness import DEVICES, manual_coordinator  # noqa: E402
 orc.config.load()
 
 
-_SECONDS = {
-    "tests/core/test_dal.py::TestKeepass": 2,
-    "tests/extras/test_gmail_sorter_api.py": 8,  # the first to train loads sklearn
-    "tests/live": 0,  # no limit: real devices take as long as they take
-}
-
-
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
-        for where, seconds in _SECONDS.items():
-            if item.nodeid.startswith(where):
-                item.add_marker(pytest.mark.timeout(seconds))
+        if item.nodeid.startswith("tests/live"):
+            item.add_marker(pytest.mark.timeout(0))  # no limit: real devices take as long as they take
 
 
 @pytest.fixture(autouse=True)
